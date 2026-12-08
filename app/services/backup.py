@@ -876,6 +876,11 @@ def restore_backup(
                     f"CRITICAL SECURITY VIOLATION: Session token identity '{authenticated_operator}' "
                     f"does not match requested operator '{operator_id}'."
                 )
+            if authenticated_operator != "admin":
+                raise PermissionError(
+                    f"CRITICAL SECURITY VIOLATION: Session principal '{authenticated_operator}' lacks admin privileges "
+                    "required for production restoration."
+                )
         else:
             raise PermissionError(
                 "CRITICAL SECURITY VIOLATION: Unauthorized production restore attempt. "
@@ -966,7 +971,27 @@ def restore_backup(
             raise RestoreError("Database file was not found in extracted archive.")
 
         final_db = target_dir / "qwen_collective.db"
-        shutil.copy2(stage_db, final_db)
+        final_wal = Path(f"{final_db}-wal")
+        final_shm = Path(f"{final_db}-shm")
+
+        # Preserve pre-existing DB + WAL/SHM inside temp_stage rollback dir and remove stale WAL/SHM
+        # BEFORE copying the DELETE-mode backup image so SQLite never replays pre-restore WAL frames.
+        rollback_dir = temp_stage / "_pre_restore_db_rollback"
+        rollback_dir.mkdir(parents=True, exist_ok=True)
+        had_prior_db = final_db.exists()
+        for existing_p in (final_db, final_wal, final_shm):
+            if existing_p.exists():
+                shutil.copy2(existing_p, rollback_dir / existing_p.name)
+        for journal_p in (final_wal, final_shm):
+            if journal_p.exists():
+                journal_p.unlink()
+
+        try:
+            shutil.copy2(stage_db, final_db)
+        except Exception:
+            if had_prior_db and (rollback_dir / final_db.name).exists():
+                shutil.copy2(rollback_dir / final_db.name, final_db)
+            raise
 
         # Artifacts
         stage_artifacts = temp_stage / "artifacts"
@@ -1024,9 +1049,9 @@ def restore_backup(
         finally:
             db_conn.close()
 
-        # Check all restored files match manifest hashes
-        restored_files_count = 1  # qwen_collective.db
-        total_restored_bytes = final_db.stat().st_size
+        # Check all restored files match manifest hashes (manifest_components already includes database/qwen_collective.db)
+        restored_files_count = 0
+        total_restored_bytes = 0
 
         for rel_k, comp in manifest_components.items():
             if rel_k == "database/qwen_collective.db":
@@ -1126,7 +1151,9 @@ def main() -> None:
     restore_p.add_argument("--target-dir", required=True, help="Destination directory to restore data into")
     restore_p.add_argument("--dry-run", action="store_true", help="Simulate restore and print execution plan")
     restore_p.add_argument("--allow-production-overwrite", action="store_true", help="Explicitly authorize overwriting live production data directory")
-    restore_p.add_argument("--operator-id", help="Operator identifier authorizing restoration", default="operator")
+    restore_p.add_argument("--operator-id", help="Operator identifier authorizing restoration", default="admin")
+    restore_p.add_argument("--session-token", help="Signed admin session token authorizing production overwrite", default=None)
+    restore_p.add_argument("--admin-password", help="Admin password for offline CLI production restore authorization", default=None)
 
     args = parser.parse_args()
 
@@ -1157,12 +1184,32 @@ def main() -> None:
                 sys.exit(1)
 
         elif args.subcommand == "restore":
+            cli_session_token = args.session_token
+            if args.allow_production_overwrite and not cli_session_token and args.admin_password:
+                import hmac as _hmac
+                from app.auth import create_session_token, verify_password
+                pw_ok = False
+                if settings.admin_password and _hmac.compare_digest(args.admin_password, settings.admin_password):
+                    pw_ok = True
+                elif settings.db_path.is_file():
+                    c = sqlite3.connect(str(settings.db_path))
+                    try:
+                        row = c.execute("SELECT password_hash FROM users WHERE username = 'admin'").fetchone()
+                        if row and verify_password(row[0], args.admin_password):
+                            pw_ok = True
+                    finally:
+                        c.close()
+                if not pw_ok:
+                    raise PermissionError("Invalid --admin-password supplied for production restore.")
+                cli_session_token = create_session_token("admin")
+
             r_res = restore_backup(
                 archive_path=args.archive,
                 target_data_dir=args.target_dir,
                 dry_run=args.dry_run,
                 allow_production_overwrite=args.allow_production_overwrite,
                 operator_id=args.operator_id,
+                session_token=cli_session_token,
             )
             print(json.dumps(r_res, indent=2))
 

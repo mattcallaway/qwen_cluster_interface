@@ -1657,14 +1657,15 @@ def _run_single_dag_block(
             if not existing_delivs:
                 deliv_svc.create_deliverable(
                     project_id=project_id,
-                    title=rep_title[:140],
+                    name=rep_title[:140],
                     deliverable_type="document",
                     created_by="work_mode",
-                    description=f"Verified Work Mode deliverable for session {session_id}",
-                    content_summary=md_text[:1000],
+                    description=(
+                        f"Verified Work Mode deliverable for session {session_id}\n\n{md_text[:900]}"
+                    ),
                 )
         except Exception as de:
-            logger.debug("Deliverable registration note: %s", de)
+            logger.warning("Deliverable registration failed for session %s: %s", session_id, de)
 
         obs_payload = {
             "schema": "qc.work_deliverable_synthesis.v1",

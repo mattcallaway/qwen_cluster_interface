@@ -836,17 +836,13 @@ def verify_repository_public_suite_protected(
         }
 
     if suite_info["suite_kind"] == "qc.json_io_cases.v1":
-        testdoc, req_ids, _ = load_protected_holdout_suite(suite_info["json_cases_path"])
+        testdoc, req_ids = load_protected_holdout_suite(suite_info["json_cases_path"])
         expected_total = int(suite_info["expected_test_count"])
     else:
-        # Build 2 independent execution cases across the discovered public unittest files
+        # Build 2..16 independent execution cases across the discovered public unittest files
         # (`independent_verifier` requires 2..16 cases in `qc.json_io_cases.v1`)
         expected_total = int(suite_info["expected_test_count"])
-        test_files = list(suite_info["test_files"])
-        tok_1 = secrets.token_hex(16)
-        tok_2 = secrets.token_hex(16)
-        file_1 = test_files[0]
-        file_2 = test_files[1] if len(test_files) > 1 else test_files[0]
+        test_files = list(suite_info["test_files"])[:16]
 
         def _count_methods_in_rel(rel_f: str) -> int:
             if len(test_files) == 1:
@@ -861,11 +857,31 @@ def verify_repository_public_suite_protected(
                             cnt += 1
             return max(1, cnt)
 
-        cnt_1 = _count_methods_in_rel(file_1)
-        cnt_2 = _count_methods_in_rel(file_2)
         req_ids = ["public_test_suite_contract"]
-        if len(test_files) == 1:
-            second_case = {
+        pub_cases = []
+        for idx_f, rel_f in enumerate(test_files, start=1):
+            tok_f = secrets.token_hex(16)
+            cnt_f = _count_methods_in_rel(rel_f)
+            pub_cases.append({
+                "id": f"public_suite_run_{idx_f}",
+                "requirement_id": "public_test_suite_contract",
+                "input": {
+                    "mode": "run_public_unittest",
+                    "test_rel_path": rel_f,
+                    "execution_token": tok_f,
+                },
+                "expected": {
+                    "execution_token": tok_f,
+                    "suite_passed": True,
+                    "tests_run": cnt_f,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0,
+                },
+            })
+        if len(pub_cases) == 1:
+            tok_2 = secrets.token_hex(16)
+            pub_cases.append({
                 "id": "public_suite_run_2",
                 "requirement_id": "public_test_suite_contract",
                 "input": {
@@ -876,45 +892,7 @@ def verify_repository_public_suite_protected(
                     "execution_token": tok_2,
                     "probe_ok": True,
                 },
-            }
-        else:
-            second_case = {
-                "id": "public_suite_run_2",
-                "requirement_id": "public_test_suite_contract",
-                "input": {
-                    "mode": "run_public_unittest",
-                    "test_rel_path": file_2,
-                    "execution_token": tok_2,
-                },
-                "expected": {
-                    "execution_token": tok_2,
-                    "suite_passed": True,
-                    "tests_run": cnt_2,
-                    "failures": 0,
-                    "errors": 0,
-                    "skipped": 0,
-                },
-            }
-        pub_cases = [
-            {
-                "id": "public_suite_run_1",
-                "requirement_id": "public_test_suite_contract",
-                "input": {
-                    "mode": "run_public_unittest",
-                    "test_rel_path": file_1,
-                    "execution_token": tok_1,
-                },
-                "expected": {
-                    "execution_token": tok_1,
-                    "suite_passed": True,
-                    "tests_run": cnt_1,
-                    "failures": 0,
-                    "errors": 0,
-                    "skipped": 0,
-                },
-            },
-            second_case,
-        ]
+            })
         suite_payload = {
             "schema": "qc.json_io_cases.v1",
             "cases": pub_cases,
@@ -1021,19 +999,27 @@ def verify_repository_public_suite_protected(
     observations = receipt["body"]["observations"]
     all_cleanup = containment_ev["cleanup_confirmed"]
 
-    # Extract actual unittest counts from the primary observation stdout if structured JSON was returned
+    # Sum actual unittest counts across ALL unittest observations (multi-file suites run 1 observation per test file)
     obs_0 = observations[0] if observations else {}
     obs_stdout = str(obs_0.get("stdout") or "").strip()
     actual_ran = 0
     actual_failures = 0
     actual_errors = 0
-    try:
-        parsed_out = strict(obs_stdout)
-        if isinstance(parsed_out, dict) and "tests_run" in parsed_out:
-            actual_ran = int(parsed_out.get("tests_run", 0))
-            actual_failures = int(parsed_out.get("failures", 0))
-            actual_errors = int(parsed_out.get("errors", 0))
-    except Exception:
+    parsed_any_unittest = False
+    for obs_item in (observations or []):
+        item_stdout = str(obs_item.get("stdout") or "").strip()
+        if not item_stdout:
+            continue
+        try:
+            parsed_out = strict(item_stdout)
+            if isinstance(parsed_out, dict) and "tests_run" in parsed_out:
+                parsed_any_unittest = True
+                actual_ran += int(parsed_out.get("tests_run", 0))
+                actual_failures += int(parsed_out.get("failures", 0))
+                actual_errors += int(parsed_out.get("errors", 0))
+        except Exception:
+            pass
+    if not parsed_any_unittest:
         actual_ran = 0
         actual_failures = sum(1 for c in cases_evaluated if not c["passed"])
         actual_errors = sum(1 for o in observations if o.get("reason") != "completed" or o.get("exit_code") != 0)

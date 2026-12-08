@@ -1673,14 +1673,19 @@ def execute_checkpointed_work_boundary(
         # Check for truncated model output
         raw_text = str(raw_result.get("response_text") or raw_result.get("statement") or "")
         if raw_result.get("check_truncation") and raw_text:
+            exp_fmt = str(
+                raw_result.get("expected_format")
+                or ("json" if raw_result.get("expect_json") else "prose")
+            )
             trunc_check = deliberate_loop.detect_generation_truncation(
                 raw_text,
                 gen_tokens=int(raw_result.get("gen_tokens", 0)),
                 num_predict=int(raw_result.get("num_predict", 2048)),
-                expect_json=bool(raw_result.get("expect_json", False)),
+                expected_format=exp_fmt,
             )
-            if trunc_check["truncated"]:
-                raise WorkingMemoryError(f"Truncated output rejected at work boundary: {trunc_check['reasons']}")
+            if trunc_check.get("truncated"):
+                reason_msg = trunc_check.get("reason") or trunc_check.get("reasons") or "truncated_output"
+                raise WorkingMemoryError(f"Truncated output rejected at work boundary: {reason_msg}")
 
         run = get_run_for_project(project_id)
         lease_id: Optional[str] = raw_result.get("lease_id")

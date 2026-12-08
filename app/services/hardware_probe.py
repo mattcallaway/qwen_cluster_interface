@@ -152,11 +152,75 @@ def recommend_role_and_model(ram_total_mb: Optional[int], cpu_arch: Optional[str
             "suitable_models": ["Qwen2.5-14B-Instruct-Q4_K_M", "Qwen2.5-7B-Instruct-Q8_0"]
         }
 
+def _resolve_allowed_ssh_dirs() -> list[Path]:
+    """Return authorized directories from which operator SSH private keys may be loaded."""
+    from app.config import settings
+
+    allowed: list[Path] = []
+    for candidate in (Path.home() / ".ssh", Path(settings.data_dir).resolve() / "ssh_keys"):
+        try:
+            allowed.append(candidate.resolve())
+        except Exception:
+            pass
+    try:
+        for anc in Path(settings.data_dir).resolve().parents:
+            if anc.name.lower() == ".qwen-collective" and anc.parent != anc:
+                allowed.append((anc.parent / ".ssh").resolve())
+                break
+    except Exception:
+        pass
+    return allowed
+
+
+def _validate_ssh_key_path(raw_key_path: str) -> Tuple[Optional[Path], Optional[str]]:
+    """Confine caller-supplied SSH key path without expanding environment variables or leaking paths."""
+    cleaned = raw_key_path.strip()
+    if "%" in cleaned or "$" in cleaned or "\x00" in cleaned:
+        return None, "Invalid SSH key path: environment variable syntax is prohibited."
+    raw_p = Path(os.path.expanduser(cleaned))
+    if ".." in raw_p.parts:
+        return None, "Invalid SSH key path: parent directory traversal is prohibited."
+
+    allowed_dirs = _resolve_allowed_ssh_dirs()
+    # Allow bare key filename (e.g. 'id_ed25519') relative to ~/.ssh
+    if not raw_p.is_absolute() and len(raw_p.parts) == 1 and allowed_dirs:
+        candidate = allowed_dirs[0] / raw_p.name
+    else:
+        candidate = raw_p
+
+    try:
+        if candidate.is_symlink():
+            return None, "Invalid SSH key path: symbolic links are not permitted."
+        resolved = candidate.resolve()
+    except Exception:
+        return None, "Invalid SSH key path."
+
+    if not any(resolved.is_relative_to(ad) and resolved != ad for ad in allowed_dirs):
+        return None, "SSH key path rejected: key must reside inside an authorized .ssh directory."
+
+    if not resolved.is_file():
+        return None, "Specified SSH private key file was not found in the authorized .ssh directory."
+
+    return resolved, None
+
+
 def probe_remote_ssh(host: str, username: str, key_path: Optional[str] = None, port: int = 22, timeout: int = 10) -> Dict[str, Any]:
     """
     Perform read-only inspection using paramiko over SSH.
     Executes defensive commands without storing credentials.
     """
+    # Validate explicit key_path syntax/confinement first (never expanding env vars or echoing secrets)
+    validated_key: Optional[Path] = None
+    if key_path and key_path.strip():
+        validated_key, key_err = _validate_ssh_key_path(key_path)
+        if key_err:
+            return {"success": False, "error": key_err}
+
+    # Enforce network safety and SSRF boundary identically to test_tcp_reachability
+    is_safe, reason = validate_probe_target(host, port)
+    if not is_safe:
+        return {"success": False, "error": f"SSH probe rejected: {reason}"}
+
     try:
         import paramiko
     except ImportError:
@@ -204,12 +268,8 @@ def probe_remote_ssh(host: str, username: str, key_path: Optional[str] = None, p
             "look_for_keys": True,
             "allow_agent": True
         }
-        if key_path and key_path.strip():
-            # Robust Windows path expansion (~ and environment vars)
-            expanded_key = Path(os.path.expandvars(os.path.expanduser(key_path.strip()))).resolve()
-            if not expanded_key.exists():
-                return {"success": False, "error": f"SSH private key file not found at path: {expanded_key}"}
-            kwargs["key_filename"] = str(expanded_key)
+        if validated_key is not None:
+            kwargs["key_filename"] = str(validated_key)
         elif not (Path.home() / ".ssh" / "id_ed25519").is_file():
             from app.config import settings
             try:
@@ -273,3 +333,8 @@ def probe_remote_ssh(host: str, username: str, key_path: Optional[str] = None, p
         return {"success": False, "error": f"SSH connection to {host}:{port} timed out."}
     except Exception as e:
         return {"success": False, "error": f"Inspection failed: {str(e)}"}
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass

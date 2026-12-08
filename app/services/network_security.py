@@ -44,6 +44,7 @@ ALLOWED_PROBE_PORTS: Set[int] = {
     8000,   # Control Server
     8080,   # llama-server HTTP
     8081,   # VPS Companion Worker
+    8091,   # Local First-Party GPU Worker (qc_gpu_worker)
     11434,  # Ollama API
     50052,  # llama.cpp RPC Server
 }
@@ -52,6 +53,7 @@ ALLOWED_LOCALHOST_PORTS: Set[int] = {
     8000,   # Control Server
     8080,   # Local llama-server
     8081,   # Local test worker
+    8091,   # Local First-Party GPU Worker (qc_gpu_worker)
     11434,  # Local Ollama
     50052,  # Local RPC worker
 }
@@ -63,6 +65,7 @@ ALLOWED_ENDPOINT_PORTS: Set[int] = {
     8000,
     8080,
     8081,
+    8091,
     11434,
 }
 

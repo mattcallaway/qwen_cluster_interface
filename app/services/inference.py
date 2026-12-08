@@ -703,10 +703,19 @@ def get_gpu_worker_status(endpoint_url: Optional[str] = None) -> Dict[str, Any]:
 
 def cancel_gpu_worker_request(request_id: str, endpoint_url: Optional[str] = None) -> Dict[str, Any]:
     """Trigger `<50 ms` hardware token-loop cancellation on `qc_gpu_worker`."""
+    import re as _re
+    cleaned_id = (request_id or "").strip()
+    if not _re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", cleaned_id):
+        return {"cancelled": False, "request_id": request_id, "error": "Invalid request_id format."}
     url = (endpoint_url or os.getenv("QC_GPU_WORKER_URL", "http://127.0.0.1:8091")).rstrip("/")
     is_safe, reason = validate_endpoint_url(url, allow_localhost=True)
     if not is_safe:
-        return {"cancelled": False, "request_id": request_id, "error": reason}
-    with httpx.Client(timeout=3.0) as client:
-        resp = client.post(f"{url}/v1/requests/{request_id}/cancel")
-        return resp.json()
+        return {"cancelled": False, "request_id": cleaned_id, "error": reason}
+    try:
+        with httpx.Client(timeout=3.0) as client:
+            resp = client.post(f"{url}/v1/requests/{cleaned_id}/cancel")
+            if resp.status_code == 200:
+                return resp.json()
+            return {"cancelled": False, "request_id": cleaned_id, "error": f"HTTP {resp.status_code}"}
+    except Exception as exc:
+        return {"cancelled": False, "request_id": cleaned_id, "error": str(exc)}
