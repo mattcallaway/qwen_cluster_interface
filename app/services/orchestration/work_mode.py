@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from app.config import settings
 from app.database import db_transaction, get_db_connection
 from app.services import deliverables as deliv_svc
 from app.services import projects as proj_svc
@@ -69,10 +70,19 @@ class WorkModeError(OrchestrationError):
 # ---------------------------------------------------------------------------
 
 def validate_and_resolve_workspace_root(raw_path: str) -> Path:
-    """Resolve a workspace root path canonically and block sensitive OS/credential locations."""
-    if not raw_path or not str(raw_path).strip():
-        raise WorkModeError("Workspace root_path cannot be empty.")
+    """Resolve a workspace root path canonically and block sensitive OS/credential/controller locations."""
+    from app.services.orchestration.protected_repo_verifier import is_reparse_or_symlink
+
+    if not raw_path or not str(raw_path).strip() or "\x00" in str(raw_path):
+        raise WorkModeError("Workspace root_path cannot be empty or contain null bytes.")
     p = Path(str(raw_path).strip()).expanduser()
+    if is_reparse_or_symlink(p):
+        raise WorkModeError(f"Refusing to lease symlink or Windows reparse point/junction: '{p}'")
+    cur_anc = p if p.is_absolute() else (Path.cwd() / p)
+    for anc in [cur_anc] + list(cur_anc.parents):
+        if anc.exists() and is_reparse_or_symlink(anc):
+            raise WorkModeError(f"Refusing to lease workspace traversing symlink or junction ancestor: '{anc}'")
+
     try:
         resolved = p.resolve(strict=True)
     except FileNotFoundError:
@@ -85,23 +95,80 @@ def validate_and_resolve_workspace_root(raw_path: str) -> Path:
     if resolved.parent == resolved:
         raise WorkModeError(f"Refusing to lease filesystem drive root '{resolved}'; specify a scoped project folder.")
 
+    controller_repo_root = Path(__file__).resolve().parents[3]
+    if (
+        resolved == controller_repo_root
+        or controller_repo_root in resolved.parents
+        or resolved in controller_repo_root.parents
+    ):
+        raise WorkModeError(
+            f"Refusing to lease controller repository or subdirectory '{resolved}' as a workspace."
+        )
+
+    data_root = settings.data_dir.resolve()
+    ws_root = settings.workspaces_dir.resolve()
+    in_managed_workspaces = resolved == ws_root or ws_root in resolved.parents
+    if not in_managed_workspaces and (
+        resolved == data_root
+        or data_root in resolved.parents
+        or resolved in data_root.parents
+    ):
+        raise WorkModeError(
+            f"Refusing to lease controller state/data directory '{resolved}' as a workspace."
+        )
+
     sens, reason = cdag.is_sensitive_path(resolved)
     if sens:
         raise WorkModeError(f"Refusing to lease protected directory '{resolved}': {reason}")
+
+    # Reject symlinks or Windows NTFS junctions nested inside the leased workspace
+    for entry in resolved.rglob("*"):
+        if is_reparse_or_symlink(entry):
+            raise WorkModeError(
+                f"Refusing to lease workspace containing symlink or reparse point/junction: '{entry}'"
+            )
+
+    extra_raw = getattr(settings, "allowed_workspace_roots", "") or os.environ.get("QC_ALLOWED_WORKSPACE_ROOTS", "")
+    if str(extra_raw).strip():
+        allowed_roots: List[Path] = [ws_root]
+        for part in re.split(r"[;,]", str(extra_raw)):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                allowed_roots.append(Path(part).resolve(strict=True))
+            except OSError:
+                continue
+        if not any(resolved == a_root or a_root in resolved.parents for a_root in allowed_roots):
+            raise WorkModeError(
+                f"Workspace path '{resolved}' is outside configured QC_ALLOWED_WORKSPACE_ROOTS."
+            )
+
     return resolved
 
 
 def resolve_scoped_file_within_lease(lease_root: Path, rel_path: str, *, must_exist: bool = False) -> Path:
-    """Resolve a relative file path strictly inside `lease_root`, preventing traversal and symlink escape."""
+    """Resolve a relative file path strictly inside `lease_root`, preventing traversal and symlink/junction escape."""
+    from app.services.orchestration.protected_repo_verifier import is_reparse_or_symlink
+
     raw_rel = str(rel_path or "").strip()
-    if not raw_rel:
+    if not raw_rel or "\x00" in raw_rel:
         raise WorkModeError("Relative file path cannot be empty.")
     cand = Path(raw_rel)
     if cand.is_absolute() or ".." in cand.parts:
         raise WorkModeError(f"Path '{raw_rel}' must be relative and must not contain '..' traversal.")
 
     root_resolved = lease_root.resolve(strict=True)
-    joined = (root_resolved / cand).resolve(strict=must_exist)
+    unres = root_resolved / cand
+    cur = unres
+    while True:
+        if cur.exists() and is_reparse_or_symlink(cur):
+            raise WorkModeError(f"Path '{raw_rel}' traverses a forbidden symlink or junction: '{cur}'.")
+        if cur == root_resolved or cur.parent == cur:
+            break
+        cur = cur.parent
+
+    joined = unres.resolve(strict=must_exist)
     if not joined.is_relative_to(root_resolved) or joined == root_resolved:
         raise WorkModeError(f"Path '{raw_rel}' escapes leased workspace root '{root_resolved}'.")
 
@@ -134,11 +201,13 @@ def compute_workspace_manifest(
     exc = list(exclude_globs or DEFAULT_EXCLUDE_GLOBS)
     manifest: Dict[str, Dict[str, Any]] = {}
 
+    from app.services.orchestration.protected_repo_verifier import is_reparse_or_symlink
+
     all_paths = sorted(root_res.rglob("*"))
     for p in all_paths:
         if len(manifest) >= max_files:
             break
-        if not p.is_file() or p.is_symlink():
+        if is_reparse_or_symlink(p) or not p.is_file():
             continue
         try:
             rel_posix = p.relative_to(root_res).as_posix()

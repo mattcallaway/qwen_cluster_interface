@@ -21,24 +21,47 @@ DAG_SCHEMA = "qc.compositional_dag.v1"
 REF_TOKEN_RE = re.compile(r"^\$ref:([a-z][a-z0-9_]{0,39})(?:\.([A-Za-z0-9_.\-]+))?$")
 
 # Commands permitted at Tier 1 inside a leased workspace under bounded kernel process containment.
-# Any executable/subcommand outside this set automatically escalates to Tier 2 human approval.
+# Arbitrary code-execution test runners (pytest, unittest, doctest, node --test) are excluded from
+# unsandboxed host Tier 1 and escalate to Tier 2 human approval (use Software Studio's Linux root-image
+# sandbox for autonomous untrusted test execution).
 TIER1_SAFE_COMMAND_PATTERNS: Tuple[Tuple[str, Optional[Tuple[str, ...]]], ...] = (
-    ("pytest", None),
     ("python", ("-m",)),
     ("python.exe", ("-m",)),
     ("py", ("-m",)),
     ("git", ("status", "diff", "log", "branch", "rev-parse", "show")),
-    ("node", ("--check", "--test")),
+    ("node", ("--check",)),
 )
 
 TIER1_SAFE_PYTHON_MODULES: Set[str] = {
-    "pytest",
-    "unittest",
     "py_compile",
     "compileall",
     "json.tool",
-    "doctest",
 }
+
+DANGEROUS_GIT_FLAG_PREFIXES: Tuple[str, ...] = (
+    "-c",
+    "-C",
+    "--config-env",
+    "--ext-diff",
+    "--exec",
+    "--output",
+    "--upload-pack",
+    "--receive-pack",
+    "--git-dir",
+    "--work-tree",
+)
+
+DANGEROUS_NODE_CHECK_FLAG_PREFIXES: Tuple[str, ...] = (
+    "-e",
+    "--eval",
+    "-p",
+    "--print",
+    "-r",
+    "--require",
+    "--import",
+    "--loader",
+    "--experimental-loader",
+)
 
 SENSITIVE_PATH_SEGMENTS: Set[str] = {
     ".ssh",
@@ -422,12 +445,26 @@ def classify_command_autonomy_tier(argv: Sequence[Any]) -> Tuple[int, str]:
     for allowed_exe, required_sub in TIER1_SAFE_COMMAND_PATTERNS:
         if exe_name == allowed_exe:
             if required_sub is None:
-                return 1, f"Allowlisted bounded test runner '{exe_name}'."
+                return 1, f"Allowlisted bounded verification utility '{exe_name}'."
             if len(tokens) >= 2 and tokens[1] in required_sub:
                 if exe_name in ("python", "python.exe", "py") and tokens[1] == "-m":
                     if len(tokens) >= 3 and tokens[2] in TIER1_SAFE_PYTHON_MODULES:
                         return 1, f"Allowlisted Python verification module 'python -m {tokens[2]}'."
-                    return 2, f"Python module '{tokens[2] if len(tokens) >= 3 else ''}' is not in Tier-1 verification allowlist."
+                    return 2, f"Python module '{tokens[2] if len(tokens) >= 3 else ''}' requires explicit Tier-2 human approval on the controller host."
+                if exe_name == "git":
+                    for arg_tok in tokens[2:]:
+                        if arg_tok in ("-c", "-C") or any(
+                            arg_tok == pref or arg_tok.startswith(pref + "=") or (len(pref) == 2 and arg_tok.startswith(pref))
+                            for pref in DANGEROUS_GIT_FLAG_PREFIXES
+                        ):
+                            return 2, f"Git flag '{arg_tok}' can execute external helpers or write outside workspace; Tier-2 approval required."
+                if exe_name == "node" and tokens[1] == "--check":
+                    for arg_tok in tokens[2:]:
+                        if any(
+                            arg_tok == pref or arg_tok.startswith(pref + "=")
+                            for pref in DANGEROUS_NODE_CHECK_FLAG_PREFIXES
+                        ):
+                            return 2, f"Node flag '{arg_tok}' executes code beyond syntax check; Tier-2 approval required."
                 return 1, f"Allowlisted read/check subcommand '{exe_name} {tokens[1]}'."
 
     return 2, f"Command '{exe_name}' is not in the Tier-1 verification allowlist; explicit Tier-2 approval required."

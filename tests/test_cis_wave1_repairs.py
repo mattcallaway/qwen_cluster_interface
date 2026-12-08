@@ -406,3 +406,93 @@ def test_cis_aud_0011_0014_0016_research_xss_knowledge_traversal_and_private_sco
 
     scoped_search = knowledge_store.search_knowledge_records("UltraSecretCodewordZebra99", project_id=p["id"])
     assert any(r["id"] == priv_rec["id"] for r in scoped_search)
+
+
+# ===========================================================================
+# 3. SUB-BATCH 1C — CIS-RT-A3 (CIS-AUD-0003, CIS-AUD-0006)
+# ===========================================================================
+
+def test_cis_aud_0003_and_0006_tier2_host_command_escalation_and_bidirectional_workspace_confinement(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    from pathlib import Path
+    from app.config import settings
+    from app.services.orchestration import compositional_dag as cdag
+    from app.services.orchestration import tool_catalogue
+    from app.services.orchestration import work_mode as wm_work
+
+    # 1. CIS-AUD-0003: Unsandboxed local code-executing test runners & dangerous git/node flags escalate to Tier 2
+    for tier2_cmd in [
+        ["pytest", "tests/"],
+        ["python", "-m", "pytest", "tests/"],
+        ["python", "-m", "unittest", "discover"],
+        ["python", "-m", "doctest", "mod.py"],
+        ["node", "--test", "suite.js"],
+        ["node", "--check", "-e", "process.exit(1)"],
+        ["git", "diff", "--ext-diff"],
+        ["git", "log", "--output=/tmp/leak.txt"],
+        ["git", "status", "-c", "core.fsmonitor=evil"],
+    ]:
+        tier, reason = cdag.classify_command_autonomy_tier(tier2_cmd)
+        assert tier == 2, f"Expected Tier 2 for {tier2_cmd}, got Tier {tier} ({reason})"
+
+    # Non-executing syntax/read checks remain Tier 1
+    for tier1_cmd in [
+        ["python", "-m", "py_compile", "mod.py"],
+        ["python", "-m", "json.tool", "data.json"],
+        ["node", "--check", "app.js"],
+        ["git", "status"],
+        ["git", "diff", "--stat"],
+    ]:
+        tier, reason = cdag.classify_command_autonomy_tier(tier1_cmd)
+        assert tier == 1, f"Expected Tier 1 for {tier1_cmd}, got Tier {tier} ({reason})"
+
+    # 2. CIS-AUD-0006: Controller repo subdirectories (<repo>/app) and data_dir subdirectories (<data>/knowledge) are blocked
+    repo_root = Path(wm_work.__file__).resolve().parents[3]
+    repo_app_subdir = repo_root / "app"
+
+    with pytest.raises(wm_work.WorkModeError):
+        wm_work.validate_and_resolve_workspace_root(str(repo_root))
+    with pytest.raises(wm_work.WorkModeError):
+        wm_work.validate_and_resolve_workspace_root(str(repo_app_subdir))
+    with pytest.raises(PermissionError):
+        tool_catalogue.validate_and_confine_workspace_path(str(repo_app_subdir))
+
+    data_knowledge_dir = settings.data_dir / "knowledge"
+    data_knowledge_dir.mkdir(parents=True, exist_ok=True)
+    with pytest.raises(wm_work.WorkModeError):
+        wm_work.validate_and_resolve_workspace_root(str(settings.data_dir))
+    with pytest.raises(wm_work.WorkModeError):
+        wm_work.validate_and_resolve_workspace_root(str(data_knowledge_dir))
+    with pytest.raises(PermissionError):
+        tool_catalogue.validate_and_confine_workspace_path(str(data_knowledge_dir))
+
+    # Managed workspaces subdir inside settings.workspaces_dir IS allowed
+    managed_ws = settings.workspaces_dir / "safe_proj_ws"
+    managed_ws.mkdir(parents=True, exist_ok=True)
+    assert wm_work.validate_and_resolve_workspace_root(str(managed_ws)) == managed_ws.resolve()
+    assert tool_catalogue.validate_and_confine_workspace_path(str(managed_ws), enforce_allowed_roots=True) == managed_ws.resolve()
+
+    # QC_ALLOWED_WORKSPACE_ROOTS enforced by work_mode when configured
+    allowed_parent = tmp_path / "allowed_root"
+    outside_dir = tmp_path / "outside_unapproved"
+    allowed_ws = allowed_parent / "proj1"
+    allowed_ws.mkdir(parents=True)
+    outside_dir.mkdir(parents=True)
+    with monkeypatch.context() as m:
+        m.setenv("QC_ALLOWED_WORKSPACE_ROOTS", str(allowed_parent))
+        m.setattr(settings, "allowed_workspace_roots", str(allowed_parent))
+        assert wm_work.validate_and_resolve_workspace_root(str(allowed_ws)) == allowed_ws.resolve()
+        with pytest.raises(wm_work.WorkModeError):
+            wm_work.validate_and_resolve_workspace_root(str(outside_dir))
+
+    # Windows junction / symlink inside workspace rejected by work_mode
+    junc_ws = tmp_path / "junc_ws"
+    junc_ws.mkdir(parents=True)
+    link_target = junc_ws / "escape_link"
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link_target), str(outside_dir)], check=True, capture_output=True)
+    else:
+        link_target.symlink_to(outside_dir, target_is_directory=True)
+    with pytest.raises(wm_work.WorkModeError):
+        wm_work.validate_and_resolve_workspace_root(str(junc_ws))

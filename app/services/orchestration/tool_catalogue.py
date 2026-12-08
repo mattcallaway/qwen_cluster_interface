@@ -624,8 +624,26 @@ def validate_and_confine_workspace_path(
         raise ValueError(f"Workspace path is not a directory: {workspace_path}")
 
     controller_repo_root = Path(__file__).resolve().parents[3]
-    if resolved == controller_repo_root or resolved in controller_repo_root.parents:
-        raise PermissionError(f"Controller repository root cannot be used as a mutable workspace: {resolved}")
+    if (
+        resolved == controller_repo_root
+        or controller_repo_root in resolved.parents
+        or resolved in controller_repo_root.parents
+    ):
+        raise PermissionError(
+            f"Controller repository or its subdirectories cannot be used as a mutable workspace: {resolved}"
+        )
+
+    data_root = settings.data_dir.resolve()
+    ws_root = settings.workspaces_dir.resolve()
+    in_managed_workspaces = resolved == ws_root or ws_root in resolved.parents
+    if not in_managed_workspaces and (
+        resolved == data_root
+        or data_root in resolved.parents
+        or resolved in data_root.parents
+    ):
+        raise PermissionError(
+            f"Controller data directory cannot be used as a mutable workspace: {resolved}"
+        )
 
     # Inspect all entries inside the workspace for symlinks or junctions
     for entry in resolved.rglob("*"):
