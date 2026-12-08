@@ -227,7 +227,7 @@ async def api_replan_work_session(session_id: str, request: Request):
 async def work_index_page(request: Request, error: str = ""):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     sessions = await run_in_threadpool(wm_work.list_work_sessions)
     blocks = cdag.list_step_blocks()
     alert = {"type": "error", "message": error} if error else None
@@ -262,7 +262,7 @@ async def work_create_form(
 ):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     if not verify_csrf(request, csrf_token):
         return RedirectResponse(url="/work?error=Invalid+CSRF+token", status_code=303)
 
@@ -307,7 +307,7 @@ async def work_create_form(
 async def work_detail_page(session_id: str, request: Request, msg: str = "", error: str = ""):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     try:
         sess = await run_in_threadpool(lambda: wm_work.get_work_session(session_id))
     except NotFound:
@@ -342,7 +342,7 @@ async def work_advance_form(
 ):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     if not verify_csrf(request, csrf_token):
         return RedirectResponse(url=f"/work/{session_id}?error=Invalid+CSRF+token", status_code=303)
     res = await run_in_threadpool(lambda: wm_work.advance_work_session(session_id, max_steps=int(max_steps), actor=user))
@@ -359,7 +359,7 @@ async def work_scan_changes_form(
 ):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     if not verify_csrf(request, csrf_token):
         return RedirectResponse(url=f"/work/{session_id}?error=Invalid+CSRF+token", status_code=303)
     res = await run_in_threadpool(lambda: wm_work.scan_work_session_changes(session_id, auto_invalidate_downstream=True))
@@ -379,7 +379,7 @@ async def work_decide_approval_form(
 ):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     if not verify_csrf(request, csrf_token):
         return RedirectResponse(url=f"/work/{session_id}?error=Invalid+CSRF+token", status_code=303)
     approve = (decision == "approve")
@@ -402,7 +402,7 @@ async def work_rollback_snapshot_form(
 ):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     if not verify_csrf(request, csrf_token):
         return RedirectResponse(url=f"/work/{session_id}?error=Invalid+CSRF+token", status_code=303)
     res = await run_in_threadpool(lambda: wm_work.rollback_file_snapshot(session_id, snapshot_id, actor=user))
@@ -420,7 +420,7 @@ async def work_toggle_pause_form(
 ):
     user = get_current_user(request)
     if not user:
-        return RedirectResponse(url="/login", status_code=303)
+        return RedirectResponse(url="/auth/login", status_code=303)
     if not verify_csrf(request, csrf_token):
         return RedirectResponse(url=f"/work/{session_id}?error=Invalid+CSRF+token", status_code=303)
     is_pause = (pause == "1")
