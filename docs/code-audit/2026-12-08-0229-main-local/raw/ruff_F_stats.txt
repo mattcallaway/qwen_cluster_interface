@@ -1,0 +1,8 @@
+﻿180	F401	[-] unused-import
+ 45	F541	[*] f-string-missing-placeholders
+ 19	F841	[-] unused-variable
+  8	F821	[ ] undefined-name
+  3	F811	[-] redefined-while-unused
+  1	F601	[ ] multi-value-repeated-key-literal
+Found 256 errors.
+[*] 227 fixable with `--fix` (19 unsafe fixes available with `--fix --unsafe-fixes`).

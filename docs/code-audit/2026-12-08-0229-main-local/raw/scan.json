@@ -1,0 +1,4096 @@
+{
+ "file_counts_by_top_dir": {
+  "(root)": 111,
+  "app": 185,
+  "audit_evidence": 27,
+  "docs": 378,
+  "qc_gpu_worker": 6,
+  "scratch": 3,
+  "scripts": 15,
+  "service": 5,
+  "tests": 153,
+  "vps_agent": 23,
+  "worker": 1
+ },
+ "py_counts_by_top_dir": {
+  "app": 144,
+  "audit_evidence": 8,
+  "docs": 17,
+  "qc_gpu_worker": 6,
+  "(root)": 1,
+  "scratch": 3,
+  "scripts": 5,
+  "tests": 153,
+  "vps_agent": 22,
+  "worker": 1
+ },
+ "tracked_files": 907,
+ "tracked_py": 360,
+ "loc_top_20": [
+  [
+   "app/services/orchestration/deliberate_loop.py",
+   3932
+  ],
+  [
+   "app/services/orchestration/working_memory.py",
+   3431
+  ],
+  [
+   "app/migrations.py",
+   2964
+  ],
+  [
+   "app/services/orchestration/file_ingestion.py",
+   2374
+  ],
+  [
+   "app/services/orchestration/work_mode.py",
+   2336
+  ],
+  [
+   "app/services/worker.py",
+   2212
+  ],
+  [
+   "app/services/orchestration/engine.py",
+   1952
+  ],
+  [
+   "app/services/orchestration/tool_catalogue.py",
+   1743
+  ],
+  [
+   "app/services/orchestration/software_studio.py",
+   1716
+  ],
+  [
+   "app/services/orchestration/acceptance_harness.py",
+   1637
+  ],
+  [
+   "app/services/knowledge_store.py",
+   1635
+  ],
+  [
+   "app/services/orchestration/protected_repo_verifier.py",
+   1629
+  ],
+  [
+   "app/services/orchestration/planner.py",
+   1487
+  ],
+  [
+   "app/services/artifacts/service.py",
+   1408
+  ],
+  [
+   "app/services/orchestration/evaluator.py",
+   1328
+  ],
+  [
+   "vps_agent/executor.py",
+   1314
+  ],
+  [
+   "app/services/orchestration/standing_watch.py",
+   1303
+  ],
+  [
+   "tests/test_stage08c3_upload_security.py",
+   1267
+  ],
+  [
+   "app/services/research/synthesis.py",
+   1256
+  ],
+  [
+   "app/services/orchestration/compositional_dag.py",
+   1200
+  ]
+ ],
+ "total_py_loc": 138483,
+ "first_party_py_loc_excluding_tests": 88317,
+ "parse_errors": [],
+ "long_functions_ge_120": [
+  {
+   "file": "app/services/orchestration/deliberate_loop.py",
+   "name": "advance_deliberate_project",
+   "line": 2392,
+   "length": 1538
+  },
+  {
+   "file": "app/services/orchestration/acceptance_harness.py",
+   "name": "run_all_20_acceptance_tasks",
+   "line": 670,
+   "length": 884
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "name": "_run_single_dag_block",
+   "line": 1233,
+   "length": 662
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "name": "execute_checkpointed_work_boundary",
+   "line": 1599,
+   "length": 570
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "name": "execute_task",
+   "line": 764,
+   "length": 550
+  },
+  {
+   "file": "app/services/orchestration/acceptance_harness.py",
+   "name": "execute_supplier_selection_pilot",
+   "line": 147,
+   "length": 422
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "name": "verify_repository_public_suite_protected",
+   "line": 690,
+   "length": 415
+  },
+  {
+   "file": "app/services/context_packet.py",
+   "name": "build_project_context_packet",
+   "line": 38,
+   "length": 404
+  },
+  {
+   "file": "app/services/orchestration/standing_watch.py",
+   "name": "check_standing_watch",
+   "line": 874,
+   "length": 403
+  },
+  {
+   "file": "docs/verified-work/rehearsal/run_native_canary_json_io.py",
+   "name": "main",
+   "line": 100,
+   "length": 403
+  },
+  {
+   "file": "run_sonoma_recovery_acceptance.py",
+   "name": "main",
+   "line": 50,
+   "length": 388
+  },
+  {
+   "file": "app/services/worker.py",
+   "name": "submit_task_result",
+   "line": 1717,
+   "length": 373
+  },
+  {
+   "file": "app/routes/chat.py",
+   "name": "chat_deliberate_api",
+   "line": 495,
+   "length": 372
+  },
+  {
+   "file": "app/services/orchestration/tool_catalogue.py",
+   "name": "apply_and_verify_repository_patch",
+   "line": 821,
+   "length": 346
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "name": "evaluate_report",
+   "line": 301,
+   "length": 344
+  },
+  {
+   "file": "app/services/orchestration/deliberate_loop.py",
+   "name": "ensure_deliberate_task_contracts",
+   "line": 1666,
+   "length": 335
+  },
+  {
+   "file": "app/services/orchestration/compositional_dag.py",
+   "name": "compile_compositional_dag",
+   "line": 494,
+   "length": 321
+  },
+  {
+   "file": "app/services/orchestration/pipeline_kv_diagnostics.py",
+   "name": "run_diagnostics",
+   "line": 28,
+   "length": 320
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "name": "_evaluate_deliverables",
+   "line": 1479,
+   "length": 310
+  },
+  {
+   "file": "app/services/backup.py",
+   "name": "create_backup",
+   "line": 266,
+   "length": 303
+  },
+  {
+   "file": "app/services/orchestration/tool_catalogue.py",
+   "name": "execute_tool",
+   "line": 1437,
+   "length": 303
+  },
+  {
+   "file": "app/services/orchestration/research_checkpoint.py",
+   "name": "execute_research_checkpoint",
+   "line": 161,
+   "length": 293
+  },
+  {
+   "file": "app/services/worker.py",
+   "name": "lease_task_for_worker",
+   "line": 1116,
+   "length": 271
+  },
+  {
+   "file": "app/services/orchestration/intake.py",
+   "name": "apply_user_steering_update",
+   "line": 807,
+   "length": 266
+  },
+  {
+   "file": "app/services/orchestration/compositional_dag.py",
+   "name": "synthesize_heuristic_compositional_dag",
+   "line": 817,
+   "length": 264
+  },
+  {
+   "file": "app/services/backup.py",
+   "name": "restore_backup",
+   "line": 816,
+   "length": 261
+  },
+  {
+   "file": "app/services/orchestration/planner.py",
+   "name": "template_research_plan",
+   "line": 235,
+   "length": 260
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "name": "execute_multifile_mutation_tdd_grant",
+   "line": 845,
+   "length": 251
+  },
+  {
+   "file": "app/services/research/retrieval.py",
+   "name": "fetch",
+   "line": 215,
+   "length": 250
+  },
+  {
+   "file": "app/services/research/entailment.py",
+   "name": "verify_claim_against_source",
+   "line": 124,
+   "length": 247
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "name": "evaluate_deliverable_acceptance",
+   "line": 881,
+   "length": 241
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "name": "_run_research_controller_step",
+   "line": 980,
+   "length": 240
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "name": "query",
+   "line": 2452,
+   "length": 240
+  },
+  {
+   "file": "vps_agent/research_runtime/retrieval.py",
+   "name": "fetch",
+   "line": 212,
+   "length": 237
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "name": "create_work_session",
+   "line": 359,
+   "length": 228
+  },
+  {
+   "file": "app/services/research/browser.py",
+   "name": "render_page",
+   "line": 76,
+   "length": 223
+  },
+  {
+   "file": "app/services/inference.py",
+   "name": "send_chat_completion",
+   "line": 424,
+   "length": 222
+  },
+  {
+   "file": "scratch/run_inc17_orchestrator_project.py",
+   "name": "main",
+   "line": 20,
+   "length": 220
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "name": "advance_work_session",
+   "line": 1015,
+   "length": 216
+  },
+  {
+   "file": "app/services/loop_detection.py",
+   "name": "evaluate_task",
+   "line": 243,
+   "length": 215
+  }
+ ],
+ "bare_except": [],
+ "swallowed_exceptions": [
+  {
+   "file": "app/main.py",
+   "line": 188,
+   "test": false
+  },
+  {
+   "file": "app/main.py",
+   "line": 199,
+   "test": false
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 130,
+   "test": false
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 161,
+   "test": false
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 180,
+   "test": false
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 199,
+   "test": false
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 295,
+   "test": false
+  },
+  {
+   "file": "app/services/artifacts/service.py",
+   "line": 1071,
+   "test": false
+  },
+  {
+   "file": "app/services/artifacts/storage.py",
+   "line": 330,
+   "test": false
+  },
+  {
+   "file": "app/services/artifacts/storage.py",
+   "line": 197,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/artifacts/storage.py",
+   "line": 321,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 355,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 562,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 791,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/context_packet.py",
+   "line": 247,
+   "test": false
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 172,
+   "test": false
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 179,
+   "test": false
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 189,
+   "test": false
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 59,
+   "test": false,
+   "typed": "(ValueError, IndexError)"
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 195,
+   "test": false
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 220,
+   "test": false
+  },
+  {
+   "file": "app/services/hardware_probe.py",
+   "line": 85,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/inference.py",
+   "line": 172,
+   "test": false
+  },
+  {
+   "file": "app/services/knowledge.py",
+   "line": 99,
+   "test": false
+  },
+  {
+   "file": "app/services/knowledge.py",
+   "line": 210,
+   "test": false
+  },
+  {
+   "file": "app/services/knowledge_meta.py",
+   "line": 136,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/metrics.py",
+   "line": 730,
+   "test": false
+  },
+  {
+   "file": "app/services/network_security.py",
+   "line": 99,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/network_security.py",
+   "line": 116,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/observatory/alerting.py",
+   "line": 50,
+   "test": false,
+   "typed": "(ValueError, TypeError)"
+  },
+  {
+   "file": "app/services/observatory/alerting.py",
+   "line": 145,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 111,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 250,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 282,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 298,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 145,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 269,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/collector.py",
+   "line": 155,
+   "test": false
+  },
+  {
+   "file": "app/services/observatory/storage.py",
+   "line": 317,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/artifact_manager.py",
+   "line": 122,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/certification.py",
+   "line": 59,
+   "test": false,
+   "typed": "(ValueError, TypeError, AttributeError)"
+  },
+  {
+   "file": "app/services/orchestration/common.py",
+   "line": 172,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/deliberate_loop.py",
+   "line": 740,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 335,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 1872,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 1557,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 1633,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 1677,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 1730,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "line": 941,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "line": 989,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "line": 54,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "line": 449,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/evaluator.py",
+   "line": 1060,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 287,
+   "test": false,
+   "typed": "UnicodeDecodeError"
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 134,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 2061,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 840,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 872,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 881,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/intake.py",
+   "line": 1050,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/planner.py",
+   "line": 1327,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/planner.py",
+   "line": 999,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/planner.py",
+   "line": 1037,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "line": 1572,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "line": 139,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "line": 1300,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "line": 1321,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "line": 813,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "line": 628,
+   "test": false,
+   "typed": "SyntaxError"
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "line": 819,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "line": 1121,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "line": 540,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/software_studio.py",
+   "line": 583,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/tool_catalogue.py",
+   "line": 658,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "line": 245,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "line": 349,
+   "test": false,
+   "typed": "(ValueError, IndexError)"
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "line": 145,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "line": 163,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "line": 251,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "line": 283,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "line": 843,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/work_mode.py",
+   "line": 1642,
+   "test": false
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "line": 2854,
+   "test": false
+  },
+  {
+   "file": "app/services/paged_kv/store.py",
+   "line": 83,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/pipeline_parallel/stage1_server.py",
+   "line": 157,
+   "test": false
+  },
+  {
+   "file": "app/services/pipeline_parallel/stage1_server.py",
+   "line": 96,
+   "test": false
+  },
+  {
+   "file": "app/services/pipeline_parallel/stage1_server.py",
+   "line": 104,
+   "test": false
+  },
+  {
+   "file": "app/services/pipeline_parallel/stage1_server.py",
+   "line": 149,
+   "test": false
+  },
+  {
+   "file": "app/services/pipeline_parallel/stage1_server.py",
+   "line": 162,
+   "test": false
+  },
+  {
+   "file": "app/services/pipeline_parallel/stage1_server.py",
+   "line": 227,
+   "test": false
+  },
+  {
+   "file": "app/services/pipeline_parallel/topology.py",
+   "line": 185,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 299,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 91,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 304,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 308,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 225,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 280,
+   "test": false
+  },
+  {
+   "file": "app/services/research/browser_proxy.py",
+   "line": 252,
+   "test": false
+  },
+  {
+   "file": "app/services/research/citations.py",
+   "line": 120,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/research/policy.py",
+   "line": 214,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "app/services/research/policy.py",
+   "line": 225,
+   "test": false,
+   "typed": "(OSError, ValueError)"
+  },
+  {
+   "file": "app/services/research/policy.py",
+   "line": 237,
+   "test": false,
+   "typed": "(ValueError, OverflowError)"
+  },
+  {
+   "file": "app/services/research/verification.py",
+   "line": 370,
+   "test": false
+  },
+  {
+   "file": "app/services/research/verification.py",
+   "line": 375,
+   "test": false
+  },
+  {
+   "file": "app/services/worker.py",
+   "line": 843,
+   "test": false
+  },
+  {
+   "file": "app/services/worker.py",
+   "line": 224,
+   "test": false
+  },
+  {
+   "file": "app/services/worker.py",
+   "line": 1444,
+   "test": false
+  },
+  {
+   "file": "app/services/worker.py",
+   "line": 1242,
+   "test": false,
+   "typed": "(TypeError, ValueError)"
+  },
+  {
+   "file": "docs/verified-work/rehearsal/laptop_linux_canary.py",
+   "line": 54,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "docs/verified-work/rehearsal/laptop_linux_canary.py",
+   "line": 120,
+   "test": false
+  },
+  {
+   "file": "docs/verified-work/rehearsal/laptop_linux_canary.py",
+   "line": 107,
+   "test": false,
+   "typed": "module.LinuxSandboxUnavailable"
+  },
+  {
+   "file": "docs/verified-work/rehearsal/laptop_linux_canary.py",
+   "line": 116,
+   "test": false,
+   "typed": "module.LinuxSandboxUnavailable"
+  },
+  {
+   "file": "qc_gpu_worker/__main__.py",
+   "line": 76,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/__main__.py",
+   "line": 98,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 86,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 99,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 280,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 300,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 273,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 468,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 294,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 479,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/vram_planner.py",
+   "line": 102,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/vram_planner.py",
+   "line": 185,
+   "test": false
+  },
+  {
+   "file": "qc_gpu_worker/vram_planner.py",
+   "line": 202,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "scratch/pipeline_trial_harness.py",
+   "line": 166,
+   "test": false
+  },
+  {
+   "file": "scripts/qwen-sandbox-runner.py",
+   "line": 53,
+   "test": false,
+   "typed": "(ValueError, AttributeError)"
+  },
+  {
+   "file": "scripts/qwen-sandbox-runner.py",
+   "line": 62,
+   "test": false
+  },
+  {
+   "file": "scripts/qwen-sandbox-runner.py",
+   "line": 72,
+   "test": false
+  },
+  {
+   "file": "scripts/verify_vps_sandbox.py",
+   "line": 240,
+   "test": false
+  },
+  {
+   "file": "tests/test_audit_r4_lifecycle_and_recovery.py",
+   "line": 251,
+   "test": true
+  },
+  {
+   "file": "tests/test_audit_r4_lifecycle_and_recovery.py",
+   "line": 792,
+   "test": true,
+   "typed": "wm.ParkOrCancelCleanupError"
+  },
+  {
+   "file": "tests/test_audit_r4_lifecycle_and_recovery.py",
+   "line": 168,
+   "test": true,
+   "typed": "socket.timeout"
+  },
+  {
+   "file": "tests/test_audit_r4_live_interruption_checks.py",
+   "line": 220,
+   "test": true
+  },
+  {
+   "file": "tests/test_audit_r4_live_interruption_checks.py",
+   "line": 466,
+   "test": true,
+   "typed": "wm.ParkOrCancelCleanupError"
+  },
+  {
+   "file": "tests/test_audit_r4_live_interruption_checks.py",
+   "line": 205,
+   "test": true
+  },
+  {
+   "file": "tests/test_increment17_defect_reproductions.py",
+   "line": 236,
+   "test": true,
+   "typed": "(ConnectionError, OSError)"
+  },
+  {
+   "file": "tests/test_increment18_live_native_project_e2e.py",
+   "line": 166,
+   "test": true
+  },
+  {
+   "file": "tests/test_increment19_fresh_variants_transfer_e2e.py",
+   "line": 62,
+   "test": true
+  },
+  {
+   "file": "tests/test_increment19_general_coordinator_transfer_e2e.py",
+   "line": 48,
+   "test": true
+  },
+  {
+   "file": "tests/test_stage06_unified_artifacts.py",
+   "line": 494,
+   "test": true
+  },
+  {
+   "file": "tests/test_stage08c3_upload_security.py",
+   "line": 100,
+   "test": true
+  },
+  {
+   "file": "tests/test_stage08c3_upload_security.py",
+   "line": 548,
+   "test": true
+  },
+  {
+   "file": "vps_agent/__main__.py",
+   "line": 126,
+   "test": false
+  },
+  {
+   "file": "vps_agent/__main__.py",
+   "line": 155,
+   "test": false,
+   "typed": "(ValueError, AttributeError)"
+  },
+  {
+   "file": "vps_agent/agent.py",
+   "line": 58,
+   "test": false
+  },
+  {
+   "file": "vps_agent/bounded_process.py",
+   "line": 103,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 137,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 37,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 149,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 199,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 244,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 304,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 59,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 74,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 190,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 215,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 236,
+   "test": false
+  },
+  {
+   "file": "vps_agent/capabilities.py",
+   "line": 281,
+   "test": false
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 145,
+   "test": false
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 201,
+   "test": false
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 244,
+   "test": false
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 81,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 105,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 112,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 271,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 301,
+   "test": false,
+   "typed": "ImportError"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 347,
+   "test": false
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 192,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 198,
+   "test": false,
+   "typed": "OSError"
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 261,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 132,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 159,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 163,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 168,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 173,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 1051,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 1060,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 107,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 116,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 120,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 137,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 374,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 1165,
+   "test": false
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "line": 218,
+   "test": false
+  },
+  {
+   "file": "vps_agent/independent_verifier.py",
+   "line": 190,
+   "test": false,
+   "typed": "(ValueError, TypeError)"
+  },
+  {
+   "file": "vps_agent/independent_verifier.py",
+   "line": 273,
+   "test": false
+  },
+  {
+   "file": "vps_agent/independent_verifier.py",
+   "line": 295,
+   "test": false
+  },
+  {
+   "file": "vps_agent/independent_verifier.py",
+   "line": 292,
+   "test": false,
+   "typed": "FileNotFoundError"
+  },
+  {
+   "file": "vps_agent/independent_verifier.py",
+   "line": 293,
+   "test": false
+  },
+  {
+   "file": "vps_agent/research_job.py",
+   "line": 48,
+   "test": false
+  },
+  {
+   "file": "vps_agent/research_runtime/policy.py",
+   "line": 214,
+   "test": false,
+   "typed": "ValueError"
+  },
+  {
+   "file": "vps_agent/research_runtime/policy.py",
+   "line": 225,
+   "test": false,
+   "typed": "(OSError, ValueError)"
+  },
+  {
+   "file": "vps_agent/research_runtime/policy.py",
+   "line": 237,
+   "test": false,
+   "typed": "(ValueError, OverflowError)"
+  },
+  {
+   "file": "worker/vps_worker.py",
+   "line": 164,
+   "test": false
+  }
+ ],
+ "shell_true": [],
+ "verify_false": [],
+ "eval_exec_pickle": [
+  {
+   "file": "docs/verified-work/rehearsal/laptop_linux_canary.py",
+   "line": 44,
+   "call": "exec",
+   "test": false
+  },
+  {
+   "file": "docs/verified-work/rehearsal/laptop_linux_canary.py",
+   "line": 229,
+   "call": "exec",
+   "test": false
+  },
+  {
+   "file": "docs/verified-work/rehearsal/laptop_protected_verifier_harness.py",
+   "line": 18,
+   "call": "exec",
+   "test": false
+  }
+ ],
+ "print_in_app": [
+  {
+   "file": "app/services/backup.py",
+   "line": 1143
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 1170
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 1147
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 1151
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 1155
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 1167
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 78
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 79
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 84
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 82
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 95
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 97
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 101
+  },
+  {
+   "file": "audit_evidence/scripts/accept.py",
+   "line": 105
+  },
+  {
+   "file": "audit_evidence/scripts/bench_table.py",
+   "line": 4
+  },
+  {
+   "file": "audit_evidence/scripts/bench_table.py",
+   "line": 5
+  },
+  {
+   "file": "audit_evidence/scripts/bench_table.py",
+   "line": 8
+  },
+  {
+   "file": "audit_evidence/scripts/bench_table.py",
+   "line": 7
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 12
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 13
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 14
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 18
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 19
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 20
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 21
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 23
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 24
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 30
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 32
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 33
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 34
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 36
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 38
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 40
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 42
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 48
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 50
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 52
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 52
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 29
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 31
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 35
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 37
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 39
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 47
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 49
+  },
+  {
+   "file": "audit_evidence/scripts/ctl_audit.py",
+   "line": 51
+  },
+  {
+   "file": "audit_evidence/scripts/deploy_worker.py",
+   "line": 32
+  },
+  {
+   "file": "audit_evidence/scripts/deploy_worker.py",
+   "line": 32
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 6
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 9
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 12
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 15
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 16
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 17
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 18
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 8
+  },
+  {
+   "file": "audit_evidence/scripts/evidence.py",
+   "line": 11
+  },
+  {
+   "file": "audit_evidence/scripts/net_audit.py",
+   "line": 18
+  },
+  {
+   "file": "audit_evidence/scripts/net_audit.py",
+   "line": 19
+  }
+ ],
+ "print_in_app_count": 161,
+ "sql_fstring_execute": [
+  {
+   "file": "app/migrations.py",
+   "line": 2933
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 210
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 211
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 212
+  },
+  {
+   "file": "app/services/backup.py",
+   "line": 254
+  },
+  {
+   "file": "app/services/deliverables.py",
+   "line": 167
+  },
+  {
+   "file": "app/services/infrastructure.py",
+   "line": 377
+  },
+  {
+   "file": "app/services/infrastructure.py",
+   "line": 379
+  },
+  {
+   "file": "app/services/knowledge.py",
+   "line": 244
+  },
+  {
+   "file": "app/services/knowledge.py",
+   "line": 260
+  },
+  {
+   "file": "app/services/metrics.py",
+   "line": 247
+  },
+  {
+   "file": "app/services/observatory/analytics.py",
+   "line": 368
+  },
+  {
+   "file": "app/services/orchestration/code_proposals.py",
+   "line": 25
+  },
+  {
+   "file": "app/services/orchestration/common.py",
+   "line": 156
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "line": 386
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 1837
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 1982
+  },
+  {
+   "file": "app/services/orchestration/file_ingestion.py",
+   "line": 2066
+  },
+  {
+   "file": "app/services/orchestration/script_authorization.py",
+   "line": 19
+  },
+  {
+   "file": "app/services/orchestration/states.py",
+   "line": 82
+  },
+  {
+   "file": "app/services/orchestration/telemetry.py",
+   "line": 39
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "line": 2899
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "line": 2476
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "line": 2484
+  },
+  {
+   "file": "app/services/projects.py",
+   "line": 530
+  },
+  {
+   "file": "app/services/research/feedback.py",
+   "line": 30
+  },
+  {
+   "file": "app/services/research/retrieval_attempts.py",
+   "line": 35
+  },
+  {
+   "file": "scripts/compact_runaway_bloat.py",
+   "line": 197
+  },
+  {
+   "file": "scripts/compact_runaway_bloat.py",
+   "line": 208
+  },
+  {
+   "file": "scripts/compact_runaway_bloat.py",
+   "line": 222
+  },
+  {
+   "file": "scripts/compact_runaway_bloat.py",
+   "line": 141
+  }
+ ],
+ "todo_fixme": [
+  {
+   "file": "app/services/research/critic.py",
+   "line": 29,
+   "text": "5. Factual assertions lacking citation references [src-XXX] or [N]."
+  },
+  {
+   "file": "app/services/research/critic.py",
+   "line": 169,
+   "text": "\"reason\": \"Specific numerical or statutory assertion lacks an inline source citation [src-XXX]\","
+  }
+ ],
+ "todo_count": 2,
+ "hardcoded_secret_like_redacted": [
+  {
+   "file": "app/services/machine_registry.py",
+   "line": 308,
+   "redacted": "f\"***REDACTED***'<generate-token>'***REDACTED***\""
+  },
+  {
+   "file": "app/services/pipeline_parallel/runner.py",
+   "line": 34,
+   "redacted": "self._session_next_token: \"***REDACTED***\" = OrderedDict()"
+  },
+  {
+   "file": "vps_agent/config.py",
+   "line": 172,
+   "redacted": "if stripped.startswith(\"***REDACTED***\") or stripped.startswith(\"***REDACTED***\"):"
+  }
+ ],
+ "routes": [
+  {
+   "file": "app/main.py",
+   "line": 206,
+   "method": "GET",
+   "path": "/health",
+   "handler": "health_check"
+  },
+  {
+   "file": "app/main.py",
+   "line": 206,
+   "method": "GET",
+   "path": "/api/v1/health",
+   "handler": "health_check"
+  },
+  {
+   "file": "app/routes/auth.py",
+   "line": 128,
+   "method": "GET",
+   "path": "/login",
+   "handler": "login_page"
+  },
+  {
+   "file": "app/routes/auth.py",
+   "line": 135,
+   "method": "POST",
+   "path": "/login",
+   "handler": "login_submit"
+  },
+  {
+   "file": "app/routes/auth.py",
+   "line": 176,
+   "method": "POST",
+   "path": "/logout",
+   "handler": "logout"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 236,
+   "method": "GET",
+   "path": "/chat",
+   "handler": "chat_view"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 278,
+   "method": "POST",
+   "path": "/chat/new",
+   "handler": "chat_new"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 301,
+   "method": "POST",
+   "path": "/chat/project",
+   "handler": "chat_set_project"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 329,
+   "method": "GET",
+   "path": "/chat/context-preview",
+   "handler": "chat_context_preview"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 405,
+   "method": "POST",
+   "path": "/chat/send",
+   "handler": "chat_send"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 476,
+   "method": "POST",
+   "path": "/chat/clear",
+   "handler": "chat_clear"
+  },
+  {
+   "file": "app/routes/chat.py",
+   "line": 495,
+   "method": "POST",
+   "path": "/api/v1/chat/deliberate",
+   "handler": "chat_deliberate_api"
+  },
+  {
+   "file": "app/routes/dashboard.py",
+   "line": 16,
+   "method": "GET",
+   "path": "/",
+   "handler": "dashboard_view"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 160,
+   "method": "GET",
+   "path": "/deliverables",
+   "handler": "deliverables_library"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 250,
+   "method": "GET",
+   "path": "/deliverables/{artifact_id}",
+   "handler": "deliverable_detail"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 319,
+   "method": "POST",
+   "path": "/deliverables/{artifact_id}/reuse",
+   "handler": "handle_artifact_reuse_form"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 355,
+   "method": "POST",
+   "path": "/deliverables/{artifact_id}/create-project",
+   "handler": "handle_create_project_from_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 390,
+   "method": "POST",
+   "path": "/deliverables/{artifact_id}/knowledge",
+   "handler": "handle_extract_knowledge_form"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 450,
+   "method": "GET",
+   "path": "/api/v1/artifacts",
+   "handler": "api_list_artifacts"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 493,
+   "method": "GET",
+   "path": "/api/v1/artifacts/{artifact_id}",
+   "handler": "api_get_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 501,
+   "method": "GET",
+   "path": "/api/v1/artifacts/{artifact_id}/preview",
+   "handler": "api_get_artifact_preview"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 524,
+   "method": "GET",
+   "path": "/api/v1/artifacts/{artifact_id}/download",
+   "handler": "api_download_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 572,
+   "method": "GET",
+   "path": "/api/v1/artifacts/{artifact_id}/lineage",
+   "handler": "api_get_artifact_lineage"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 580,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/reuse",
+   "handler": "api_reuse_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 611,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/revise",
+   "handler": "api_revise_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 643,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/knowledge",
+   "handler": "api_extract_knowledge"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 658,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/transfer",
+   "handler": "api_transfer_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 735,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/promote",
+   "handler": "api_promote_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 786,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/create-project",
+   "handler": "api_create_project_from_artifact"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 809,
+   "method": "GET",
+   "path": "/api/v1/projects/{project_id}/artifacts",
+   "handler": "api_get_project_artifacts"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 821,
+   "method": "GET",
+   "path": "/api/v1/artifacts/{artifact_id}/sandboxed-preview",
+   "handler": "api_sandboxed_preview"
+  },
+  {
+   "file": "app/routes/deliverables.py",
+   "line": 853,
+   "method": "POST",
+   "path": "/api/v1/artifacts/{artifact_id}/revoke",
+   "handler": "api_revoke_artifact"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 46,
+   "method": "GET",
+   "path": "/api/v1/files",
+   "handler": "api_list_files"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 68,
+   "method": "POST",
+   "path": "/api/v1/files/upload",
+   "handler": "api_upload_files"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 145,
+   "method": "GET",
+   "path": "/api/v1/files/{file_id}",
+   "handler": "api_get_file"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 160,
+   "method": "DELETE",
+   "path": "/api/v1/files/{file_id}",
+   "handler": "api_delete_file"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 168,
+   "method": "POST",
+   "path": "/api/v1/files/compare",
+   "handler": "api_compare_files"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 183,
+   "method": "POST",
+   "path": "/api/v1/files/ask",
+   "handler": "api_ask_over_files"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 202,
+   "method": "GET",
+   "path": "/files",
+   "handler": "files_index_page"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 248,
+   "method": "POST",
+   "path": "/files/upload",
+   "handler": "files_upload_form"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 304,
+   "method": "POST",
+   "path": "/files/analyze",
+   "handler": "files_analyze_or_compare_form"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 387,
+   "method": "GET",
+   "path": "/files/{file_id}",
+   "handler": "files_detail_page"
+  },
+  {
+   "file": "app/routes/files.py",
+   "line": 411,
+   "method": "POST",
+   "path": "/files/{file_id}/delete",
+   "handler": "files_delete_form"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 29,
+   "method": "GET",
+   "path": "/inference",
+   "handler": "inference_index"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 56,
+   "method": "POST",
+   "path": "/inference/backends/add",
+   "handler": "add_backend"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 85,
+   "method": "POST",
+   "path": "/inference/backends/{backend_id}/test",
+   "handler": "test_backend"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 104,
+   "method": "POST",
+   "path": "/inference/backends/{backend_id}/configure",
+   "handler": "configure_backend"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 129,
+   "method": "POST",
+   "path": "/inference/groups/create",
+   "handler": "create_group"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 159,
+   "method": "GET",
+   "path": "/inference/groups/{group_id}",
+   "handler": "view_group"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 181,
+   "method": "POST",
+   "path": "/inference/benchmarks/add",
+   "handler": "record_benchmark"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 231,
+   "method": "GET",
+   "path": "/api/v1/inference/paged-kv/metrics",
+   "handler": "api_paged_kv_metrics"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 238,
+   "method": "GET",
+   "path": "/api/v1/inference/pipeline/stages",
+   "handler": "api_pipeline_stages"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 245,
+   "method": "GET",
+   "path": "/api/v1/inference/gpu-worker/status",
+   "handler": "api_gpu_worker_status"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 252,
+   "method": "POST",
+   "path": "/api/v1/inference/gpu-worker/cancel/{request_id}",
+   "handler": "api_gpu_worker_cancel"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 264,
+   "method": "GET",
+   "path": "/inference/paged-kv/widget",
+   "handler": "paged_kv_widget"
+  },
+  {
+   "file": "app/routes/inference.py",
+   "line": 274,
+   "method": "GET",
+   "path": "/inference/pipeline/widget",
+   "handler": "pipeline_widget"
+  },
+  {
+   "file": "app/routes/infrastructure.py",
+   "line": 53,
+   "method": "GET",
+   "path": "/infrastructure",
+   "handler": "infrastructure_dashboard"
+  },
+  {
+   "file": "app/routes/infrastructure.py",
+   "line": 108,
+   "method": "POST",
+   "path": "/infrastructure/nodes/{node_id}/discover",
+   "handler": "infrastructure_node_discover"
+  },
+  {
+   "file": "app/routes/infrastructure.py",
+   "line": 125,
+   "method": "POST",
+   "path": "/infrastructure/capabilities/{capability_id}/verify",
+   "handler": "infrastructure_capability_verify"
+  },
+  {
+   "file": "app/routes/infrastructure.py",
+   "line": 142,
+   "method": "POST",
+   "path": "/infrastructure/reconciliations/{recon_id}/resolve",
+   "handler": "infrastructure_reconciliation_resolve"
+  },
+  {
+   "file": "app/routes/infrastructure.py",
+   "line": 160,
+   "method": "POST",
+   "path": "/infrastructure/sync-vault",
+   "handler": "infrastructure_sync_vault"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 43,
+   "method": "GET",
+   "path": "/knowledge",
+   "handler": "knowledge_index"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 128,
+   "method": "POST",
+   "path": "/knowledge/records/create",
+   "handler": "create_record_submit"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 167,
+   "method": "POST",
+   "path": "/knowledge/promotions/{promotion_id}/approve",
+   "handler": "approve_promotion_submit"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 186,
+   "method": "POST",
+   "path": "/knowledge/promotions/{promotion_id}/reject",
+   "handler": "reject_promotion_submit"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 205,
+   "method": "POST",
+   "path": "/knowledge/records/{record_id}/flag-obsolete",
+   "handler": "flag_obsolete_submit"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 247,
+   "method": "GET",
+   "path": "/api/knowledge/records",
+   "handler": "api_list_records"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 263,
+   "method": "GET",
+   "path": "/api/knowledge/impacts/{project_id}",
+   "handler": "api_project_impacts"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 270,
+   "method": "GET",
+   "path": "/api/knowledge/checkpoints/{project_id}",
+   "handler": "api_project_checkpoints"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 282,
+   "method": "GET",
+   "path": "/knowledge/view",
+   "handler": "view_note"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 302,
+   "method": "GET",
+   "path": "/knowledge/new",
+   "handler": "new_note_page"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 315,
+   "method": "POST",
+   "path": "/knowledge/create",
+   "handler": "create_note_submit"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 343,
+   "method": "POST",
+   "path": "/knowledge/save",
+   "handler": "save_note_submit"
+  },
+  {
+   "file": "app/routes/knowledge.py",
+   "line": 358,
+   "method": "POST",
+   "path": "/knowledge/reindex",
+   "handler": "reindex_submit"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 27,
+   "method": "GET",
+   "path": "/machines",
+   "handler": "machines_list"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 144,
+   "method": "GET",
+   "path": "/machines/add",
+   "handler": "add_machine_page"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 156,
+   "method": "POST",
+   "path": "/machines/add",
+   "handler": "add_machine_submit"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 195,
+   "method": "GET",
+   "path": "/machines/{machine_id}",
+   "handler": "machine_detail"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 217,
+   "method": "POST",
+   "path": "/machines/{machine_id}/update-role",
+   "handler": "machine_update_role"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 232,
+   "method": "POST",
+   "path": "/machines/{machine_id}/toggle-status",
+   "handler": "machine_toggle"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 243,
+   "method": "POST",
+   "path": "/machines/{machine_id}/test-connection",
+   "handler": "machine_ping"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 257,
+   "method": "POST",
+   "path": "/machines/{machine_id}/inspect-ssh",
+   "handler": "machine_inspect_ssh"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 288,
+   "method": "POST",
+   "path": "/api/machines/probe/ping",
+   "handler": "htmx_probe_ping"
+  },
+  {
+   "file": "app/routes/machines.py",
+   "line": 305,
+   "method": "POST",
+   "path": "/api/machines/probe/ssh",
+   "handler": "htmx_probe_ssh"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 58,
+   "method": "GET",
+   "path": "/api/v1/observatory/snapshots/latest",
+   "handler": "get_latest_health_snapshot"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 65,
+   "method": "GET",
+   "path": "/api/v1/system/diagnostics",
+   "handler": "get_system_diagnostics"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 76,
+   "method": "GET",
+   "path": "/observatory",
+   "handler": "observatory_page"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 98,
+   "method": "GET",
+   "path": "/api/v1/observatory/overview",
+   "handler": "get_overview_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 105,
+   "method": "GET",
+   "path": "/api/v1/observatory/nodes",
+   "handler": "list_nodes_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 113,
+   "method": "GET",
+   "path": "/api/v1/observatory/nodes/{node_id}",
+   "handler": "get_node_detail_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 123,
+   "method": "GET",
+   "path": "/api/v1/observatory/metrics",
+   "handler": "get_metrics_time_series"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 153,
+   "method": "GET",
+   "path": "/api/v1/observatory/inference",
+   "handler": "get_inference_analytics_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 166,
+   "method": "GET",
+   "path": "/api/v1/observatory/tasks",
+   "handler": "get_task_and_worker_metrics_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 173,
+   "method": "GET",
+   "path": "/api/v1/observatory/projects",
+   "handler": "get_project_resource_metrics_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 185,
+   "method": "GET",
+   "path": "/api/v1/observatory/alerts",
+   "handler": "get_alerts_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 203,
+   "method": "POST",
+   "path": "/api/v1/observatory/alerts/{alert_id}/acknowledge",
+   "handler": "acknowledge_alert_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 220,
+   "method": "GET",
+   "path": "/api/v1/observatory/insights",
+   "handler": "get_system_insights_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 227,
+   "method": "GET",
+   "path": "/api/v1/observatory/research",
+   "handler": "get_research_observatory_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 234,
+   "method": "GET",
+   "path": "/api/v1/observatory/artifacts",
+   "handler": "get_artifacts_observatory_api"
+  },
+  {
+   "file": "app/routes/observatory.py",
+   "line": 241,
+   "method": "GET",
+   "path": "/api/v1/observatory/export",
+   "handler": "export_telemetry_csv"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 110,
+   "method": "POST",
+   "path": "/api/v1/orchestrator/runs",
+   "handler": "create_orchestrator_run_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 162,
+   "method": "POST",
+   "path": "/api/v1/orchestrator/runs/{run_id}/plan",
+   "handler": "trigger_plan_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 195,
+   "method": "POST",
+   "path": "/api/v1/orchestrator/runs/{run_id}/approve",
+   "handler": "approve_plan_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 237,
+   "method": "POST",
+   "path": "/api/v1/orchestrator/tick",
+   "handler": "trigger_tick_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 269,
+   "method": "POST",
+   "path": "/api/v1/orchestration/projects",
+   "handler": "create_orchestrated_project"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 282,
+   "method": "POST",
+   "path": "?",
+   "handler": "init_run_for_existing_project"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 302,
+   "method": "POST",
+   "path": "?",
+   "handler": "generate_plan"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 312,
+   "method": "GET",
+   "path": "?",
+   "handler": "get_plan"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 330,
+   "method": "PUT",
+   "path": "?",
+   "handler": "edit_plan"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 339,
+   "method": "POST",
+   "path": "?",
+   "handler": "approve"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 361,
+   "method": "POST",
+   "path": "?",
+   "handler": "reject"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 370,
+   "method": "POST",
+   "path": "?",
+   "handler": "clarify"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 411,
+   "method": "POST",
+   "path": "?",
+   "handler": "set_autonomy"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 420,
+   "method": "POST",
+   "path": "?",
+   "handler": "retry_task"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 428,
+   "method": "POST",
+   "path": "?",
+   "handler": "decide_approval"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 440,
+   "method": "GET",
+   "path": "?",
+   "handler": "status"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 448,
+   "method": "GET",
+   "path": "?",
+   "handler": "events"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 456,
+   "method": "GET",
+   "path": "?",
+   "handler": "artifacts"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 464,
+   "method": "GET",
+   "path": "?",
+   "handler": "download_artifact"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 478,
+   "method": "GET",
+   "path": "/api/v1/orchestration/models",
+   "handler": "models"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 490,
+   "method": "GET",
+   "path": "/projects/orchestrate/new",
+   "handler": "new_orchestrated_project_page"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 500,
+   "method": "GET",
+   "path": "/projects/{project_id}/orchestrator",
+   "handler": "orchestrator_page"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 515,
+   "method": "GET",
+   "path": "?",
+   "handler": "get_deliberate_status"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 524,
+   "method": "GET",
+   "path": "?",
+   "handler": "get_requirement_ledger_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 541,
+   "method": "POST",
+   "path": "?",
+   "handler": "steer_project_requirements"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 583,
+   "method": "GET",
+   "path": "/api/v1/orchestration/tools",
+   "handler": "list_tool_catalogue"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 592,
+   "method": "GET",
+   "path": "?",
+   "handler": "get_project_working_memory_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 606,
+   "method": "POST",
+   "path": "?",
+   "handler": "query_project_working_memory_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 628,
+   "method": "GET",
+   "path": "?",
+   "handler": "get_project_task_contracts_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 642,
+   "method": "POST",
+   "path": "?",
+   "handler": "park_project_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 661,
+   "method": "POST",
+   "path": "?",
+   "handler": "cancel_project_working_memory_api"
+  },
+  {
+   "file": "app/routes/orchestration.py",
+   "line": 679,
+   "method": "POST",
+   "path": "?",
+   "handler": "resume_project_working_memory_api"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 65,
+   "method": "GET",
+   "path": "/projects",
+   "handler": "projects_index"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 79,
+   "method": "GET",
+   "path": "/projects/{project_id}",
+   "handler": "project_detail"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 181,
+   "method": "GET",
+   "path": "/projects/{project_id}/knowledge/search",
+   "handler": "project_knowledge_search"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 195,
+   "method": "POST",
+   "path": "/projects/create",
+   "handler": "project_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 210,
+   "method": "POST",
+   "path": "/projects/{project_id}/update",
+   "handler": "project_update"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 225,
+   "method": "POST",
+   "path": "/projects/{project_id}/status",
+   "handler": "project_status"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 237,
+   "method": "POST",
+   "path": "/projects/{project_id}/paths/create",
+   "handler": "path_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 255,
+   "method": "POST",
+   "path": "/projects/{project_id}/paths/{path_id}/status",
+   "handler": "path_status"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 265,
+   "method": "POST",
+   "path": "/projects/{project_id}/paths/{path_id}/select",
+   "handler": "path_select"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 275,
+   "method": "POST",
+   "path": "/projects/{project_id}/paths/{path_id}/revise",
+   "handler": "path_revise"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 293,
+   "method": "POST",
+   "path": "/projects/{project_id}/paths/{path_id}/stages/create",
+   "handler": "stage_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 307,
+   "method": "POST",
+   "path": "/projects/{project_id}/stages/{stage_id}/move",
+   "handler": "stage_move"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 316,
+   "method": "POST",
+   "path": "/projects/{project_id}/stages/{stage_id}/status",
+   "handler": "stage_status"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 326,
+   "method": "POST",
+   "path": "/projects/{project_id}/stages/{stage_id}/advance",
+   "handler": "stage_advance"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 338,
+   "method": "POST",
+   "path": "/projects/{project_id}/tasks/create",
+   "handler": "project_task_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 369,
+   "method": "POST",
+   "path": "/projects/{project_id}/tasks/{task_id}/submit",
+   "handler": "project_task_submit"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 383,
+   "method": "POST",
+   "path": "/projects/{project_id}/tasks/{task_id}/approve",
+   "handler": "project_task_approve"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 397,
+   "method": "POST",
+   "path": "/projects/{project_id}/tasks/{task_id}/dependencies/add",
+   "handler": "task_dependency_add"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 407,
+   "method": "POST",
+   "path": "/projects/{project_id}/tasks/{task_id}/dependencies/remove",
+   "handler": "task_dependency_remove"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 417,
+   "method": "POST",
+   "path": "/projects/{project_id}/tasks/{task_id}/execute",
+   "handler": "task_record_execution"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 436,
+   "method": "POST",
+   "path": "/projects/{project_id}/deliverables/create",
+   "handler": "deliverable_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 450,
+   "method": "POST",
+   "path": "/projects/{project_id}/deliverables/{deliverable_id}/submit",
+   "handler": "deliverable_submit"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 461,
+   "method": "POST",
+   "path": "/projects/{project_id}/deliverables/{deliverable_id}/review",
+   "handler": "deliverable_review"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 474,
+   "method": "POST",
+   "path": "/projects/{project_id}/deliverables/{deliverable_id}/update",
+   "handler": "deliverable_update"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 490,
+   "method": "POST",
+   "path": "/projects/{project_id}/knowledge/create",
+   "handler": "project_knowledge_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 504,
+   "method": "POST",
+   "path": "/projects/{project_id}/knowledge/register",
+   "handler": "project_knowledge_register"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 517,
+   "method": "POST",
+   "path": "/projects/{project_id}/knowledge/{kn_id}/review",
+   "handler": "project_knowledge_review"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 530,
+   "method": "POST",
+   "path": "/projects/{project_id}/knowledge/{kn_id}/relate",
+   "handler": "project_knowledge_relate"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 542,
+   "method": "POST",
+   "path": "/projects/{project_id}/knowledge/{kn_id}/promote",
+   "handler": "project_knowledge_promote"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 554,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/create",
+   "handler": "project_metric_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 601,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/update",
+   "handler": "project_metric_update"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 637,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/archive",
+   "handler": "project_metric_archive"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 645,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/observations/create",
+   "handler": "project_observation_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 684,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/observations/correct",
+   "handler": "project_observation_correct"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 727,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/forecasts/create",
+   "handler": "project_forecast_create"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 774,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/forecasts/generate",
+   "handler": "project_forecast_generate"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 821,
+   "method": "POST",
+   "path": "/projects/{project_id}/metrics/{metric_id}/forecasts/{forecast_id}/evaluate",
+   "handler": "project_forecast_evaluate"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 852,
+   "method": "GET",
+   "path": "/projects/{project_id}/context-packet",
+   "handler": "project_context_packet_inspect"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 894,
+   "method": "POST",
+   "path": "/projects/{project_id}/proposals/generate-path",
+   "handler": "project_proposal_generate_path"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 919,
+   "method": "POST",
+   "path": "/projects/{project_id}/proposals/generate-tasks",
+   "handler": "project_proposal_generate_tasks"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 946,
+   "method": "POST",
+   "path": "/projects/{project_id}/proposals/generate-review",
+   "handler": "project_proposal_generate_review"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 973,
+   "method": "POST",
+   "path": "/projects/{project_id}/proposals/{proposal_id}/review",
+   "handler": "project_proposal_review"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 1001,
+   "method": "POST",
+   "path": "/projects/{project_id}/retrospectives/generate",
+   "handler": "project_retrospective_generate"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 1024,
+   "method": "POST",
+   "path": "/projects/{project_id}/retrospectives/{retrospective_id}/publish",
+   "handler": "project_retrospective_publish"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 1049,
+   "method": "POST",
+   "path": "/projects/{project_id}/deliverables/evaluate",
+   "handler": "project_deliverable_evaluate"
+  },
+  {
+   "file": "app/routes/projects.py",
+   "line": 1049,
+   "method": "POST",
+   "path": "/projects/{project_id}/deliverables/{deliverable_id}/evaluate",
+   "handler": "project_deliverable_evaluate"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 57,
+   "method": "GET",
+   "path": "/projects/{project_id}/research",
+   "handler": "project_research_page"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 89,
+   "method": "POST",
+   "path": "/api/v1/projects/{project_id}/research/plan",
+   "handler": "api_plan_research"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 105,
+   "method": "POST",
+   "path": "/api/v1/projects/{project_id}/research/start",
+   "handler": "api_start_research"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 124,
+   "method": "GET",
+   "path": "/api/v1/projects/{project_id}/research/status",
+   "handler": "api_research_status"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 134,
+   "method": "GET",
+   "path": "/api/v1/projects/{project_id}/research/queries",
+   "handler": "api_research_queries"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 149,
+   "method": "GET",
+   "path": "/api/v1/projects/{project_id}/research/sources",
+   "handler": "api_research_sources"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 159,
+   "method": "GET",
+   "path": "/api/v1/projects/{project_id}/research/claims",
+   "handler": "api_research_claims"
+  },
+  {
+   "file": "app/routes/research.py",
+   "line": 169,
+   "method": "GET",
+   "path": "/api/v1/projects/{project_id}/research/citations",
+   "handler": "api_research_citations"
+  },
+  {
+   "file": "app/routes/settings.py",
+   "line": 18,
+   "method": "GET",
+   "path": "/settings",
+   "handler": "settings_index"
+  },
+  {
+   "file": "app/routes/settings.py",
+   "line": 43,
+   "method": "POST",
+   "path": "/settings/vps/register",
+   "handler": "register_vps_submit"
+  },
+  {
+   "file": "app/routes/settings.py",
+   "line": 64,
+   "method": "POST",
+   "path": "/settings/vps/probe",
+   "handler": "probe_vps_submit"
+  },
+  {
+   "file": "app/routes/settings.py",
+   "line": 73,
+   "method": "POST",
+   "path": "/settings/vps/test-task",
+   "handler": "execute_vps_test"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 45,
+   "method": "GET",
+   "path": "/api/v1/studio/sandbox",
+   "handler": "api_studio_sandbox_status"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 53,
+   "method": "GET",
+   "path": "/api/v1/studio/runs",
+   "handler": "api_list_studio_runs"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 63,
+   "method": "POST",
+   "path": "/api/v1/studio/runs",
+   "handler": "api_create_studio_run"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 95,
+   "method": "GET",
+   "path": "/api/v1/studio/runs/{run_id}",
+   "handler": "api_get_studio_run"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 103,
+   "method": "POST",
+   "path": "/api/v1/studio/runs/{run_id}/bundle",
+   "handler": "api_update_studio_bundle"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 121,
+   "method": "POST",
+   "path": "/api/v1/studio/runs/{run_id}/verify",
+   "handler": "api_verify_studio_run"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 139,
+   "method": "POST",
+   "path": "/api/v1/studio/runs/{run_id}/apply",
+   "handler": "api_apply_studio_run"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 157,
+   "method": "POST",
+   "path": "/api/v1/studio/runs/{run_id}/rollback",
+   "handler": "api_rollback_studio_run"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 171,
+   "method": "GET",
+   "path": "/studio",
+   "handler": "studio_index_page"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 193,
+   "method": "POST",
+   "path": "/studio/create",
+   "handler": "studio_create_form"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 239,
+   "method": "GET",
+   "path": "/studio/{run_id}",
+   "handler": "studio_detail_page"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 264,
+   "method": "POST",
+   "path": "/studio/{run_id}/verify",
+   "handler": "studio_verify_form"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 284,
+   "method": "POST",
+   "path": "/studio/{run_id}/apply",
+   "handler": "studio_apply_form"
+  },
+  {
+   "file": "app/routes/studio.py",
+   "line": 312,
+   "method": "POST",
+   "path": "/studio/{run_id}/rollback",
+   "handler": "studio_rollback_form"
+  },
+  {
+   "file": "app/routes/tasks.py",
+   "line": 22,
+   "method": "GET",
+   "path": "/tasks",
+   "handler": "tasks_index"
+  },
+  {
+   "file": "app/routes/tasks.py",
+   "line": 40,
+   "method": "POST",
+   "path": "/tasks/create",
+   "handler": "create_task_submit"
+  },
+  {
+   "file": "app/routes/tasks.py",
+   "line": 61,
+   "method": "GET",
+   "path": "/tasks/{task_id}",
+   "handler": "task_detail_view"
+  },
+  {
+   "file": "app/routes/tasks.py",
+   "line": 81,
+   "method": "POST",
+   "path": "/tasks/{task_id}/approve",
+   "handler": "task_approve"
+  },
+  {
+   "file": "app/routes/tasks.py",
+   "line": 90,
+   "method": "POST",
+   "path": "/tasks/{task_id}/cancel",
+   "handler": "task_cancel"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 44,
+   "method": "GET",
+   "path": "/api/v1/watches/presets",
+   "handler": "api_list_watch_presets"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 52,
+   "method": "GET",
+   "path": "/api/v1/watches/topics",
+   "handler": "api_list_watch_topics"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 60,
+   "method": "GET",
+   "path": "/api/v1/watches/sentinels",
+   "handler": "api_list_watch_sentinels"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 68,
+   "method": "GET",
+   "path": "/api/v1/watches/alerts",
+   "handler": "api_list_watch_alerts"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 87,
+   "method": "POST",
+   "path": "/api/v1/watches/alerts/{alert_id}/acknowledge",
+   "handler": "api_ack_watch_alert"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 95,
+   "method": "GET",
+   "path": "/api/v1/watches",
+   "handler": "api_list_watches"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 110,
+   "method": "POST",
+   "path": "/api/v1/watches",
+   "handler": "api_create_watch"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 147,
+   "method": "GET",
+   "path": "/api/v1/watches/{watch_id}",
+   "handler": "api_get_watch"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 155,
+   "method": "PATCH",
+   "path": "/api/v1/watches/{watch_id}",
+   "handler": "api_update_watch"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 164,
+   "method": "DELETE",
+   "path": "/api/v1/watches/{watch_id}",
+   "handler": "api_delete_watch"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 172,
+   "method": "POST",
+   "path": "/api/v1/watches/{watch_id}/check",
+   "handler": "api_check_watch_now"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 180,
+   "method": "POST",
+   "path": "/api/v1/watches/tick",
+   "handler": "api_tick_due_watches"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 195,
+   "method": "GET",
+   "path": "/watches",
+   "handler": "watches_index_page"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 229,
+   "method": "POST",
+   "path": "/watches/create",
+   "handler": "watches_create_form"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 284,
+   "method": "GET",
+   "path": "/watches/{watch_id}",
+   "handler": "watches_detail_page"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 313,
+   "method": "POST",
+   "path": "/watches/{watch_id}/check",
+   "handler": "watches_check_form"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 328,
+   "method": "POST",
+   "path": "/watches/{watch_id}/update",
+   "handler": "watches_update_form"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 378,
+   "method": "POST",
+   "path": "/watches/{watch_id}/delete",
+   "handler": "watches_delete_form"
+  },
+  {
+   "file": "app/routes/watches.py",
+   "line": 389,
+   "method": "POST",
+   "path": "/watches/alerts/{alert_id}/acknowledge",
+   "handler": "watches_ack_alert_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 44,
+   "method": "GET",
+   "path": "/api/v1/work/blocks",
+   "handler": "api_list_work_blocks"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 52,
+   "method": "POST",
+   "path": "/api/v1/work/dag/compile",
+   "handler": "api_compile_work_dag"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 70,
+   "method": "GET",
+   "path": "/api/v1/work/sessions",
+   "handler": "api_list_work_sessions"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 78,
+   "method": "POST",
+   "path": "/api/v1/work/sessions",
+   "handler": "api_create_work_session"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 112,
+   "method": "GET",
+   "path": "/api/v1/work/sessions/{session_id}",
+   "handler": "api_get_work_session"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 120,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/advance",
+   "handler": "api_advance_work_session"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 138,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/scan-changes",
+   "handler": "api_scan_work_changes"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 155,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/approvals/{approval_id}/decide",
+   "handler": "api_decide_work_approval"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 175,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/snapshots/{snapshot_id}/rollback",
+   "handler": "api_rollback_work_snapshot"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 188,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/pause",
+   "handler": "api_pause_work_session"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 196,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/resume",
+   "handler": "api_resume_work_session"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 204,
+   "method": "POST",
+   "path": "/api/v1/work/sessions/{session_id}/replan",
+   "handler": "api_replan_work_session"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 228,
+   "method": "GET",
+   "path": "/work",
+   "handler": "work_index_page"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 250,
+   "method": "POST",
+   "path": "/work/create",
+   "handler": "work_create_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 337,
+   "method": "GET",
+   "path": "/work/{session_id}",
+   "handler": "work_detail_page"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 367,
+   "method": "POST",
+   "path": "/work/{session_id}/advance",
+   "handler": "work_advance_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 385,
+   "method": "POST",
+   "path": "/work/{session_id}/scan-changes",
+   "handler": "work_scan_changes_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 402,
+   "method": "POST",
+   "path": "/work/{session_id}/approvals/{approval_id}/decide",
+   "handler": "work_decide_approval_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 427,
+   "method": "POST",
+   "path": "/work/{session_id}/snapshots/{snapshot_id}/rollback",
+   "handler": "work_rollback_snapshot_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 445,
+   "method": "POST",
+   "path": "/work/{session_id}/toggle-pause",
+   "handler": "work_toggle_pause_form"
+  },
+  {
+   "file": "app/routes/work.py",
+   "line": 462,
+   "method": "POST",
+   "path": "/work/{session_id}/upload",
+   "handler": "work_upload_files_form"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 180,
+   "method": "POST",
+   "path": "/register",
+   "handler": "register_worker"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 293,
+   "method": "POST",
+   "path": "/enrollment-tokens",
+   "handler": "create_enrollment_token"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 320,
+   "method": "GET",
+   "path": "/enrollment-tokens",
+   "handler": "list_enrollment_tokens"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 330,
+   "method": "DELETE",
+   "path": "/enrollment-tokens/{token_id}",
+   "handler": "revoke_enrollment_token"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 346,
+   "method": "DELETE",
+   "path": "/tokens/{token_id}",
+   "handler": "revoke_worker_token_route"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 366,
+   "method": "POST",
+   "path": "/heartbeat",
+   "handler": "worker_heartbeat"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 415,
+   "method": "POST",
+   "path": "/telemetry",
+   "handler": "submit_worker_telemetry"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 446,
+   "method": "POST",
+   "path": "/tasks/lease",
+   "handler": "lease_task"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 446,
+   "method": "POST",
+   "path": "/lease-task",
+   "handler": "lease_task"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 480,
+   "method": "POST",
+   "path": "/tasks/{task_id}/authorize-script",
+   "handler": "authorize_script_start"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 490,
+   "method": "POST",
+   "path": "/tasks/{lease_id}/heartbeat",
+   "handler": "extend_task_lease"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 538,
+   "method": "POST",
+   "path": "/tasks/{lease_id}/telemetry",
+   "handler": "submit_task_telemetry"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 564,
+   "method": "POST",
+   "path": "/tasks/{task_id}/submit",
+   "handler": "submit_task_result"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 607,
+   "method": "POST",
+   "path": "/tasks/{task_id}/artifacts",
+   "handler": "upload_task_artifact"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 722,
+   "method": "GET",
+   "path": "/tasks/{task_id}/artifacts/{artifact_id}",
+   "handler": "download_task_artifact"
+  },
+  {
+   "file": "app/routes/worker.py",
+   "line": 768,
+   "method": "GET",
+   "path": "/executions",
+   "handler": "list_executions"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 586,
+   "method": "GET",
+   "path": "/health",
+   "handler": "health"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 591,
+   "method": "GET",
+   "path": "/v1/gpu/status",
+   "handler": "gpu_status"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 595,
+   "method": "GET",
+   "path": "/v1/models",
+   "handler": "openai_models"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 614,
+   "method": "GET",
+   "path": "/api/tags",
+   "handler": "ollama_compat_tags"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 624,
+   "method": "POST",
+   "path": "/v1/models/switch",
+   "handler": "switch_model"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 636,
+   "method": "POST",
+   "path": "/v1/requests/{request_id}/cancel",
+   "handler": "cancel_generation"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 641,
+   "method": "GET",
+   "path": "/api/generation-status",
+   "handler": "generation_status"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 645,
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "handler": "chat_completions"
+  },
+  {
+   "file": "qc_gpu_worker/daemon.py",
+   "line": 698,
+   "method": "POST",
+   "path": "/api/generate",
+   "handler": "ollama_compat_generate"
+  },
+  {
+   "file": "worker/vps_worker.py",
+   "line": 90,
+   "method": "GET",
+   "path": "/",
+   "handler": "root"
+  },
+  {
+   "file": "worker/vps_worker.py",
+   "line": 98,
+   "method": "GET",
+   "path": "/health",
+   "handler": "health"
+  },
+  {
+   "file": "worker/vps_worker.py",
+   "line": 107,
+   "method": "POST",
+   "path": "/tasks/execute",
+   "handler": "execute_task"
+  }
+ ],
+ "route_count": 277,
+ "unreferenced_definitions_candidates": [
+  {
+   "file": "app/services/artifacts/service.py",
+   "name": "revoke_project_access",
+   "line": 915,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/backup.py",
+   "name": "_sha256_bytes",
+   "line": 146,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/backup.py",
+   "name": "_is_safe_tar_member_path",
+   "line": 185,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/infrastructure.py",
+   "name": "delete_node",
+   "line": 393,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/knowledge.py",
+   "name": "extendMarkdown",
+   "line": 35,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/machine_registry.py",
+   "name": "update_machine_capability_policy",
+   "line": 205,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/metrics.py",
+   "name": "get_latest_observation",
+   "line": 539,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/metrics.py",
+   "name": "get_latest_forecast",
+   "line": 684,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/observatory/models.py",
+   "name": "InferenceTelemetryPayload",
+   "line": 60,
+   "kind": "class",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/observatory/models.py",
+   "name": "AlertRulePayload",
+   "line": 87,
+   "kind": "class",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/acceptance_harness.py",
+   "name": "evaluate_milestone_c_scaling",
+   "line": 1556,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/action_registry.py",
+   "name": "list_capability_gaps",
+   "line": 187,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/action_registry.py",
+   "name": "record_probe_result",
+   "line": 190,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/engine.py",
+   "name": "_run_controller_step",
+   "line": 1423,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/intake.py",
+   "name": "update_requirement_verification",
+   "line": 775,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "name": "register_verifier_holdout_suite",
+   "line": 85,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/protected_repo_verifier.py",
+   "name": "clear_verifier_holdout_registry",
+   "line": 96,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/reporting.py",
+   "name": "assemble_health_report",
+   "line": 72,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/task_graph.py",
+   "name": "ready_keys",
+   "line": 115,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "name": "visit_BinOp",
+   "line": 39,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "name": "visit_UnaryOp",
+   "line": 47,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "name": "visit_Constant",
+   "line": 54,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "name": "visit_Num",
+   "line": 59,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "name": "visit_Name",
+   "line": 62,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/verification.py",
+   "name": "generic_visit",
+   "line": 67,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "name": "register_active_process",
+   "line": 203,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "name": "confirm_process_terminated",
+   "line": 227,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/orchestration/working_memory.py",
+   "name": "clear_process_registry",
+   "line": 238,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/paged_kv/hasher.py",
+   "name": "remove_branch",
+   "line": 467,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/paged_kv/identity.py",
+   "name": "reset_default_issuance_authority",
+   "line": 450,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/paged_kv/identity.py",
+   "name": "get_approved_manifest",
+   "line": 219,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/paged_kv/store.py",
+   "name": "get_disk_page_count",
+   "line": 439,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/pipeline_parallel/runner.py",
+   "name": "reset_sessions",
+   "line": 41,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/pipeline_parallel/runner.py",
+   "name": "get_tracked_session_count",
+   "line": 46,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/manager.py",
+   "name": "execute_critic_audit_step",
+   "line": 550,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/native_retrieval.py",
+   "name": "_HttpsRetrievalPolicy",
+   "line": 27,
+   "kind": "class",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/planner.py",
+   "name": "identify_evidence_gaps",
+   "line": 176,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/policy.py",
+   "name": "record_access",
+   "line": 280,
+   "kind": "func",
+   "refs_total": 2
+  },
+  {
+   "file": "app/services/research/search.py",
+   "name": "register_provider",
+   "line": 51,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/search.py",
+   "name": "execute_multi_queries",
+   "line": 147,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/security.py",
+   "name": "scrub_query",
+   "line": 117,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/telemetry.py",
+   "name": "get_cluster_research_summary",
+   "line": 170,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "app/services/research/verification.py",
+   "name": "find_supporting_excerpts_in_text",
+   "line": 540,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "docs/remediation/evidence/run_baseline.py",
+   "name": "pytest_collection_modifyitems",
+   "line": 10,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "docs/remediation/evidence/run_baseline.py",
+   "name": "pytest_runtest_logreport",
+   "line": 17,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "qc_gpu_worker/schema_constraints.py",
+   "name": "SchemaConstraintError",
+   "line": 62,
+   "kind": "class",
+   "refs_total": 1
+  },
+  {
+   "file": "vps_agent/executor.py",
+   "name": "http_open",
+   "line": 246,
+   "kind": "func",
+   "refs_total": 1
+  },
+  {
+   "file": "vps_agent/research_runtime/policy.py",
+   "name": "record_access",
+   "line": 280,
+   "kind": "func",
+   "refs_total": 2
+  }
+ ]
+}

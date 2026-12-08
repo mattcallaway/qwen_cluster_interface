@@ -1,0 +1,50 @@
+﻿
+=== PROBE: runs
+{'id': 'run-78bdc36dc6cc45ac', 'state': 'BLOCKED', 'block_reason': "Task 'Assemble the consolidated health report' failed (task_execution_failure): native_output_provenance: controller/run/task/lease/execution/artifact binding required. Independent deliverable failure isolation: 3 of 4 tasks accepted. Failed tasks: Assemble the consolidated health report. Meaningful partial deliverables preserved. Human decision required: retry, edit, or replan.", 'planning_error': ''}
+=== PROBE: tasks
+{'plan_key': 'assemble_report', 'state': 'failed', 'failure_class': 'task_execution_failure', 'err': 'native_output_provenance: controller/run/task/lease/execution/artifact binding required'}
+{'plan_key': 'summarize_health', 'state': 'accepted', 'failure_class': None, 'err': ''}
+{'plan_key': 'collect_t_vps', 'state': 'accepted', 'failure_class': None, 'err': ''}
+{'plan_key': 'collect_t_laptop', 'state': 'accepted', 'failure_class': None, 'err': ''}
+=== PROBE: last events
+{'event_type': 'escalated', 'new_state': 'BLOCKED', 'reason': "Task 'Assemble the consolidated health report' failed (task_execution_failure): native_output_provenance: controller/run/task/lease/execution/artifact binding required. Independent deliverable failure"}
+{'event_type': 'research_check_completed', 'new_state': None, 'reason': "Checkpoint chk-cef7cbcf88114e81 completed: Checkpoint complete for 'replanning'. Executed external research. Available records: 0."}
+{'event_type': 'external_search_completed', 'new_state': None, 'reason': 'Retrieved 5 candidate search results'}
+{'event_type': 'external_search_started', 'new_state': None, 'reason': "Executing queries: ['Collect basic health information from the VPS and laptop and alternative solutions']"}
+{'event_type': 'research_required', 'new_state': None, 'reason': 'Replanning requires investigating alternative approaches and resolving invalidated assumptions.'}
+{'event_type': 'knowledge_search_completed', 'new_state': None, 'reason': 'Searched knowledge base: found 0 records (0 fresh evidence items)'}
+{'event_type': 'research_check_started', 'new_state': None, 'reason': "Research checkpoint started for phase 'replanning'"}
+{'event_type': 'independent_failure_isolated', 'new_state': None, 'reason': "Task 'Assemble the consolidated health report' failed (task_execution_failure): native_output_provenance: controller/run/task/lease/execution/artifact binding required. Independent deliverable failure"}
+F
+================================== FAILURES ===================================
+____________ test_level1_requires_per_task_approval_then_completes ____________
+
+cluster = None
+
+    def test_level1_requires_per_task_approval_then_completes(cluster):
+        project, run = ready_run(level=1)
+        pump(run["id"], 2)
+        assert all(t["state"] == "pending" for t in tasks_of(run["id"]).values())
+        pend = approval_manager.list_pending(run["id"])
+        assert pend and all(p["kind"] == "task" for p in pend)
+        for _ in range(12):
+            for p in approval_manager.list_pending(run["id"]):
+                if p["kind"] == "task":
+                    approval_manager.decide(run["id"], p["id"], True, "tester", "ok")
+                elif p["kind"] == "deliverable":
+                    approval_manager.decide(run["id"], p["id"], True, "tester", "accepted")
+            pump(run["id"])
+            if get_run(run["id"])["state"] == "COMPLETED":
+                break
+>       assert get_run(run["id"])["state"] == "COMPLETED"
+E       AssertionError: assert 'BLOCKED' == 'COMPLETED'
+E         
+E         - COMPLETED
+E         + BLOCKED
+
+tests\test_orchestrator_units.py:354: AssertionError
+------------------------------ Captured log call ------------------------------
+ERROR    qwen_collective.research.search:search.py:286 Failed to write query audit record: FOREIGN KEY constraint failed
+=========================== short test summary info ===========================
+FAILED tests/test_orchestrator_units.py::test_level1_requires_per_task_approval_then_completes
+1 failed in 7.43s

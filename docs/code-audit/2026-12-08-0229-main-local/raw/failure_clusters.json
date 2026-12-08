@@ -1,0 +1,146 @@
+{
+ "E       AssertionError: assert False is True": [
+  "test_adversarial_critic::test_evidence_repair_engine_cleans_prohibited_claims"
+ ],
+ "E       AssertionError: assert 'during_streaming' == 'concurrent_with_completion'": [
+  "test_audit_r4_lifecycle_and_recovery::test_aud11a_cancellation_stages_1_to_6_and_8_against_controllable_http_server"
+ ],
+ "E       AssertionError: assert 'planned' == 'accepted'": [
+  "test_deliverable_artifact_resolution::test_evaluate_deliverables_matches_explicit_artifacts_and_revisions"
+ ],
+ "E       AssertionError: assert 'error' == 'success'": [
+  "test_end_to_end_repair::test_complete_intelligence_to_execution_to_knowledge_loop"
+ ],
+ "E       assert \"terminal state 'cancelled'\" in \"Worker 'desktop-worker-N' has no active unrevoked credentials. Task execution denied.\"": [
+  "test_final_recovery_integrations::test_worker_submit_result_reconciles_conflict_for_terminal_task"
+ ],
+ "E           sqliteN.IntegrityError: worker_executions is append-only": [
+  "test_fleet_reconciliation_e2e::test_fleet_reconciliation_and_scheduling_invariants"
+ ],
+ "E       assert 'worker-A' in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n  <meta charset=\"UTF-N\">\\n  <meta name=\"viewport\" content=\"width=device-wi...": [
+  "test_fleet_reconciliation_e2e::test_ui_views_fleet_reconciliation"
+ ],
+ "E       AssertionError: assert 'Grounded Factual Claims:' in 'You are a careful analytical assistant working for an autonomous research orchestration ": [
+  "test_general_purpose_recovery::test_inference_prompt_evidence_formatting"
+ ],
+ "E       AssertionError: assert 'completely ...reat forever' not in '# Executive...] CISA Guide'": [
+  "test_general_purpose_recovery::test_evidence_repair_engine_fixes_ungrounded_statement"
+ ],
+ "E           AssertionError: Found N self-referential rows in artifact_lineage!": [
+  "test_general_purpose_recovery::test_artifact_reuse_no_self_referential_lineage"
+ ],
+ "E           AssertionError: {\"detail\":\"Fault-injection parameters (simulate_first_attempt_defect, injected_first_attempt_candidate) are prohibited on ": [
+  "test_increment18_live_native_project_e2e::test_section8_complete_live_native_project_e2e"
+ ],
+ "E                   AssertionError: Variant variant_a_boundary_handling did not complete: {": [
+  "test_increment19_fresh_variants_transfer_e2e::test_fresh_variants_repair_transfer_live_e2e"
+ ],
+ "E               NameError: name 'acceptance_harness' is not defined": [
+  "test_increment19_general_coordinator_transfer_e2e::test_live_general_coordinator_cross_domain_transfer_e2e"
+ ],
+ "E           assert N > N": [
+  "test_increment23_qc_gpu_worker::test_live_gtx_1650_super_radix_kv_reuse_schema_decoding_and_sub50ms_cancel"
+ ],
+ "E       assert '<data source=\"verified_knowledge_base\">' in 'You are a careful analytical assistant working for an autonomous research orchestration s": [
+  "test_live_multistage_research_integration::test_live_multistage_research_lifecycle"
+ ],
+ "E       AssertionError: Pre-migration backup correctly lacks software_review_items": [
+  "test_migration_robustness_and_backup::test_migration_and_backup_robustness"
+ ],
+ "E                   app.services.projects.ValidationError: Cannot mark deliverable 'del-N' as 'accepted' without a veri": [
+  "test_milestone2::test_deliverable_lifecycle_full",
+  "test_milestone2::test_stage_completion_gate_and_advancement",
+  "test_milestone2_routes::test_stage_advance_route",
+  "test_milestone5::test_deliverable_outcome_evaluation",
+  "test_milestone5::test_generate_and_publish_project_retrospective",
+  "test_milestone5_routes::test_deliverable_evaluate_route"
+ ],
+ "E       AssertionError: assert 'submitted' == 'accepted'": [
+  "test_milestone2_routes::test_deliverable_routes_full_flow"
+ ],
+ "E       NameError: name 'Path' is not defined": [
+  "test_milestone3::test_metric_observations_immutability",
+  "test_milestone3_routes::test_observation_create_and_correction_flow"
+ ],
+ "E       assert N == N": [
+  "test_milestone_2_acceptance::test_milestone_2_full_acceptance_flow",
+  "test_stage01_security::test_worker_cannot_obtain_execution_authority_solely_without_lease",
+  "test_stage01_security::test_legacy_direct_assignment_rules",
+  "test_stage08c1_loop_detection::test_diagnostics_api_surfaces_loop_details",
+  "test_worker_reliability::test_expired_lease_reconciliation_open_task",
+  "test_worker_reliability::test_expired_lease_conflict_preservation",
+  "test_worker_reliability::test_offline_buffer_flush_reconciled_conflict_clears_queue"
+ ],
+ "E       AssertionError: assert 'BLOCKED' == 'COMPLETED'": [
+  "test_orchestrator_core::test_full_vertical_slice_autonomy2",
+  "test_orchestrator_units::test_level1_requires_per_task_approval_then_completes",
+  "test_orchestrator_units::test_pause_stops_dispatch_and_resume_continues",
+  "test_orchestrator_units::test_failure_retries_with_backoff_then_blocks_and_manual_retry",
+  "test_orchestrator_units::test_completion_requires_validated_deliverable_not_just_exit_codes",
+  "test_orchestrator_units::test_lease_expiry_then_redelivery",
+  "test_orchestrator_units::test_controller_restart_recovery_resumes_from_database",
+  "test_orchestrator_units::test_task_budget_blocks_and_expansion_requires_approval",
+  "test_orchestrator_units::test_replan_creates_new_revision_and_preserves_accepted_work",
+  "test_stage03_execution::test_end_to_end_deliverable_gate_allows_completion_only_on_acceptance",
+  "test_stage03_execution_safety::test_completion_records_tested_criteria_and_evidence"
+ ],
+ "E       AssertionError: Report evaluation failed: [{'name': 'document_non_empty', 'passed': True, 'detail': 'document has content', 'layer': 'schema'}": [
+  "test_orchestrator_project_isolation::test_non_telemetry_project_report_assembly_and_evaluation"
+ ],
+ "E       AssertionError: BLOCKED": [
+  "test_orchestrator_routes::test_api_flow_plan_approve_start_complete"
+ ],
+ "E       IndexError: list index out of range": [
+  "test_orchestrator_units::test_artifact_download_blocks_traversal_and_tampering",
+  "test_orchestrator_units::test_artifact_checksum_mismatch_detected",
+  "test_orchestrator_units::test_report_labels_ai_content_as_unverified_not_telemetry"
+ ],
+ "E       AssertionError: assert ('planned' == 'accepted'": [
+  "test_orchestrator_units::test_deliverable_acceptance_at_level2_is_audited"
+ ],
+ "E       AssertionError: assert 'BLOCKED' == 'EVALUATING'": [
+  "test_orchestrator_units::test_level1_requires_human_deliverable_acceptance"
+ ],
+ "E           app.services.worker.TaskAuthorizationError: Physical worker 'desktop-worker-N' missing required machine registry record. Task leasing den": [
+  "test_phase7_phase8_acceptance::test_phase7_nonprofit_cybersecurity_acceptance"
+ ],
+ "E       AssertionError: Expected N food bank deliverables, found N": [
+  "test_phase7_phase8_acceptance::test_phase8_food_bank_strategy_regression"
+ ],
+ "E       AssertionError: Expected N solar deliverables, found N": [
+  "test_phase7_phase8_acceptance::test_phase8_community_solar_feasibility_regression"
+ ],
+ "E       AssertionError: assert 'BLOCKED' == 'REJECTED'": [
+  "test_real_world_acceptance_task4::test_real_world_task4_autonomous_self_healing",
+  "test_stage03_execution::test_research_report_missing_citations_fails_grounding_acceptance",
+  "test_stage03_execution_safety::test_research_report_invented_citation_rejected",
+  "test_stage03_execution_safety::test_research_report_cross_run_contamination_rejected",
+  "TestCitationValidationAndZeroCitationRejection::test_evaluate_report_zero_citations_rejected",
+  "TestResearchRunIsolation::test_evaluate_report_rejects_cross_run_source_contamination",
+  "TestCitationGroundingInDeliverables::test_deliverable_evaluator_rejects_report_with_contradicted_citations",
+  "TestDeliverableCompletionGateFourEntailmentStates::test_entailment_contradicted_blocks_and_rejects_completion_gate",
+  "TestDeliverableCompletionGateFourEntailmentStates::test_entailment_insufficient_evidence_blocks_and_rejects_completion_gate",
+  "test_strict_contract_evaluator::test_evaluate_contract_catches_negative_constraint_violation",
+  "test_strict_contract_evaluator::test_evaluate_contract_catches_arithmetic_discrepancy"
+ ],
+ "E       assert False is True": [
+  "test_stage03_execution::test_grounded_research_report_with_citations_passes_acceptance",
+  "test_strict_contract_evaluator::test_evaluate_contract_perfect_fulfillment"
+ ],
+ "E           AssertionError: assert 'SOFTWARE_ACC...CE_UNVERIFIED' == 'SECURE_EXECUTION_UNAVAILABLE'": [
+  "test_stage03_execution_safety::test_cannot_bypass_execution_restriction_via_deliverable_acceptance"
+ ],
+ "E       AssertionError: assert 'BLOCKED' == 'NEEDS_HUMAN_REVIEW'": [
+  "TestCitationGroundingInDeliverables::test_deliverable_evaluator_routes_unverified_claims_to_human_review",
+  "TestDeliverableCompletionGateFourEntailmentStates::test_entailment_unverified_requires_human_review"
+ ],
+ "E       AssertionError: assert 'BLOCKED' == 'ACCEPTED'": [
+  "TestDeliverableCompletionGateFourEntailmentStates::test_entailment_supported_passes_completion_gate"
+ ],
+ "E       AssertionError: assert 'BLOCKED' in ('FULFILLED', 'QUALIFIED_FULFILLMENT')": [
+  "test_strict_contract_evaluator::test_evaluate_deliverable_acceptance_integration"
+ ],
+ "E       assert 'No Machines Registered Yet' in '<!DOCTYPE html>\\n<html lang=\"en\">\\n<head>\\n  <meta charset=\"UTF-N\">\\n  <meta name=\"viewport\" content=\"": [
+  "test_ui_states::test_ui_state_zero_machines"
+ ]
+}

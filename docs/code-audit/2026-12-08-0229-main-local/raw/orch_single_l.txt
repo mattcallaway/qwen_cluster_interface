@@ -1,0 +1,40 @@
+﻿F                                                                        [100%]
+================================== FAILURES ===================================
+____________ test_level1_requires_per_task_approval_then_completes ____________
+
+cluster = None
+
+    def test_level1_requires_per_task_approval_then_completes(cluster):
+        project, run = ready_run(level=1)
+        pump(run["id"], 2)
+        assert all(t["state"] == "pending" for t in tasks_of(run["id"]).values())
+        pend = approval_manager.list_pending(run["id"])
+        assert pend and all(p["kind"] == "task" for p in pend)
+        for _ in range(12):
+            for p in approval_manager.list_pending(run["id"]):
+                if p["kind"] == "task":
+                    approval_manager.decide(run["id"], p["id"], True, "tester", "ok")
+                elif p["kind"] == "deliverable":
+                    approval_manager.decide(run["id"], p["id"], True, "tester", "accepted")
+            pump(run["id"])
+            if get_run(run["id"])["state"] == "COMPLETED":
+                break
+>       assert get_run(run["id"])["state"] == "COMPLETED"
+E       AssertionError: assert 'BLOCKED' == 'COMPLETED'
+E         
+E         - COMPLETED
+E         + BLOCKED
+
+_          = 11
+cluster    = None
+p          = {'id': 'apr-ef9ca0753b804cf8', 'run_id': 'run-8f9b01510f3c416f', 'kind': 'task', 'subject_id': 'ot-1a987e9295b44723', ...}
+pend       = [{'id': 'apr-88c1b9657163478e', 'run_id': 'run-8f9b01510f3c416f', 'kind': 'task', 'subject_id': 'ot-74dd418cecd242ca',...': 'apr-6b2d854b1e5b4f00', 'run_id': 'run-8f9b01510f3c416f', 'kind': 'task', 'subject_id': 'ot-a63086db78654fa2', ...}]
+project    = {'id': 'prj-7ca16ae2b68c4ed9afa2cbd220dfe68c', 'name': 'Orch e2f49f2b', 'description': 'Collect basic health informati...ve': 'Collect basic health information from the VPS and laptop and generate a consolidated system health report.', ...}
+run        = {'id': 'run-8f9b01510f3c416f', 'project_id': 'prj-7ca16ae2b68c4ed9afa2cbd220dfe68c', 'state': 'RUNNING', 'resume_state': None, ...}
+
+tests\test_orchestrator_units.py:354: AssertionError
+------------------------------ Captured log call ------------------------------
+ERROR    qwen_collective.research.search:search.py:286 Failed to write query audit record: FOREIGN KEY constraint failed
+=========================== short test summary info ===========================
+FAILED tests/test_orchestrator_units.py::test_level1_requires_per_task_approval_then_completes
+1 failed in 19.51s

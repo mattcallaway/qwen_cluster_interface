@@ -1,0 +1,981 @@
+{
+ "run": "2026-12-08-0229-main-local",
+ "tasks": [
+  {
+   "id": "RT-A1",
+   "phase": "A",
+   "findings": [
+    "AUD-0002"
+   ],
+   "title": "Fail-closed SSH host key verification for the sandbox transport",
+   "files": [
+    "app/services/orchestration/protected_repo_verifier.py",
+    "app/services/hardware_probe.py",
+    "app/services/ssh_hostkeys.py (new)"
+   ],
+   "depends_on": [],
+   "objective": "Fail-closed SSH host key verification for the sandbox transport",
+   "steps": [
+    "Extract host-key loading from hardware_probe.probe_remote_ssh into a shared helper (e.g. app/services/ssh_hostkeys.py).",
+    "Call it in protected_repo_verifier._ssh_client and set RejectPolicy.",
+    "Document one-time `ssh-keyscan`/manual accept step for qwen-laptop in operations docs.",
+    "Verify qwen-laptop key is present in QC_KNOWN_HOSTS_PATH before deploying (otherwise Studio verification will fail closed)."
+   ],
+   "side_effects": "Studio verification fails closed until qwen-laptop key is in known_hosts; pre-seed key first.",
+   "acceptance": [
+    "Unit test with a fake paramiko client asserting RejectPolicy and known_hosts loaded; live `/api/v1/studio/sandbox` probe returns ready."
+   ],
+   "tests": [
+    "Unit test with a fake paramiko client asserting RejectPolicy and known_hosts loaded; live `/api/v1/studio/sandbox` probe returns ready."
+   ],
+   "effort": "M",
+   "priority": "P1",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-A2",
+   "phase": "A",
+   "findings": [
+    "AUD-0037"
+   ],
+   "title": "Upgrade pypdf, certifi, soupsieve, opentelemetry-api, filelock in a test venv, then promote",
+   "files": [
+    "requirements.txt",
+    ".venv (test copy)"
+   ],
+   "depends_on": [],
+   "objective": "Upgrade pypdf, certifi, soupsieve, opentelemetry-api, filelock in a test venv, then promote",
+   "steps": [
+    "Create a copy of the venv; `pip install -U pypdf certifi opentelemetry-api soupsieve filelock`.",
+    "Run tests for ingestion, research extraction, and the whole suite (compare against the 68-failure baseline, AUD-0030).",
+    "Pin the new versions in a lock file.",
+    "Check which package pulls in filelock/opentelemetry-api (likely transitive via ML libs) and whether they can be dropped."
+   ],
+   "side_effects": "Low-Medium (pypdf text extraction may change; soupsieve major bump).",
+   "acceptance": [
+    "`pip-audit --path <venv>` reports zero advisories; Increment 24 and research tests pass."
+   ],
+   "tests": [
+    "`pip-audit --path <venv>` reports zero advisories; Increment 24 and research tests pass."
+   ],
+   "effort": "S",
+   "priority": "P1",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-A3",
+   "phase": "A",
+   "findings": [
+    "AUD-0016"
+   ],
+   "title": "Record and surface ingestion truncation; compute totals over full data",
+   "files": [
+    "app/services/orchestration/file_ingestion.py",
+    "app/templates/files/detail.html",
+    "app/services/orchestration/work_mode.py",
+    "tests/test_increment24_multiformat_file_ingestion.py"
+   ],
+   "depends_on": [],
+   "objective": "Record and surface ingestion truncation; compute totals over full data",
+   "steps": [
+    "Count all data rows before slicing; compute numeric_summary over full set.",
+    "Add `truncated`, `source_row_count` to table record and file metadata.",
+    "Show warning in /files detail and in read_ingested_file payload; make verifier fail when `truncated` and analysis requires full data (or record explicitly).",
+    "Add tests with 3,000-row CSV, 45-sheet xlsx, 300-page PDF."
+   ],
+   "side_effects": "Low-Medium (memory for large sheets; keep streaming).",
+   "acceptance": [
+    "New tests assert full-file sums and truncation flags."
+   ],
+   "tests": [
+    "New tests assert full-file sums and truncation flags."
+   ],
+   "effort": "M",
+   "priority": "P1",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-A4",
+   "phase": "A",
+   "findings": [
+    "AUD-0038"
+   ],
+   "title": "Escape all dynamic strings inserted via innerHTML (chat context preview, observatory)",
+   "files": [
+    "app/templates/chat.html",
+    "app/templates/observatory.html",
+    "app/routes/chat.py"
+   ],
+   "depends_on": [],
+   "objective": "Escape all dynamic strings inserted via innerHTML (chat context preview, observatory)",
+   "steps": [
+    "Add `function esc(s){return String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}` to chat.html and observatory.html.",
+    "Wrap all interpolations in the innerHTML templates.",
+    "Add a test that renders the context preview for a project whose knowledge title contains `<img onerror>` and asserts the DOM-bound JSON is escaped or the script uses textContent.",
+    "Grep other templates for `innerHTML` with `${}` interpolation."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "Manual/Playwright check that `<img src=x onerror=...>` renders as text in both modals; new test."
+   ],
+   "tests": [
+    "Manual/Playwright check that `<img src=x onerror=...>` renders as text in both modals; new test."
+   ],
+   "effort": "S",
+   "priority": "P1",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-B1",
+   "phase": "B",
+   "findings": [
+    "AUD-0001"
+   ],
+   "title": "Import `pathlib.Path` in metrics.py and add a regression test",
+   "files": [
+    "app/services/metrics.py",
+    "tests/test_milestone3.py"
+   ],
+   "depends_on": [],
+   "objective": "Import `pathlib.Path` in metrics.py and add a regression test",
+   "steps": [
+    "Add `from pathlib import Path` to app/services/metrics.py imports.",
+    "Add test calling record_observation with an existing temp file path and a missing path; expect success and rejection respectively."
+   ],
+   "side_effects": "Low. Behavior currently crashes, so any outcome is an improvement; confirm intended semantics for relative paths.",
+   "acceptance": [
+    "`pytest tests -k metric` plus the new test; `ruff check app/services/metrics.py --select F821` returns clean."
+   ],
+   "tests": [
+    "`pytest tests -k metric` plus the new test; `ruff check app/services/metrics.py --select F821` returns clean."
+   ],
+   "effort": "S",
+   "priority": "P2",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-B2",
+   "phase": "B",
+   "findings": [
+    "AUD-0017"
+   ],
+   "title": "Convert .xlsx date cells via styles.xml number formats",
+   "files": [
+    "app/services/orchestration/file_ingestion.py",
+    "tests/test_increment24_multiformat_file_ingestion.py"
+   ],
+   "depends_on": [],
+   "objective": "Convert .xlsx date cells via styles.xml number formats",
+   "steps": [
+    "Parse xl/styles.xml cellXfs and numFmts.",
+    "Convert flagged cells to ISO strings.",
+    "Exclude date columns from numeric_summary.",
+    "Test with date1904 and fractional times."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "New xlsx fixture test."
+   ],
+   "tests": [
+    "New xlsx fixture test."
+   ],
+   "effort": "M",
+   "priority": "P2",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-B3",
+   "phase": "B",
+   "findings": [
+    "AUD-0019",
+    "AUD-0020"
+   ],
+   "title": "Make /work/create upload failures visible and atomic",
+   "files": [
+    "app/routes/work.py",
+    "app/services/orchestration/file_ingestion.py"
+   ],
+   "depends_on": [],
+   "objective": "Make /work/create upload failures visible and atomic",
+   "steps": [
+    "Narrow the except; redirect to /work?error=....",
+    "Wrap create in try/except that calls delete_ingested_file for ids ingested in this request."
+   ],
+   "side_effects": "Low; Low",
+   "acceptance": [
+    "Test posting corrupt multipart.",
+    "Test failure path leaves zero new rows."
+   ],
+   "tests": [
+    "Test posting corrupt multipart.",
+    "Test failure path leaves zero new rows."
+   ],
+   "effort": "S",
+   "priority": "P2",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-B4",
+   "phase": "B",
+   "findings": [
+    "AUD-0032"
+   ],
+   "title": "Decide and document the evaluator decision table; align code or tests",
+   "files": [
+    "app/services/orchestration/evaluator.py",
+    "tests/test_stage03_execution.py",
+    "tests/test_stage04_review_corrections.py",
+    "tests/test_strict_contract_evaluator.py"
+   ],
+   "depends_on": [],
+   "objective": "Decide and document the evaluator decision table; align code or tests",
+   "steps": [
+    "Write the decision table (inputs -> ACCEPTED/REJECTED/BLOCKED/NEEDS_HUMAN_REVIEW) in docs/.",
+    "Compare against each failing test's scenario.",
+    "Fix code or tests accordingly; add table-driven test."
+   ],
+   "side_effects": "Medium-High: acceptance gating is a core safety control.",
+   "acceptance": [
+    "Table-driven evaluator tests pass."
+   ],
+   "tests": [
+    "Table-driven evaluator tests pass."
+   ],
+   "effort": "L",
+   "priority": "P2",
+   "quick_win": false,
+   "decision": "Owner must confirm intended BLOCKED vs REJECTED semantics.",
+   "status": "not_started"
+  },
+  {
+   "id": "RT-C1",
+   "phase": "C",
+   "findings": [
+    "AUD-0012",
+    "AUD-0011"
+   ],
+   "title": "Mechanical lint cleanup (F401/F541 auto-fix, add missing annotation imports, review F841)",
+   "files": [
+    "app/**/*.py (see raw/ruff.json)",
+    "app/config.py:59"
+   ],
+   "depends_on": [
+    "RT-F7"
+   ],
+   "objective": "Mechanical lint cleanup (F401/F541 auto-fix, add missing annotation imports, review F841)",
+   "steps": [
+    "Run ruff --fix --select F401,F541 on app/ and review diff.",
+    "Review each F841 individually.",
+    "Remove config.py:59 stray return after confirming workspaces_dir property is intact.",
+    "Add `import sqlite3` / `from typing import Tuple, Union, Optional` as needed."
+   ],
+   "side_effects": "Low (F401 can hide re-exports: check `__init__.py` and dynamic imports before removing).; None",
+   "acceptance": [
+    "`ruff check app --select F` clean; full test suite unchanged.",
+    "`ruff check app --select F821` clean."
+   ],
+   "tests": [
+    "`ruff check app --select F` clean; full test suite unchanged.",
+    "`ruff check app --select F821` clean."
+   ],
+   "effort": "M",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-C2",
+   "phase": "C",
+   "findings": [
+    "AUD-0010"
+   ],
+   "title": "Resolve duplicate `record_contradiction` in knowledge_store",
+   "files": [
+    "app/services/knowledge_store.py"
+   ],
+   "depends_on": [
+    "RT-F7"
+   ],
+   "objective": "Resolve duplicate `record_contradiction` in knowledge_store",
+   "steps": [
+    "Search scripts/ and docs for external callers.",
+    "Rename or remove line 807 definition."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "`ruff check --select F811` clean; tests pass."
+   ],
+   "tests": [
+    "`ruff check --select F811` clean; tests pass."
+   ],
+   "effort": "S",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-C3",
+   "phase": "C",
+   "findings": [
+    "AUD-0014"
+   ],
+   "title": "Relocate acceptance/benchmark harness out of the app package; archive evidence",
+   "files": [
+    "app/services/orchestration/acceptance_harness.py",
+    "docs/remediation/evidence/working_tree_patch.diff"
+   ],
+   "depends_on": [
+    "RT-F7"
+   ],
+   "objective": "Relocate acceptance/benchmark harness out of the app package; archive evidence",
+   "steps": [
+    "grep for imports of acceptance_harness (including scripts/ and tests/).",
+    "Relocate and fix imports."
+   ],
+   "side_effects": "Low-Medium",
+   "acceptance": [
+    "Test suite and `python -c 'import app.main'` pass."
+   ],
+   "tests": [
+    "Test suite and `python -c 'import app.main'` pass."
+   ],
+   "effort": "M",
+   "priority": "P4",
+   "quick_win": false,
+   "decision": "Owner decides evidence retention policy.",
+   "status": "not_started"
+  },
+  {
+   "id": "RT-D2",
+   "phase": "D",
+   "findings": [
+    "AUD-0009"
+   ],
+   "title": "Triage swallowed exceptions in executor/capabilities/config/daemon files",
+   "files": [
+    "vps_agent/executor.py",
+    "vps_agent/capabilities.py",
+    "vps_agent/config.py",
+    "qc_gpu_worker/daemon.py",
+    "app/services/hardware_probe.py"
+   ],
+   "depends_on": [
+    "RT-F7"
+   ],
+   "objective": "Triage swallowed exceptions in executor/capabilities/config/daemon files",
+   "steps": [
+    "Review each site listed; classify cleanup vs state-affecting.",
+    "Replace with typed except and logging for state-affecting ones.",
+    "Add ruff per-file config to track BLE001/S110 counts so the number cannot grow."
+   ],
+   "side_effects": "Low-Medium: newly surfaced errors may expose latent failures; roll out per file with test runs.",
+   "acceptance": [
+    "Counts from the AST scan decrease; targeted unit tests assert logging on injected failures."
+   ],
+   "tests": [
+    "Counts from the AST scan decrease; targeted unit tests assert logging on injected failures."
+   ],
+   "effort": "L",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-D3",
+   "phase": "D",
+   "findings": [
+    "AUD-0006",
+    "AUD-0007"
+   ],
+   "title": "Server-side session revocation, configurable cookie lifetime, login nonce",
+   "files": [
+    "app/auth.py",
+    "app/routes/auth.py",
+    "app/migrations.py (new migration)"
+   ],
+   "depends_on": [
+    "RT-F7"
+   ],
+   "objective": "Server-side session revocation, configurable cookie lifetime, login nonce",
+   "steps": [
+    "Hash token (sha256) and insert on logout.",
+    "Check denylist in verify_session_token.",
+    "Replace literal 72*3600 with settings.session_expire_hours*3600.",
+    "Issue a short-lived signed nonce on GET /login; require it on POST."
+   ],
+   "side_effects": "Medium (auth change). Test login/logout/CSRF flows.; Low",
+   "acceptance": [
+    "Test: token rejected after logout; cookie Max-Age equals configured hours.",
+    "Test POST /login without nonce -> 400."
+   ],
+   "tests": [
+    "Test: token rejected after logout; cookie Max-Age equals configured hours.",
+    "Test POST /login without nonce -> 400."
+   ],
+   "effort": "M",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": "Confirm whether remote/proxy access is planned; schema change requires approval.",
+   "status": "not_started"
+  },
+  {
+   "id": "RT-D4",
+   "phase": "D",
+   "findings": [
+    "AUD-0008"
+   ],
+   "title": "Optional bearer token for the GPU daemon; refuse non-loopback bind without it",
+   "files": [
+    "qc_gpu_worker/daemon.py",
+    "qc_gpu_worker/__main__.py",
+    "app/services/inference.py"
+   ],
+   "depends_on": [],
+   "objective": "Optional bearer token for the GPU daemon; refuse non-loopback bind without it",
+   "steps": [
+    "Add FastAPI dependency checking Authorization when token configured.",
+    "Refuse to start with --host != 127.0.0.1 unless token set.",
+    "Pass token from settings in inference client."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "Test: 401 without token when configured; health stays open."
+   ],
+   "tests": [
+    "Test: 401 without token when configured; health stays open."
+   ],
+   "effort": "S",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-D5",
+   "phase": "D",
+   "findings": [
+    "AUD-0015"
+   ],
+   "title": "Parse Standing Watch XML with defusedxml",
+   "files": [
+    "app/services/orchestration/standing_watch.py",
+    "vps_agent/standing_watch_probe.py"
+   ],
+   "depends_on": [],
+   "objective": "Parse Standing Watch XML with defusedxml",
+   "steps": [
+    "Replace import at standing_watch.py (and the probe if it parses XML).",
+    "Add test with a DOCTYPE entity payload expecting rejection."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "New test + Increment 21 tests."
+   ],
+   "tests": [
+    "New test + Increment 21 tests."
+   ],
+   "effort": "S",
+   "priority": "P3",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-D1",
+   "phase": "D",
+   "findings": [
+    "AUD-0013"
+   ],
+   "title": "Decompose `_run_single_dag_block` and `build_project_context_packet` (pure moves)",
+   "files": [
+    "app/services/orchestration/work_mode.py",
+    "app/services/context_packet.py"
+   ],
+   "depends_on": [
+    "RT-F7"
+   ],
+   "objective": "Decompose `_run_single_dag_block` and `build_project_context_packet` (pure moves)",
+   "steps": [
+    "Introduce `BLOCK_HANDLERS: Dict[str, Callable]` in work_mode.py and move each `if block_id == ...` body into its own function (pure move).",
+    "Split context_packet section builders (priority 1..8) into functions returning section dicts.",
+    "Run Increment 20/22/24 and milestone4 tests after each move."
+   ],
+   "side_effects": "Medium; pure-move refactors verified by existing tests.",
+   "acceptance": [
+    "Radon CC for the two functions drops below C; all related tests unchanged."
+   ],
+   "tests": [
+    "Radon CC for the two functions drops below C; all related tests unchanged."
+   ],
+   "effort": "L",
+   "priority": "P4",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-D6",
+   "phase": "D",
+   "findings": [
+    "AUD-0022"
+   ],
+   "title": "Inspect pipeline_parallel bind address and capabilities URL scheme allowlist",
+   "files": [
+    "app/services/pipeline_parallel/stage1_server.py",
+    "vps_agent/capabilities.py"
+   ],
+   "depends_on": [],
+   "objective": "Inspect pipeline_parallel bind address and capabilities URL scheme allowlist",
+   "steps": [
+    "Inspect callers and deployment docs.",
+    "Restrict schemes."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "Unit tests."
+   ],
+   "tests": [
+    "Unit tests."
+   ],
+   "effort": "S",
+   "priority": "P4",
+   "quick_win": false,
+   "decision": "Is pipeline_parallel a supported production feature?",
+   "status": "not_started"
+  },
+  {
+   "id": "RT-E1",
+   "phase": "E",
+   "findings": [
+    "AUD-0004"
+   ],
+   "title": "Lock file and minimal CI workflow",
+   "files": [
+    ".github/workflows/ci.yml (new)",
+    "requirements.lock (new)",
+    "requirements.txt"
+   ],
+   "depends_on": [
+    "RT-F1"
+   ],
+   "objective": "Lock file and minimal CI workflow",
+   "steps": [
+    "Freeze the current known-good venv to requirements.lock.",
+    "Add .github/workflows/ci.yml: setup-python 3.12, install lock, `ruff check --select F,E9`, `pytest -m 'not live_network and not gpu'`.",
+    "Add Dependabot or monthly manual review."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "CI green on a clean runner."
+   ],
+   "tests": [
+    "CI green on a clean runner."
+   ],
+   "effort": "M",
+   "priority": "P2",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-E2",
+   "phase": "E",
+   "findings": [
+    "AUD-0005"
+   ],
+   "title": "Declare/guard direct dependencies; split optional ML requirements",
+   "files": [
+    "requirements.txt",
+    "requirements-ml.txt (new)",
+    "app/services/paged_kv/model_loader.py"
+   ],
+   "depends_on": [
+    "RT-F1"
+   ],
+   "objective": "Declare/guard direct dependencies; split optional ML requirements",
+   "steps": [
+    "Add pydantic, starlette to requirements.txt.",
+    "Move torch/transformers to requirements-ml.txt (see AUD-0003).",
+    "Check duckduckgo.py line with `duckduckgo_search` import for a guarded fallback."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "`pip install -r requirements.txt` in a clean venv then `python -c 'import app.main'`."
+   ],
+   "tests": [
+    "`pip install -r requirements.txt` in a clean venv then `python -c 'import app.main'`."
+   ],
+   "effort": "S",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-E3",
+   "phase": "E",
+   "findings": [
+    "AUD-0018"
+   ],
+   "title": "Scope FTS query to requested files in SQL",
+   "files": [
+    "app/services/orchestration/file_ingestion.py"
+   ],
+   "depends_on": [],
+   "objective": "Scope FTS query to requested files in SQL",
+   "steps": [
+    "Parameterize file_id IN (...) inside the query.",
+    "Add test with a large out-of-scope corpus and a deep passage in a long in-scope file."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "New test."
+   ],
+   "tests": [
+    "New test."
+   ],
+   "effort": "S",
+   "priority": "P3",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-E4",
+   "phase": "E",
+   "findings": [
+    "AUD-0021"
+   ],
+   "title": "Measure N+1 candidates; batch only if slow",
+   "files": [
+    "app/services/orchestration/work_mode.py",
+    "app/routes/projects.py"
+   ],
+   "depends_on": [],
+   "objective": "Measure N+1 candidates; batch only if slow",
+   "steps": [
+    "Time endpoints with 50+ sessions.",
+    "Batch if warranted."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "Before/after timing."
+   ],
+   "tests": [
+    "Before/after timing."
+   ],
+   "effort": "M",
+   "priority": "P5",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F1",
+   "phase": "F",
+   "findings": [
+    "AUD-0003",
+    "AUD-0036"
+   ],
+   "title": "importorskip for torch tests; pytest.ini markers; opt-in live tests",
+   "files": [
+    "tests/test_increment17_comprehensive_verification.py",
+    "tests/test_paged_kv_real_model_authority.py",
+    "pytest.ini (new)",
+    "tests/test_live_web_research.py",
+    "tests/test_increment23_qc_gpu_worker.py"
+   ],
+   "depends_on": [],
+   "objective": "importorskip for torch tests; pytest.ini markers; opt-in live tests",
+   "steps": [
+    "Replace `import torch` with `torch = pytest.importorskip('torch')` in both modules.",
+    "Add requirements-ml.txt (torch, transformers) and document it.",
+    "Add pytest.ini registering markers `integration`, `live_network`, `gpu`.",
+    "Add pytest.ini with markers and addopts.",
+    "Mark live tests; document opt-in command."
+   ],
+   "side_effects": "Low; Low",
+   "acceptance": [
+    "`pytest tests --collect-only -q` exits 0 on the base venv.",
+    "Default run makes no network/SSH/GPU calls (verify with socket-block fixture)."
+   ],
+   "tests": [
+    "`pytest tests --collect-only -q` exits 0 on the base venv.",
+    "Default run makes no network/SSH/GPU calls (verify with socket-block fixture)."
+   ],
+   "effort": "S",
+   "priority": "P1",
+   "quick_win": true,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F2",
+   "phase": "F",
+   "findings": [
+    "AUD-0031"
+   ],
+   "title": "Rebuild orchestrator test harness with provenance-bound worker results",
+   "files": [
+    "tests/test_orchestrator_units.py",
+    "tests/test_orchestrator_core.py",
+    "tests/test_orchestrator_routes.py",
+    "tests/test_orchestrator_project_isolation.py",
+    "tests/test_real_world_acceptance_task4.py"
+   ],
+   "depends_on": [
+    "RT-F5"
+   ],
+   "objective": "Rebuild orchestrator test harness with provenance-bound worker results",
+   "steps": [
+    "Read tests/test_orchestrator_units.py `pump` and the worker submit helpers.",
+    "Build a fixture that registers a worker credential, leases the task, and submits the result through `worker.submit_task_result` with matching lease/idempotency key.",
+    "Re-run the 11+3 related tests; fix any genuine failures found."
+   ],
+   "side_effects": "Low if production code is untouched. Do NOT relax native_output_provenance to make tests pass.",
+   "acceptance": [
+    "All tests in tests/test_orchestrator_*.py pass."
+   ],
+   "tests": [
+    "All tests in tests/test_orchestrator_*.py pass."
+   ],
+   "effort": "L",
+   "priority": "P1",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F7",
+   "phase": "F",
+   "findings": [
+    "AUD-0030"
+   ],
+   "title": "Reach a green baseline and gate it in CI",
+   "files": [
+    "tests/",
+    "(CI workflow)"
+   ],
+   "depends_on": [
+    "RT-F1",
+    "RT-F2",
+    "RT-F3",
+    "RT-F4",
+    "RT-F5",
+    "RT-B4"
+   ],
+   "objective": "Reach a green baseline and gate it in CI",
+   "steps": [
+    "Work cluster by cluster using raw/failure_clusters.json.",
+    "For each: decide test-stale vs product-regression with the owner (decision items below).",
+    "Re-run full suite; record new baseline count."
+   ],
+   "side_effects": "Medium: touching evaluator/orchestrator semantics.",
+   "acceptance": [
+    "`pytest tests -q` exits 0 (or only explicitly-marked live tests are deselected)."
+   ],
+   "tests": [
+    "`pytest tests -q` exits 0 (or only explicitly-marked live tests are deselected)."
+   ],
+   "effort": "XL",
+   "priority": "P1",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F3",
+   "phase": "F",
+   "findings": [
+    "AUD-0033"
+   ],
+   "title": "Verified-artifact helper for Milestone 2/5 tests",
+   "files": [
+    "tests/test_milestone2.py",
+    "tests/test_milestone2_routes.py",
+    "tests/test_milestone5.py",
+    "tests/test_milestone5_routes.py",
+    "tests/test_milestone_2_acceptance.py",
+    "tests/test_deliverable_artifact_resolution.py"
+   ],
+   "depends_on": [],
+   "objective": "Verified-artifact helper for Milestone 2/5 tests",
+   "steps": [
+    "Create helper in tests/helpers.",
+    "Update the ten tests."
+   ],
+   "side_effects": "Low (tests only).",
+   "acceptance": [
+    "Listed tests pass."
+   ],
+   "tests": [
+    "Listed tests pass."
+   ],
+   "effort": "M",
+   "priority": "P2",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F5",
+   "phase": "F",
+   "findings": [
+    "AUD-0035"
+   ],
+   "title": "Per-module fresh DB fixture to remove order dependence",
+   "files": [
+    "tests/conftest.py"
+   ],
+   "depends_on": [],
+   "objective": "Per-module fresh DB fixture to remove order dependence",
+   "steps": [
+    "Add `fresh_db` fixture creating a new data dir + init_db and monkeypatching settings.",
+    "Mark state-sensitive tests to use it."
+   ],
+   "side_effects": "Low (slower tests).",
+   "acceptance": [
+    "Run suite with `-p no:randomly` and with random order (pytest-randomly) \u2014 same results."
+   ],
+   "tests": [
+    "Run suite with `-p no:randomly` and with random order (pytest-randomly) \u2014 same results."
+   ],
+   "effort": "M",
+   "priority": "P2",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F9",
+   "phase": "F",
+   "findings": [
+    "AUD-0040"
+   ],
+   "title": "Stop tests from rewriting tracked files; refresh the research-runtime mirror deliberately",
+   "files": [
+    "tests/test_audit_r4_live_interruption_checks.py",
+    "tests/test_native_worker_stage.py",
+    "scripts/build_retrieval_worker.py",
+    "vps_agent/research_runtime/"
+   ],
+   "depends_on": [],
+   "objective": "Stop tests from rewriting tracked files; refresh the research-runtime mirror deliberately",
+   "steps": [
+    "Point test_audit_r4_live_interruption_checks output at tmp_path (or an ignored directory).",
+    "In test_native_worker_stage compare generated output to committed files instead of writing them.",
+    "Run scripts/build_retrieval_worker.py once and commit the refreshed mirror + manifest (owner review: it is a deployed-worker artifact).",
+    "Add a CI check that `git diff --exit-code` is clean after the test run."
+   ],
+   "side_effects": "Low-Medium (touches worker packaging).",
+   "acceptance": [
+    "After a full test run `git status --porcelain` shows no tracked modifications."
+   ],
+   "tests": [
+    "After a full test run `git status --porcelain` shows no tracked modifications."
+   ],
+   "effort": "S",
+   "priority": "P2",
+   "quick_win": false,
+   "decision": "Owner approves regenerating the deployed worker runtime.",
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F4",
+   "phase": "F",
+   "findings": [
+    "AUD-0034"
+   ],
+   "title": "Fix individually broken tests",
+   "files": [
+    "tests/test_increment19_general_coordinator_transfer_e2e.py",
+    "tests/test_increment18_live_native_project_e2e.py",
+    "tests/test_migration_robustness_and_backup.py",
+    "tests/test_stage08c1_loop_detection.py",
+    "tests/test_worker_reliability.py",
+    "tests/test_stage01_security.py"
+   ],
+   "depends_on": [
+    "RT-F5"
+   ],
+   "objective": "Fix individually broken tests",
+   "steps": [
+    "Add `from app.services.orchestration import acceptance_harness` to the increment19 test.",
+    "Investigate (c): backup test may be polluted by a shared session DB (see AUD-0035).",
+    "Investigate (d): diagnostics endpoint auth \u2014 confirm intended auth and update fixture."
+   ],
+   "side_effects": "Low",
+   "acceptance": [
+    "Each test passes individually and in full run."
+   ],
+   "tests": [
+    "Each test passes individually and in full run."
+   ],
+   "effort": "M",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": null,
+   "status": "not_started"
+  },
+  {
+   "id": "RT-F8",
+   "phase": "F",
+   "findings": [
+    "AUD-0023",
+    "AUD-0024",
+    "AUD-0039"
+   ],
+   "title": "Repository hygiene: token ID truncation, untracked-file classification, README claims",
+   "files": [
+    "QWEN_LAPTOP_NODE_REPORT.md",
+    "VPS_ENROLLMENT_AND_AUTH_REPORT.md",
+    "docs/remediation/reports/STAGE_09_PHASE3_LIVE_NETWORK_CERTIFICATION.md",
+    "README.md",
+    "repository root"
+   ],
+   "depends_on": [],
+   "objective": "Repository hygiene: token ID truncation, untracked-file classification, README claims",
+   "steps": [
+    "Query worker_enrollment_tokens for the listed IDs and confirm used_at/revoked.",
+    "Truncate to prefix in docs.",
+    "Group paths by purpose.",
+    "Commit/ignore/archive per group.",
+    "Edit README badge after RT-F7 establishes a green baseline.",
+    "Link docs/code-audit/AUDIT_INDEX.md from README."
+   ],
+   "side_effects": "None; None; None",
+   "acceptance": [
+    "git grep returns no full-length IDs.",
+    "`git status` is empty or intentional.",
+    "README claims match CI."
+   ],
+   "tests": [
+    "git grep returns no full-length IDs.",
+    "`git status` is empty or intentional.",
+    "README claims match CI."
+   ],
+   "effort": "S",
+   "priority": "P3",
+   "quick_win": false,
+   "decision": "Owner classifies deliverables vs scratch; do not delete.",
+   "status": "not_started"
+  }
+ ]
+}

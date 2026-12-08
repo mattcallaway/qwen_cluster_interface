@@ -1,0 +1,280 @@
+﻿diff --git a/docs/verified-work/evidence/audit-live-interruption-checks-20261105.json b/docs/verified-work/evidence/audit-live-interruption-checks-20261105.json
+index 2f865c0..26cc96a 100644
+--- a/docs/verified-work/evidence/audit-live-interruption-checks-20261105.json
++++ b/docs/verified-work/evidence/audit-live-interruption-checks-20261105.json
+@@ -1,6 +1,6 @@
+ {
+   "schema": "qc.audit_r1_r4_live_interruption_evidence.v1",
+-  "recorded_at_utc": "2026-11-05T22:38:02.513128+00:00",
++  "recorded_at_utc": "2026-12-08T10:31:36.616196+00:00",
+   "remote_host": "100.101.187.115",
+   "pinned_root_image_sha256": "43b057aa6a7133de2bbed57a8caaeecd07aea9228fa7cb6bec1608286b967b61",
+   "baseline_host_snapshot": {
+@@ -11,7 +11,7 @@
+         "SubState": "running"
+       },
+       "qwen-worker.service": {
+-        "MainPID": "1561866",
++        "MainPID": "1825180",
+         "ActiveState": "active",
+         "SubState": "running"
+       },
+@@ -31,14 +31,14 @@
+     "check1_live_leased_model_cancelled_during_generation": {
+       "check_kind": "live_model_on_qwen_laptop",
+       "model": "qwen2.5:1.5b",
+-      "project_id": "prj-8e943d8209ff473593e8c9276a6ebb29",
++      "project_id": "prj-fc91ae25b5c64f6a98279b1e8578794a",
+       "task_id": "task_live_ollama_cancel_1",
+       "request_id": "req-live-ollama-cancel-1",
+-      "started_at_utc": "2026-11-05T22:38:03.312816+00:00",
+-      "finished_at_utc": "2026-11-05T22:38:04.099853+00:00",
+-      "total_duration_s": 0.781,
+-      "abort_latency_after_cancel_s": 0.484,
+-      "streamed_bytes_received_before_abort": 937,
++      "started_at_utc": "2026-12-08T10:31:37.189376+00:00",
++      "finished_at_utc": "2026-12-08T10:31:57.601545+00:00",
++      "total_duration_s": 20.406,
++      "abort_latency_after_cancel_s": 0.625,
++      "streamed_bytes_received_before_abort": 936,
+       "cancellation_outcomes": {
+         "cancellation_acknowledged": true,
+         "client_request_terminated": true,
+@@ -58,10 +58,10 @@
+       "check_kind": "controlled_local_http_server",
+       "task_id": "task_check2_before_headers",
+       "request_id": "req-check2-before-headers",
+-      "started_at_utc": "2026-11-05T22:38:04.546827+00:00",
+-      "finished_at_utc": "2026-11-05T22:38:04.664246+00:00",
+-      "total_duration_s": 0.125,
+-      "abort_latency_after_cancel_s": 0.031,
++      "started_at_utc": "2026-12-08T10:31:59.580727+00:00",
++      "finished_at_utc": "2026-12-08T10:31:59.727168+00:00",
++      "total_duration_s": 0.14,
++      "abort_latency_after_cancel_s": 0.047,
+       "server_observed_disconnect": true,
+       "active_handlers_after_cleanup": 0,
+       "cancellation_outcomes": {
+@@ -79,12 +79,12 @@
+     },
+     "check3_controller_termination_during_protected_execution": {
+       "check_kind": "live_remote_linux_sandbox_controller_kill",
+-      "grant_nonce": "a3e9e4b0011f40119a53212b24ece2b7",
++      "grant_nonce": "1307acf2268b43b287a3f9ab68db6390",
+       "proposal_sha256": "08a62aef013cdccb6a3fb9fcde524c3547be222ad48b7966c94e47c18ff983c5",
+-      "observed_running_unit_before_kill": "qc-sandbox-de0e43abd64e4d5390ce07d87c5557a3.service",
+-      "started_at_utc": "2026-11-05T22:38:05.348405+00:00",
+-      "finished_at_utc": "2026-11-05T22:38:07.226266+00:00",
+-      "remote_cleanup_latency_after_controller_kill_s": 0.688,
++      "observed_running_unit_before_kill": "qc-sandbox-8995ab0ac1314a6f9ff98bf62e38a799.service",
++      "started_at_utc": "2026-12-08T10:32:00.491793+00:00",
++      "finished_at_utc": "2026-12-08T10:32:03.832707+00:00",
++      "remote_cleanup_latency_after_controller_kill_s": 0.594,
+       "after_snapshot": {
+         "services": {
+           "ollama.service": {
+@@ -93,7 +93,7 @@
+             "SubState": "running"
+           },
+           "qwen-worker.service": {
+-            "MainPID": "1561866",
++            "MainPID": "1825180",
+             "ActiveState": "active",
+             "SubState": "running"
+           },
+@@ -113,10 +113,10 @@
+     "check4_ssh_disconnection_during_remote_execution": {
+       "check_kind": "live_remote_linux_sandbox_ssh_disconnect",
+       "proposal_sha256": "d52a9d2a85caa997c6feb5ed960808751f7ff6149d15acd3c5728bc347ed900e",
+-      "observed_running_unit_before_ssh_drop": "qc-sandbox-79b863cdbbf242808074312753675f5f.service",
+-      "started_at_utc": "2026-11-05T22:38:07.425648+00:00",
+-      "finished_at_utc": "2026-11-05T22:38:08.791426+00:00",
+-      "remote_cleanup_latency_after_ssh_drop_s": 0.719,
++      "observed_running_unit_before_ssh_drop": "qc-sandbox-306f7fec0f7d429296823f0d3b7b592a.service",
++      "started_at_utc": "2026-12-08T10:32:04.028904+00:00",
++      "finished_at_utc": "2026-12-08T10:32:06.382230+00:00",
++      "remote_cleanup_latency_after_ssh_drop_s": 0.61,
+       "controller_decision": "BLOCKED",
+       "accepted": false,
+       "after_snapshot": {
+@@ -127,7 +127,7 @@
+             "SubState": "running"
+           },
+           "qwen-worker.service": {
+-            "MainPID": "1561866",
++            "MainPID": "1825180",
+             "ActiveState": "active",
+             "SubState": "running"
+           },
+@@ -146,9 +146,9 @@
+     },
+     "check5_timeout_partial_startup_and_non_accumulation": {
+       "timeout_case_5a": {
+-        "grant_nonce": "cd0298a3bbbb44bcbd56f64123c152b8",
++        "grant_nonce": "1093a639425540289b5253613504ed90",
+         "nonce_replay_denied": true,
+-        "elapsed_s": 5.016,
++        "elapsed_s": 6.062,
+         "decision": "CASES_FAILED",
+         "accepted": false,
+         "observations": [
+@@ -159,7 +159,7 @@
+             "exit_code": null,
+             "reason": "timeout",
+             "stdout": "",
+-            "unit": "qc-sandbox-dd08158ad59e40938f37fecfc41ff7b8.service"
++            "unit": "qc-sandbox-67facaa6182149c88c743d2198858db2.service"
+           },
+           {
+             "case_id": "c2",
+@@ -168,7 +168,7 @@
+             "exit_code": null,
+             "reason": "timeout",
+             "stdout": "",
+-            "unit": "qc-sandbox-6a223d2272c949488d08b8e769c6b89b.service"
++            "unit": "qc-sandbox-6c118e7d6b08498e839a59ef1b951a5a.service"
+           }
+         ]
+       },
+@@ -185,7 +185,7 @@
+             "SubState": "running"
+           },
+           "qwen-worker.service": {
+-            "MainPID": "1561866",
++            "MainPID": "1825180",
+             "ActiveState": "active",
+             "SubState": "running"
+           },
+diff --git a/vps_agent/research_runtime/retrieval.py b/vps_agent/research_runtime/retrieval.py
+index 8a78120..6eb0f31 100644
+--- a/vps_agent/research_runtime/retrieval.py
++++ b/vps_agent/research_runtime/retrieval.py
+@@ -118,6 +118,7 @@ class PinningHTTPTransport(httpx.HTTPTransport):
+         self.policy = policy or get_security_policy()
+         self.expected_ips = expected_ips or {}
+         if limits is None:
++            # Zero keepalive to prevent DNS rebinding connection reuse across queries
+             limits = httpx.Limits(max_connections=50, max_keepalive_connections=0, keepalive_expiry=0.0)
+         super().__init__(
+             verify=verify,
+@@ -143,6 +144,7 @@ class PinningHTTPTransport(httpx.HTTPTransport):
+         )
+ 
+ 
++# Indicators that page is a JavaScript Single Page App needing browser automation
+ SPA_INDICATORS = [
+     "you need to enable javascript to run this app",
+     "please enable javascript to continue",
+@@ -176,6 +178,7 @@ class FetchResult:
+ 
+     @property
+     def text(self) -> str:
++        """Decode content bytes to UTF-8 text."""
+         try:
+             return self.content_bytes.decode("utf-8", errors="replace")
+         except Exception:
+@@ -216,6 +219,10 @@ class SecureFetcher:
+         max_bytes: Optional[int] = None,
+         headers: Optional[Dict[str, str]] = None,
+     ) -> FetchResult:
++        """
++        Fetch a public document with pre-connection SSRF screening, redirect revalidation,
++        and streaming byte-budget enforcement.
++        """
+         start_time = time.time()
+         timeout = timeout_seconds or self.policy.request_timeout_seconds
+         byte_limit = max_bytes or self.policy.max_response_bytes
+@@ -234,6 +241,7 @@ class SecureFetcher:
+             req_headers.update(headers)
+ 
+         while redirects_followed <= self.policy.max_redirects:
++            # 1. URL syntax and policy check
+             is_valid, reason, hostname = self.policy.validate_url(current_url)
+             if not is_valid:
+                 duration_ms = round((time.time() - start_time) * 1000.0, 1)
+@@ -252,6 +260,7 @@ class SecureFetcher:
+                     redirect_chain=redirect_chain,
+                 )
+ 
++            # 2. DNS resolution and address verification
+             is_dest_valid, dest_reason, resolved_ips = self.policy.resolve_and_verify_destination(hostname)
+             if not is_dest_valid:
+                 duration_ms = round((time.time() - start_time) * 1000.0, 1)
+@@ -270,6 +279,7 @@ class SecureFetcher:
+                     redirect_chain=redirect_chain,
+                 )
+ 
++            # 3. Domain rate limit
+             allowed, wait = self.policy.check_rate_limit(hostname)
+             if not allowed and wait > 0:
+                 if wait > 3.0:
+@@ -289,6 +299,7 @@ class SecureFetcher:
+                     )
+                 time.sleep(wait)
+ 
++            # 4. Perform streaming GET request without auto-following redirects
+             try:
+                 transport = PinningHTTPTransport(
+                     policy=self.policy,
+@@ -296,6 +307,7 @@ class SecureFetcher:
+                 )
+                 with httpx.Client(transport=transport, timeout=timeout, follow_redirects=False) as client:
+                     with client.stream("GET", current_url, headers=req_headers) as resp:
++                        # Check redirect status codes (301, 302, 303, 307, 308)
+                         if resp.status_code in (301, 302, 303, 307, 308):
+                             loc = resp.headers.get("Location")
+                             if not loc:
+@@ -317,6 +329,7 @@ class SecureFetcher:
+                             next_url = urljoin(current_url, loc)
+                             redirect_chain.append(next_url)
+ 
++                            # Credential isolation: Strip sensitive auth headers on cross-origin redirects
+                             orig_parsed = urlparse(url)
+                             next_parsed = urlparse(next_url)
+                             if (next_parsed.scheme, next_parsed.hostname, next_parsed.port) != (orig_parsed.scheme, orig_parsed.hostname, orig_parsed.port):
+@@ -329,6 +342,7 @@ class SecureFetcher:
+                             redirects_followed += 1
+                             continue
+ 
++                        # Check non-200 responses
+                         if resp.status_code >= 400:
+                             duration_ms = round((time.time() - start_time) * 1000.0, 1)
+                             return FetchResult(
+@@ -345,6 +359,7 @@ class SecureFetcher:
+                                 redirect_chain=redirect_chain,
+                             )
+ 
++                        # Enforce streaming byte limits
+                         chunks: List[bytes] = []
+                         total_bytes = 0
+                         for chunk in resp.iter_bytes(chunk_size=16384):
+@@ -371,6 +386,7 @@ class SecureFetcher:
+                         content_type = resp.headers.get("Content-Type", "")
+                         duration_ms = round((time.time() - start_time) * 1000.0, 1)
+ 
++                        # Detect SPA shell needing browser automation
+                         needs_browser = False
+                         if "html" in content_type.lower():
+                             sample_text = content_bytes[:4096].decode("utf-8", errors="ignore").lower()
+diff --git a/vps_agent/research_runtime/runtime-manifest.json b/vps_agent/research_runtime/runtime-manifest.json
+index 8cba0d8..ee1e72c 100644
+--- a/vps_agent/research_runtime/runtime-manifest.json
++++ b/vps_agent/research_runtime/runtime-manifest.json
+@@ -6,13 +6,13 @@
+   },
+   {
+     "module": "policy",
+-    "source_sha256": "5d4aa84fdfaf24e4253f5f1f56c692e8522ed53fd85e8a69cc8fb000a2ab66f6",
+-    "packaged_sha256": "5d4aa84fdfaf24e4253f5f1f56c692e8522ed53fd85e8a69cc8fb000a2ab66f6"
++    "source_sha256": "41461653d1e4cefc3dc19b8620491c68e1606db1ad564135bad9a4080cf607d1",
++    "packaged_sha256": "41461653d1e4cefc3dc19b8620491c68e1606db1ad564135bad9a4080cf607d1"
+   },
+   {
+     "module": "retrieval",
+-    "source_sha256": "b0fbb99691b78f76337f2302c6cb27926c8b58a7ea7315a91afa836931e251f2",
+-    "packaged_sha256": "5f51424a8b50dca383b8373f413266c959c6612191546f397b62e2623505135a"
++    "source_sha256": "dd4bc17ca83e04374b9aebce1118805c1f35afb68438efca63a88b6df709913d",
++    "packaged_sha256": "3e08c9eb23a4904a1b93503af03d8b0b6de3328e7a7fb002b98fc861a6a00256"
+   },
+   {
+     "module": "extraction",

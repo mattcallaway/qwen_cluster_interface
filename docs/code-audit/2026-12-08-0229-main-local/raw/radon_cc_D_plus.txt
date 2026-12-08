@@ -1,0 +1,272 @@
+﻿app\routes\chat.py
+    F 495:0 chat_deliberate_api - F (82)
+app\routes\files.py
+    F 68:0 api_upload_files - D (28)
+app\routes\machines.py
+    F 27:0 machines_list - E (39)
+app\routes\projects.py
+    F 79:0 project_detail - D (28)
+app\routes\worker.py
+    F 607:0 upload_task_artifact - D (24)
+app\services\backup.py
+    F 266:0 create_backup - F (56)
+    F 816:0 restore_backup - E (40)
+    F 614:0 verify_backup - E (35)
+app\services\context_packet.py
+    F 38:0 build_project_context_packet - F (103)
+app\services\deliverables.py
+    F 238:0 review_deliverable - D (27)
+app\services\hardware_probe.py
+    F 155:0 probe_remote_ssh - E (33)
+app\services\inference.py
+    F 424:0 send_chat_completion - E (40)
+app\services\infrastructure.py
+    F 174:0 sync_from_existing_machines_and_vps - D (27)
+    F 967:0 build_architecture_context_packet - D (24)
+app\services\knowledge_store.py
+    F 1241:0 transition_trust_tier - F (68)
+    F 546:0 search_knowledge_records - D (27)
+    F 1525:0 sync_vault_to_record - D (21)
+app\services\learning.py
+    F 45:0 calculate_model_calibration - D (27)
+app\services\loop_detection.py
+    M 243:4 LoopDetectorManager.evaluate_task - F (43)
+app\services\metrics.py
+    F 1010:0 get_metric_summary - E (33)
+    F 859:0 evaluate_forecast - D (26)
+    F 557:0 record_forecast - D (21)
+app\services\network_security.py
+    F 222:0 resolve_and_pin_endpoint_url - D (24)
+app\services\operational_health.py
+    F 137:0 get_operational_diagnostics - D (28)
+app\services\tasks.py
+    F 364:0 record_task_execution - D (25)
+    F 15:0 validate_project_task_dispatch - D (23)
+app\services\worker.py
+    F 1717:0 submit_task_result - F (96)
+    F 920:0 check_worker_leasing_authority - F (59)
+    F 1116:0 lease_task_for_worker - F (56)
+    F 1543:0 _evaluate_and_record_metric_observation - F (48)
+    F 92:0 verify_worker_task_authorization - F (47)
+    F 1389:0 renew_task_lease - E (36)
+app\services\artifacts\service.py
+    M 1023:4 ArtifactService.extract_knowledge_from_artifact - D (30)
+    M 700:4 ArtifactService.get_preview_data - D (24)
+app\services\observatory\analytics.py
+    F 36:0 get_cluster_overview - F (55)
+    F 575:0 get_research_and_knowledge_metrics - D (25)
+app\services\orchestration\acceptance_harness.py
+    F 670:0 run_all_20_acceptance_tasks - F (104)
+    F 575:0 _make_evidence_record - D (26)
+app\services\orchestration\approval_manager.py
+    F 160:0 materialize - D (28)
+app\services\orchestration\code_proposals.py
+    M 86:4 CodeProposalReview._contract - D (27)
+app\services\orchestration\compositional_dag.py
+    F 494:0 compile_compositional_dag - F (91)
+    F 817:0 synthesize_heuristic_compositional_dag - F (58)
+    F 1083:0 propose_compositional_dag - D (22)
+app\services\orchestration\context_manager.py
+    F 92:0 _format_input_for_inference - E (37)
+    F 208:0 save_project_memory_state - E (33)
+app\services\orchestration\deliberate_loop.py
+    F 2392:0 advance_deliberate_project - F (229)
+    F 1666:0 ensure_deliberate_task_contracts - F (72)
+    F 809:0 extract_constraints_from_ledger - F (46)
+    F 2140:0 evaluate_next_action_appropriateness - E (37)
+    F 1018:0 validate_proposed_action - E (36)
+    F 336:0 execute_native_worker_inference - E (33)
+    F 959:0 detect_project_domain - D (23)
+    F 2003:0 _load_project_domain_inputs - D (23)
+app\services\orchestration\engine.py
+    F 1479:0 _evaluate_deliverables - F (98)
+    F 980:0 _run_research_controller_step - F (48)
+    F 467:0 _collect_one - E (36)
+    F 715:0 _dispatch - E (34)
+    F 1222:0 _execute_controller_step_payload - D (30)
+    F 649:0 _escalate_if_failed - D (23)
+    F 892:0 _dispatch_one - D (23)
+app\services\orchestration\evaluator.py
+    F 301:0 evaluate_report - F (127)
+    F 881:0 evaluate_deliverable_acceptance - F (84)
+    F 126:0 evaluate_inference - F (76)
+    F 1168:0 evaluate_project_objective_fulfillment - F (51)
+    F 686:0 evaluate_code_deliverable - E (38)
+    F 814:0 evaluate_data_deliverable - D (28)
+app\services\orchestration\file_ingestion.py
+    F 369:0 _parse_xlsx - F (55)
+    F 2138:0 compare_ingested_files - F (41)
+    F 799:0 _strip_rtf_to_text - E (40)
+    F 1516:0 parse_file_bytes - E (35)
+    F 909:0 _extract_ole2_streams - E (32)
+    F 1651:0 ingest_uploaded_file - E (31)
+    F 1426:0 _parse_markdown_or_text - D (30)
+    F 1966:0 query_ingested_files_context - D (29)
+    F 1017:0 _extract_printable_runs_from_word_binary - D (26)
+    F 503:0 _parse_xls_spreadsheetml - D (23)
+    F 556:0 _parse_xls - D (21)
+    F 698:0 _parse_docx - D (21)
+app\services\orchestration\financial_ledger.py
+    F 70:0 reconcile - F (78)
+app\services\orchestration\intake.py
+    M 219:4 RequirementLedger.from_intake - F (68)
+    F 807:0 apply_user_steering_update - F (52)
+    M 390:4 RequirementLedger.detect_conflicts_and_ambiguities - E (38)
+app\services\orchestration\model_router.py
+    F 74:0 eligible_nodes - F (43)
+app\services\orchestration\pipeline_kv_diagnostics.py
+    F 28:0 run_diagnostics - F (58)
+app\services\orchestration\planner.py
+    F 730:0 diff_plans - F (55)
+    F 191:0 _parse_requested_deliverables - E (32)
+    F 1206:0 generate_plan - D (27)
+    F 34:0 analyze_intake - D (25)
+    F 497:0 template_software_with_research_plan - D (23)
+    F 235:0 template_research_plan - D (22)
+    F 959:0 try_repair_truncated_json - D (22)
+    F 1004:0 extract_json_object - D (22)
+    F 104:0 template_health_plan - D (21)
+app\services\orchestration\protected_repo_verifier.py
+    F 690:0 verify_repository_public_suite_protected - F (51)
+    F 420:0 inspect_public_suite_support - E (36)
+app\services\orchestration\recovery.py
+    F 23:0 classify_task_failure - D (24)
+app\services\orchestration\research_checkpoint.py
+    F 161:0 execute_research_checkpoint - F (44)
+    F 30:0 evaluate_research_need - E (33)
+app\services\orchestration\script_authorization.py
+    F 33:0 authorize_start - F (48)
+app\services\orchestration\software_studio.py
+    F 527:0 _collect_SingleFile_mutant_candidates - F (61)
+    F 126:0 parse_and_apply_unified_diff - E (40)
+    F 369:0 inspect_multifile_bundle_statically - E (36)
+    F 845:0 execute_multifile_mutation_tdd_grant - E (33)
+    F 268:0 normalize_multifile_proposal - D (27)
+app\services\orchestration\standing_watch.py
+    F 874:0 check_standing_watch - F (53)
+    F 181:0 _parse_feed_entries_safe - D (23)
+    F 656:0 list_available_linux_sentinels - D (22)
+app\services\orchestration\task_graph.py
+    F 299:0 validate_plan - F (99)
+    F 143:0 normalize_plan - F (69)
+    F 482:0 _validate_action - E (34)
+app\services\orchestration\tool_catalogue.py
+    M 1437:4 ToolCatalogue.execute_tool - F (82)
+    F 821:0 apply_and_verify_repository_patch - F (63)
+    F 184:0 compare_options_against_constraints - F (49)
+    M 1359:4 ToolCatalogue.validate_tool_arguments - E (38)
+    F 593:0 validate_and_confine_workspace_path - D (28)
+    F 412:0 verify_web_application_behavior - D (27)
+    C 1173:0 ToolCatalogue - D (22)
+app\services\orchestration\working_memory.py
+    F 1599:0 execute_checkpointed_work_boundary - F (89)
+    F 1043:0 derive_authoritative_project_state - F (66)
+    F 702:0 register_task_contract - F (46)
+    M 2452:4 WorkingMemoryRetriever.query - F (44)
+    F 2786:0 inspect_authoritative_execution_cleanup - E (40)
+    F 133:0 verify_trusted_receipt - E (34)
+    F 552:0 record_epistemic_item - E (32)
+    C 2448:0 WorkingMemoryRetriever - D (30)
+    F 2335:0 invalidate_dependency_closure - D (27)
+    F 956:0 verify_project_task_integration - D (25)
+    F 3131:0 resume_project - D (22)
+    F 1516:0 _evaluate_fence_against_snapshot - D (21)
+app\services\orchestration\work_mode.py
+    F 1233:0 _run_single_dag_block - F (139)
+    F 228:0 extract_structured_table_records - F (46)
+    F 2038:0 scan_work_session_changes - F (41)
+    F 359:0 create_work_session - E (34)
+    F 1015:0 advance_work_session - D (29)
+app\services\paged_kv\identity.py
+    M 356:4 IdentityIssuanceAuthority.validate_authority_for_reuse - D (23)
+app\services\paged_kv\model_loader.py
+    M 240:4 TrustedLocalModelLoader.load_verified_model - D (30)
+app\services\paged_kv\store.py
+    M 236:4 PagedKVStore.read_page - E (33)
+app\services\pipeline_parallel\activation_protocol.py
+    M 134:4 ActivationProtocol.decode_frame - D (24)
+    M 60:4 ActivationProtocol.encode_frame - D (22)
+app\services\research\browser_proxy.py
+    M 130:4 OutboundFilteringProxy._handle_client - E (40)
+app\services\research\citations.py
+    M 124:4 CitationEngine.validate_citations - F (43)
+app\services\research\claim_contracts.py
+    M 129:4 ClaimDocumentReview.evaluate - F (55)
+    M 41:4 ClaimDocumentReview._approved - D (28)
+    C 38:0 ClaimDocumentReview - D (24)
+    M 100:4 ClaimDocumentReview._source - D (23)
+app\services\research\coverage.py
+    F 22:0 assess_evidence_coverage - F (64)
+app\services\research\critic.py
+    M 67:4 AdversarialCritic.audit_draft - E (36)
+app\services\research\entailment.py
+    F 124:0 verify_claim_against_source - F (102)
+app\services\research\extraction.py
+    M 154:4 DocumentExtractor.extract_html - F (66)
+app\services\research\feedback.py
+    M 185:4 ProjectEvidenceFeedback.propose_paths - E (34)
+    M 143:4 ProjectEvidenceFeedback.assess - D (22)
+app\services\research\financial_reasoning.py
+    F 11:0 verify_financial_document - F (55)
+app\services\research\manager.py
+    M 256:4 ResearchManager.execute_fetch_and_extract_step - D (29)
+app\services\research\native_retrieval.py
+    M 41:4 NativeRetrievalVerifier._context - D (28)
+app\services\research\planner.py
+    M 317:4 ResearchPlanner._generate_queries - D (25)
+    M 256:4 ResearchPlanner._extract_entities_and_topics - D (22)
+app\services\research\policy.py
+    M 115:4 ResearchSecurityPolicy.validate_url - D (23)
+app\services\research\public_suffix.py
+    F 500:0 is_duplicate_or_syndicated - D (23)
+    F 321:0 parse_registered_domain - D (22)
+app\services\research\repair.py
+    M 59:4 EvidenceRepairEngine.repair_deliverable - E (40)
+    C 53:0 EvidenceRepairEngine - D (22)
+app\services\research\retrieval.py
+    M 215:4 SecureFetcher.fetch - D (30)
+app\services\research\synthesis.py
+    M 55:4 ResearchSynthesizer.synthesize_report - E (37)
+app\services\research\verification.py
+    F 87:0 compute_evidence_assessment - D (21)
+    M 414:4 EvidenceLedger.recompute_claim_verification - D (21)
+app\services\research\providers\duckduckgo.py
+    M 36:4 DuckDuckGoProvider.search - E (37)
+qc_gpu_worker\daemon.py
+    M 404:4 LlamaCppEngineSupervisor.execute_completion - E (36)
+qc_gpu_worker\schema_constraints.py
+    F 111:0 validate_json_against_schema - E (35)
+qc_gpu_worker\vram_planner.py
+    F 157:0 discover_local_gguf_models - D (21)
+vps_agent\agent.py
+    M 312:4 VPSWorkerAgent.poll_and_execute_task - D (28)
+vps_agent\bounded_process.py
+    F 38:0 run_bounded_process - E (40)
+vps_agent\capabilities.py
+    F 155:0 collect_live_telemetry - F (45)
+    F 14:0 discover_local_hardware - D (27)
+vps_agent\config.py
+    F 275:0 load_config - E (33)
+vps_agent\executor.py
+    F 764:0 execute_task - F (98)
+    F 427:0 _run_local_inference - E (38)
+vps_agent\independent_verifier.py
+    F 66:0 cases_from - F (42)
+    F 128:0 validate_grant - F (41)
+    F 25:0 strict_json_equal - D (29)
+    F 168:0 evaluate_observations - D (27)
+vps_agent\linux_sandbox.py
+    F 214:0 run_linux_candidate - E (37)
+    M 31:4 LinuxSpec.validate - D (21)
+vps_agent\research_job.py
+    F 30:0 run_bounded_retrieval - D (29)
+vps_agent\standing_watch_probe.py
+    F 41:0 execute_standing_watch_probe - D (21)
+vps_agent\__main__.py
+    F 137:0 run_daemon - D (25)
+vps_agent\research_runtime\extraction.py
+    M 154:4 DocumentExtractor.extract_html - F (66)
+vps_agent\research_runtime\policy.py
+    M 115:4 ResearchSecurityPolicy.validate_url - D (23)
+vps_agent\research_runtime\retrieval.py
+    M 212:4 SecureFetcher.fetch - D (30)
