@@ -1,22 +1,22 @@
 # TECHNOLOGY CATALOG
 
-> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Languages & File Formats by Git State
 
 | Language / Format | Git State | File Count | Total Lines |
 |---|---|---:|---:|
 | `python` | `untracked` | 483 | 24,711 |
-| `python` | `tracked` | 409 | 151,868 |
+| `python` | `tracked` | 410 | 153,225 |
 | `markdown` | `tracked` | 274 | 41,362 |
-| `json` | `tracked` | 150 | 102,559 |
+| `json` | `tracked` | 150 | 102,613 |
 | `markdown` | `untracked` | 96 | 8,950 |
 | `binary_image` | `tracked` | 91 | 0 |
-| `ignored_path` | `ignored` | 81 | 0 |
+| `ignored_path` | `ignored` | 82 | 0 |
 | `text` | `tracked` | 57 | 26,609 |
 | `html_jinja2` | `untracked` | 52 | 0 |
 | `unknown` | `untracked` | 43 | 2,680 |
-| `html_jinja2` | `tracked` | 37 | 9,801 |
+| `html_jinja2` | `tracked` | 37 | 9,824 |
 | `json` | `untracked` | 30 | 5,727 |
 | `text` | `untracked` | 20 | 34,821 |
 | `jsonl` | `tracked` | 19 | 41,899 |
@@ -38,12 +38,11 @@
 | `diff` | `tracked` | 2 | 23,908 |
 | `env_template` | `tracked` | 2 | 50 |
 | `env_template` | `untracked` | 2 | 0 |
+| `gitignore` | `tracked` | 2 | 74 |
 | `vbscript` | `untracked` | 2 | 0 |
-| `gitignore` | `tracked` | 1 | 70 |
 | `ini` | `tracked` | 1 | 7 |
 | `sql` | `tracked` | 1 | 27 |
 | `systemd_unit` | `tracked` | 1 | 50 |
-| `unknown` | `tracked` | 1 | 4 |
 | `vbscript` | `tracked` | 1 | 5 |
 
 ## 2. Core Runtime Stack

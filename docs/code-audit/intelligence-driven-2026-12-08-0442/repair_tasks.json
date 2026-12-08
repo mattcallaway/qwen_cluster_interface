@@ -27,7 +27,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/hardware_probe.py",
@@ -42,7 +42,9 @@
       "acceptance_criteria": [
         "Zero environment variable expansion on caller-supplied SSH key paths.",
         "validate_probe_target(host, port) enforced before SSH socket connect."
-      ]
+      ],
+      "completed_in_commit": "a89f8b1",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-A2",
@@ -58,7 +60,7 @@
       "risk": "Medium",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/auth.py",
@@ -84,7 +86,9 @@
       "acceptance_criteria": [
         "Worker tokens cannot access any human governance, plan, approval, Work Mode, Studio, Watch, Files, or non-leased Artifact routes.",
         "Zero prefix-based ('operator*') or non-constant-time password comparisons remain."
-      ]
+      ],
+      "completed_in_commit": "2235a1c",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-A3",
@@ -101,7 +105,7 @@
       "quick_win": false,
       "requires_design_decision": true,
       "design_decision_note": "Decide whether Work Mode Tier-1 test runs should pause for Tier-2 human approval on the controller host OR dispatch automatically to an isolated remote sandbox runner.",
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/orchestration/compositional_dag.py",
@@ -120,7 +124,9 @@
       "acceptance_criteria": [
         "Zero Tier-1 unapproved host code execution paths.",
         "Live controller app/ directory rejected across Work Mode, Studio, Watch, and tool_catalogue."
-      ]
+      ],
+      "completed_in_commit": "41d4f06",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-A4",
@@ -138,7 +144,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [
         "CIS-RT-A2"
       ],
@@ -162,7 +168,9 @@
       "acceptance_criteria": [
         "Private/revoked artifacts and private project knowledge cannot be read or linked across users/projects.",
         "Zero inline onclick untrusted JS interpolations in research/index.html; zero path traversal in knowledge.py."
-      ]
+      ],
+      "completed_in_commit": "2235a1c",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-A5",
@@ -178,7 +186,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/backup.py"
@@ -192,7 +200,9 @@
       "acceptance_criteria": [
         "Restoring over a WAL-mode data directory never replays stale -wal frames or corrupts SQLite.",
         "Non-admin session tokens rejected; offline CLI production restore works cleanly."
-      ]
+      ],
+      "completed_in_commit": "a89f8b1",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-A6",
@@ -211,7 +221,7 @@
       "quick_win": false,
       "requires_design_decision": true,
       "design_decision_note": "Confirm how trusted Studio verifier nodes should be registered/pinned (e.g. infrastructure_nodes allowlist + RejectPolicy known_hosts rather than caller-supplied sandbox_host).",
-      "status": "not_started",
+      "status": "in_progress",
       "depends_on": [
         "CIS-RT-B1"
       ],
@@ -239,7 +249,8 @@
       "verification": "Unit + ASGI tests covering Studio host allowlisting, rejected inference backend non-persistence, Chromium '<-loopback>' config, port-checked redirects, and chunked >10MB 413 responses.",
       "acceptance_criteria": [
         "Zero unvalidated/unpinned outbound HTTP or SSH connections; oversized chunked requests deterministically return HTTP 413."
-      ]
+      ],
+      "notes": "Wave 1 completed _body() PayloadTooLargeError re-raise (CIS-AUD-0015) and artifacts_fts MATCH sanitization (CIS-AUD-0028); remaining Wave 2 subtasks scheduled next."
     },
     {
       "id": "CIS-RT-B1",
@@ -254,7 +265,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/network_security.py",
@@ -269,7 +280,9 @@
       "verification": "Re-run verify_0008_port_8091_self_block asserting validate_endpoint_url('http://127.0.0.1:8091', allow_localhost=True) returns True and offline daemon returns clean dict without HTTP 500.",
       "acceptance_criteria": [
         "Controller status and <50ms cancel endpoints communicate cleanly with qc_gpu_worker on port 8091."
-      ]
+      ],
+      "completed_in_commit": "a89f8b1",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-B2",
@@ -284,7 +297,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/orchestration/working_memory.py",
@@ -300,7 +313,9 @@
       "verification": "Unit tests directly executing all 4 call sites without TypeError, KeyError, or ValueError.",
       "acceptance_criteria": [
         "All 4 cross-module boundaries pass runtime contract tests."
-      ]
+      ],
+      "completed_in_commit": "a89f8b1",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-B3",
@@ -316,7 +331,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "in_progress",
       "depends_on": [],
       "files": [
         "app/services/artifacts/service.py",
@@ -332,7 +347,8 @@
       "verification": "Tests searching 'report.pdf' and 'a-b' in list_artifacts, ingesting emoji RTFs, rejecting spoofed-header ZIP bombs, and verifying epistemic retraction on delete.",
       "acceptance_criteria": [
         "Zero FTS5 syntax 500s on /deliverables; zero RTF surrogate crashes; bounded RAM on spoofed OOXML/ODF archives."
-      ]
+      ],
+      "notes": "Wave 1 completed _body() PayloadTooLargeError re-raise (CIS-AUD-0015) and artifacts_fts MATCH sanitization (CIS-AUD-0028); remaining Wave 2 subtasks scheduled next."
     },
     {
       "id": "CIS-RT-B4",
@@ -452,7 +468,7 @@
       "risk": "Medium",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [
         "CIS-RT-D1"
       ],
@@ -470,7 +486,9 @@
       "verification": "Run tests/test_worker_protocol.py::test_offline_buffer_flush_reconciled_conflict_clears_queue and test 403 lease mismatch preserves worker credentials.",
       "acceptance_criteria": [
         "Offline buffer never deadlocks on expired leases; workers never self-brick credentials on reassigned-task 403s."
-      ]
+      ],
+      "completed_in_commit": "2f9a21e",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-C3",
@@ -630,7 +648,7 @@
       "risk": "Medium",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/worker.py",
@@ -651,7 +669,9 @@
       "verification": "8-thread concurrent lease race test, paused-project lease exclusion test, and tests/test_worker_protocol.py expired-lease suite.",
       "acceptance_criteria": [
         "Zero double-claims under concurrent worker polling; paused/cancelled projects never lease tasks; expired leases cannot extend or complete."
-      ]
+      ],
+      "completed_in_commit": "2f9a21e",
+      "verified_by_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-RT-D2",

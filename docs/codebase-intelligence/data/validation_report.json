@@ -6,8 +6,8 @@
     {
       "check": "inventory_reconciliation",
       "passed": true,
-      "git_tracked_count": 1072,
-      "indexed_tracked_count": 1072,
+      "git_tracked_count": 1073,
+      "indexed_tracked_count": 1073,
       "missing_tracked": [],
       "extra_tracked": []
     },
@@ -21,7 +21,7 @@
       "check": "independent_ast_symbol_reconciliation",
       "passed": true,
       "sampled_files": 30,
-      "verified_top_level_defs": 693,
+      "verified_top_level_defs": 694,
       "missing_defs": []
     },
     {
@@ -70,7 +70,7 @@
       "check": "jsonl_sqlite_roundtrip_parity",
       "passed": true,
       "tables_verified": 18,
-      "hydrated_fts_rows": 5913,
+      "hydrated_fts_rows": 5940,
       "mismatches": {}
     },
     {

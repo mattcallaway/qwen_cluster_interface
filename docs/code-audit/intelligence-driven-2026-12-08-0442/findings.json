@@ -21,7 +21,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "security_secret_exfiltration_ssrf",
       "subsystem": "machines_infrastructure",
       "affected_feature": "fleet-machines-and-infrastructure",
@@ -45,8 +45,8 @@
       "observed_behavior": "Submitting ssh_key_path='%QC_SECRET_KEY%/%QC_ADMIN_PASSWORD%/id_rsa' expands live Windows/POSIX environment variables and returns 'SSH private key file not found at path: <expanded_secret>/id_rsa' in the HTML response. Pointing ssh_key_path at existing host files distinguishes missing files from non-key files (existence oracle) or loads readable host private keys into Paramiko toward an arbitrary attacker-controlled host:port.",
       "root_cause": "hardware_probe.py:173 executes expanded_key = os.path.expandvars(os.path.expanduser(key_path)) on untrusted form input and interpolates expanded_key into result['error'] at lines 175-176; routes/machines.py:274-281 renders res['error'] directly into HTML and skips validate_probe_target(host, port) (which routes/machines.py:318 calls for HTTP probes).",
       "evidence": [
-        "app/services/hardware_probe.py:167-180 — RejectPolicy() is configured (clarifying AUD-0002), followed immediately by os.path.expandvars(key_path) and error string interpolation of expanded_key.",
-        "app/routes/machines.py:256-284 — api_probe_ssh accepts Form(...) ssh_key_path, host, port without validate_probe_target() and returns res['error'] in HTML.",
+        "app/services/hardware_probe.py:167-180 \u2014 RejectPolicy() is configured (clarifying AUD-0002), followed immediately by os.path.expandvars(key_path) and error string interpolation of expanded_key.",
+        "app/routes/machines.py:256-284 \u2014 api_probe_ssh accepts Form(...) ssh_key_path, host, port without validate_probe_target() and returns res['error'] in HTML.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0001_env_secret_expansion): canary environment variable expanded and echoed verbatim in result['error']."
       ],
       "reproduction_steps": [
@@ -70,7 +70,9 @@
         "validate_probe_target(host, port) enforced on SSH probes."
       ],
       "effort": "S",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "a89f8b1",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0002",
@@ -79,7 +81,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "authorization_privilege_escalation",
       "subsystem": "auth_security",
       "affected_feature": "auth-and-session-security",
@@ -132,9 +134,9 @@
       "observed_behavior": "A worker token authenticates on 32 orchestration routes (editing plans, self-approving plans and high-risk action gates, raising autonomy to Tier 3, overriding model assignments, and deleting tasks), 12 deliverables routes (downloading/overwriting/revoking any private artifact and linking via /reuse and /knowledge), 4 ingested-file routes (reading/deleting all uploaded Excel/PDF/Word files and invoking controller GPU Qwen reasoning via use_gpu_reasoning=True), 4 Work Mode routes (creating/advancing/approving host DAG runs), 3 Software Studio routes, and 6 Standing Watch routes. Furthermore, deliverables.py:92,101 uses user.startswith('operator') instead of exact admin role lookup.",
       "root_cause": "Copy-pasted dual-auth helpers (_auth, _api_auth_or_401, _resolve_actor) treat verify_worker_token(bearer) identically to human session authentication without scope separation, and deliverables.py:90-103 hardcodes superuser prefix checks ('node:', 'worker:', 'operator').",
       "evidence": [
-        "app/routes/orchestration.py:42-46 — verify_worker_token(token) returns ('node:' + node_id, None) for all 32 /api/v1/projects/{project_id}/orchestration/* routes.",
-        "app/routes/deliverables.py:91-93,100-102 — 'if user in (\"admin\", \"api_admin\") or user.startswith(\"operator\") or user.startswith(\"node:\") or user.startswith(\"worker:\"): return True'.",
-        "app/routes/files.py:55-58, app/routes/work.py:58-62, app/routes/studio.py:54-56, app/routes/watches.py:95-98 — identical worker Bearer acceptance without CSRF or lease scope.",
+        "app/routes/orchestration.py:42-46 \u2014 verify_worker_token(token) returns ('node:' + node_id, None) for all 32 /api/v1/projects/{project_id}/orchestration/* routes.",
+        "app/routes/deliverables.py:91-93,100-102 \u2014 'if user in (\"admin\", \"api_admin\") or user.startswith(\"operator\") or user.startswith(\"node:\") or user.startswith(\"worker:\"): return True'.",
+        "app/routes/files.py:55-58, app/routes/work.py:58-62, app/routes/studio.py:54-56, app/routes/watches.py:95-98 \u2014 identical worker Bearer acceptance without CSRF or lease scope.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0002_worker_token_privilege_escalation)."
       ],
       "reproduction_steps": [
@@ -160,7 +162,9 @@
         "Prefix-based authorization checks ('operator*', 'node:*', 'worker:*') are eliminated."
       ],
       "effort": "M",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0003",
@@ -169,7 +173,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "security_rce_sandbox_bypass",
       "subsystem": "work_mode",
       "affected_feature": "autonomous-work-mode-compositional-dag",
@@ -200,9 +204,9 @@
       "observed_behavior": "At default session_autonomy_tier=1 with zero human approval prompts, an LLM-generated or API-submitted DAG writes arbitrary Python code into test_x.py and immediately executes python -m pytest test_x.py on the Windows controller host under the controller service account (LocalSystem in service/qwen-collective-service.xml) with full network and filesystem privileges (filtering only 4 QC_* env vars while inheriting PATH, USERPROFILE, SSH keys, and read/write access to qwen_collective.db and qwen-collective.env).",
       "root_cause": "_classify_command_tier() treats pytest/unittest/doctest as 'safe read-only verification commands' without recognizing that test discovery imports and executes arbitrary Python code written by an upstream Tier-1 workspace_write_file node on the unsandboxed controller.",
       "evidence": [
-        "app/services/orchestration/compositional_dag.py:29,418-425 — TIER1_PYTHON_MODULES = frozenset({'pytest', 'unittest', 'doctest', 'py_compile'}) assigns effective_autonomy_tier = 1.",
-        "app/services/orchestration/compositional_dag.py:25-28,413-417 — TIER1_GIT_SUBCOMMANDS allows arbitrary git diff/log/status flags (--ext-diff, --output=<path>) without flag allowlisting.",
-        "app/services/orchestration/work_mode.py:963-982 — subprocess.run(cmd_list, cwd=str(cwd), env=clean_env, ...) executes directly on the controller host.",
+        "app/services/orchestration/compositional_dag.py:29,418-425 \u2014 TIER1_PYTHON_MODULES = frozenset({'pytest', 'unittest', 'doctest', 'py_compile'}) assigns effective_autonomy_tier = 1.",
+        "app/services/orchestration/compositional_dag.py:25-28,413-417 \u2014 TIER1_GIT_SUBCOMMANDS allows arbitrary git diff/log/status flags (--ext-diff, --output=<path>) without flag allowlisting.",
+        "app/services/orchestration/work_mode.py:963-982 \u2014 subprocess.run(cmd_list, cwd=str(cwd), env=clean_env, ...) executes directly on the controller host.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0003_work_mode_tier1_unsandboxed_commands): both write_test and exec_pytest compiled at Tier 1 with requires_human_approval=False."
       ],
       "reproduction_steps": [
@@ -225,7 +229,9 @@
         "No Tier-1 DAG block combination can write and execute arbitrary Python or external helpers on the controller host without explicit human approval or isolated sandbox confinement."
       ],
       "effort": "M",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "41d4f06",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0004",
@@ -234,7 +240,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "authorization_idor",
       "subsystem": "artifacts_deliverables",
       "affected_feature": "cas-artifacts-and-deliverables",
@@ -267,9 +273,9 @@
       "observed_behavior": "Any authenticated user who knows or guesses an artifact_id (including visibility_scope='private' or status='revoked') can POST /deliverables/{artifact_id}/create-project (or /reuse into their own project), which creates an active project_access grant on that artifact; _user_can_access_artifact() then returns True, allowing the attacker to preview and download the victim's private or revoked file! Furthermore, /reuse with a victim's target_project_id injects queued tasks directly into the victim's project, and the API route POST /api/v1/artifacts/{artifact_id}/create-project also allows resurrecting revoked artifacts.",
       "root_cause": "Security checks (_verify_artifact_access_or_raise and _user_can_access_project) were added to the JSON /api/v1/artifacts/* endpoints but omitted from the parallel SSR form POST handlers in routes/deliverables.py:318-417, and ArtifactService.create_project_from_artifact() (service.py:1342) failed to check art['status'] == 'revoked' (unlike reuse_artifact_in_project at line 1232).",
       "evidence": [
-        "app/routes/deliverables.py:318-417 — deliverable_create_project, deliverable_reuse, and deliverable_promote_knowledge check only session login + CSRF, calling artifact_service methods directly without _verify_artifact_access_or_raise or _user_can_access_project.",
-        "app/services/artifacts/service.py:1351-1399 — create_project_from_artifact checks only get_artifact(artifact_id) existence, creates a project with owner=actor, and inserts active artifact_access_grants for that project.",
-        "app/routes/deliverables.py:121-138 — _user_can_access_artifact grants full download/preview access once any active grant exists on a project owned by user."
+        "app/routes/deliverables.py:318-417 \u2014 deliverable_create_project, deliverable_reuse, and deliverable_promote_knowledge check only session login + CSRF, calling artifact_service methods directly without _verify_artifact_access_or_raise or _user_can_access_project.",
+        "app/services/artifacts/service.py:1351-1399 \u2014 create_project_from_artifact checks only get_artifact(artifact_id) existence, creates a project with owner=actor, and inserts active artifact_access_grants for that project.",
+        "app/routes/deliverables.py:121-138 \u2014 _user_can_access_artifact grants full download/preview access once any active grant exists on a project owned by user."
       ],
       "reproduction_steps": [
         "As User A, create a private artifact (or revoke an existing artifact) and record its artifact_id.",
@@ -291,7 +297,9 @@
         "All SSR and JSON artifact routes enforce identical ownership, target-project authorization, and revocation checks."
       ],
       "effort": "S",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0005",
@@ -300,7 +308,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "data_integrity_backup_recovery",
       "subsystem": "core_control_server",
       "affected_feature": "operator-dashboard-settings-and-backups",
@@ -316,11 +324,11 @@
       ],
       "description": "restore_backup() overwrites target_data_dir/qwen_collective.db with the archived DELETE-mode SQLite snapshot without removing pre-existing qwen_collective.db-wal and qwen_collective.db-shm files on disk, causing SQLite's post-restore verification connection to replay stale pre-restore WAL frames onto the newly restored database pages.",
       "intended_behavior": "Restoring a backup into an existing data directory must atomically remove or archive any existing -wal/-shm journal files (and clean post-backup files in managed subdirectories after creating a pre-restore rollback copy) before opening the restored SQLite database.",
-      "observed_behavior": "When target_data_dir contains an uncheckpointed qwen_collective.db-wal (normal for a crashed or live WAL-mode database), shutil.copy2 overwrites only qwen_collective.db; line 981 then opens sqlite3.connect(final_db), which immediately replays stale WAL frames from the post-backup database onto the restored base image—either corrupting B-tree pages into 'sqlite3.DatabaseError: database disk image is malformed' or mutating final_db and failing the post-restore SHA-256 checksum check AFTER already destroying the target DB! Additionally, restore_backup leaves post-backup orphaned files inside knowledge/, artifacts/, and evidence/, and double-counts qwen_collective.db in restored_files_count and total_restored_bytes (lines 971-973 + 1007-1025).",
+      "observed_behavior": "When target_data_dir contains an uncheckpointed qwen_collective.db-wal (normal for a crashed or live WAL-mode database), shutil.copy2 overwrites only qwen_collective.db; line 981 then opens sqlite3.connect(final_db), which immediately replays stale WAL frames from the post-backup database onto the restored base image\u2014either corrupting B-tree pages into 'sqlite3.DatabaseError: database disk image is malformed' or mutating final_db and failing the post-restore SHA-256 checksum check AFTER already destroying the target DB! Additionally, restore_backup leaves post-backup orphaned files inside knowledge/, artifacts/, and evidence/, and double-counts qwen_collective.db in restored_files_count and total_restored_bytes (lines 971-973 + 1007-1025).",
       "root_cause": "create_backup() uses sqlite3.Connection.backup() (producing a clean single-file DB in DELETE journal mode without -wal/-shm), whereas live data/qwen_collective.db runs with PRAGMA journal_mode=WAL; restore_backup() copies individual extracted files onto target_path without unlinking qwen_collective.db-wal / qwen_collective.db-shm.",
       "evidence": [
-        "app/services/backup.py:966-988 — copies temp_db_file to final_db and immediately runs sqlite3.connect(f'file:{final_db}?mode=ro', uri=True) / sha256_file(final_db) without unlinking final_db + '-wal' or '-shm'.",
-        "app/services/backup.py:971-973 vs 1007-1025 — counts final_db once before the loop and again inside 'for rel_str, expected_meta in files_manifest.items():'.",
+        "app/services/backup.py:966-988 \u2014 copies temp_db_file to final_db and immediately runs sqlite3.connect(f'file:{final_db}?mode=ro', uri=True) / sha256_file(final_db) without unlinking final_db + '-wal' or '-shm'.",
+        "app/services/backup.py:971-973 vs 1007-1025 \u2014 counts final_db once before the loop and again inside 'for rel_str, expected_meta in files_manifest.items():'.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0005_backup_restore_stale_wal_replay): restoring over an existing WAL database corrupted final_db into 'DatabaseError: database disk image is malformed'."
       ],
       "reproduction_steps": [
@@ -342,7 +350,9 @@
         "restore_backup removes stale -wal/-shm files safely before opening final_db, passes integrity and SHA-256 verification, and reports accurate restored_files_count."
       ],
       "effort": "S",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "a89f8b1",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0006",
@@ -351,7 +361,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "security_path_confinement",
       "subsystem": "work_mode",
       "affected_feature": "autonomous-work-mode-compositional-dag",
@@ -388,8 +398,8 @@
       "observed_behavior": "Passing <controller_repo>/app as workspace_root succeeds in both work_mode.validate_and_resolve_workspace_root() and tool_catalogue.validate_and_confine_workspace_path(), enabling Tier-1 workspace_write_file or Software Studio apply_studio_run_to_workspace to overwrite live FastAPI routes/services in app/*.py (persistent RCE). Additionally, compute_workspace_manifest uses p.is_symlink() without checking Windows reparse points (st_file_attributes & FILE_ATTRIBUTE_REPARSE_POINT), allowing NTFS directory junctions inside a workspace to escape confinement.",
       "root_cause": "Two divergent workspace validators were implemented independently: work_mode.py used a partial OS denylist without reading QC_ALLOWED_WORKSPACE_ROOTS or banning the controller repo tree, while tool_catalogue.py checked ancestor containment in only one direction.",
       "evidence": [
-        "app/services/orchestration/work_mode.py:71-112 — validate_and_resolve_workspace_root checks FORBIDDEN_WORKSPACE_PREFIXES (C:\\Windows, etc.) and settings.data_dir, never QC_ALLOWED_WORKSPACE_ROOTS or REPO_ROOT.",
-        "app/services/orchestration/tool_catalogue.py:648-653 — checks 'if resolved == controller_repo_root or resolved in controller_repo_root.parents:', missing 'or controller_repo_root in resolved.parents'.",
+        "app/services/orchestration/work_mode.py:71-112 \u2014 validate_and_resolve_workspace_root checks FORBIDDEN_WORKSPACE_PREFIXES (C:\\Windows, etc.) and settings.data_dir, never QC_ALLOWED_WORKSPACE_ROOTS or REPO_ROOT.",
+        "app/services/orchestration/tool_catalogue.py:648-653 \u2014 checks 'if resolved == controller_repo_root or resolved in controller_repo_root.parents:', missing 'or controller_repo_root in resolved.parents'.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0006_workspace_confinement_bypass): both validators accepted REPO_ROOT / 'app'."
       ],
       "reproduction_steps": [
@@ -410,7 +420,9 @@
         "Single shared workspace confinement validator enforced across all 4 modules with bidirectional controller-repo and data-dir exclusion."
       ],
       "effort": "M",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "2f9a21e",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0007",
@@ -448,8 +460,8 @@
       "observed_behavior": "An attacker (or worker token via CIS-AUD-0002) can specify sandbox_host='attacker.example.com' (or internal RFC1918 hosts), causing the controller to initiate an SSH connection using the operator's local id_ed25519 key, accept any SSH host key (AutoAddPolicy), transmit the entire repository bundle + key_hex over stdin, accept a forged 'passed' HMAC receipt signed with that very key_hex, and leak the open Paramiko SSHClient socket after verification completes.",
       "root_cause": "sandbox_host was exposed as an unvalidated request parameter instead of resolving a trusted node_id from infrastructure_nodes, and symmetric HMAC receipt signing shares key_hex inline over stdin with the remote runner.",
       "evidence": [
-        "app/routes/studio.py:79,247 & software_studio.py:885,1162 — caller-supplied sandbox_host persisted and passed directly to make_laptop_ssh_verifier_transport(host=sandbox_host).",
-        "app/services/orchestration/protected_repo_verifier.py:1569,1606,1614 — AutoAddPolicy(), json.dumps({'grant': grant, 'key_hex': key.hex()}) piped to remote stdin, and cached_client[0] never closed."
+        "app/routes/studio.py:79,247 & software_studio.py:885,1162 \u2014 caller-supplied sandbox_host persisted and passed directly to make_laptop_ssh_verifier_transport(host=sandbox_host).",
+        "app/services/orchestration/protected_repo_verifier.py:1569,1606,1614 \u2014 AutoAddPolicy(), json.dumps({'grant': grant, 'key_hex': key.hex()}) piped to remote stdin, and cached_client[0] never closed."
       ],
       "reproduction_steps": [
         "Create a Studio run via POST /api/v1/studio/runs with sandbox_host pointing to a listener controlled by the tester.",
@@ -479,7 +491,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "cross_module_contract_bug",
       "subsystem": "inference_routing",
       "affected_feature": "local-cuda-gpu-worker",
@@ -507,8 +519,8 @@
       "observed_behavior": "100% of calls to get_gpu_worker_status(), cancel_gpu_worker_request(), and test_inference_endpoint() against qc_gpu_worker on port 8091 fail immediately with 'Port 8091 is prohibited by collective security policy.' Additionally, cancel_gpu_worker_request() lacks try/except around safe_execute_http (causing HTTP 500 if the daemon is offline) and interpolates request_id into the URL path without regex validation.",
       "root_cause": "network_security.py's port allowlist was written before qc_gpu_worker standardized on port 8091, and integration tests mocked or bypassed the live HTTP bridge between app/services/inference.py and qc_gpu_worker.",
       "evidence": [
-        "app/services/network_security.py:51-52 — ALLOWED_INFERENCE_PORTS and ALLOWED_LOCALHOST_PORTS list {8000, 8080, 8081, 11434, 50052}, omitting 8091.",
-        "app/services/inference.py:685,700 — default worker_url = 'http://127.0.0.1:8091' calls safe_execute_http(..., allow_localhost=True).",
+        "app/services/network_security.py:51-52 \u2014 ALLOWED_INFERENCE_PORTS and ALLOWED_LOCALHOST_PORTS list {8000, 8080, 8081, 11434, 50052}, omitting 8091.",
+        "app/services/inference.py:685,700 \u2014 default worker_url = 'http://127.0.0.1:8091' calls safe_execute_http(..., allow_localhost=True).",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0008_port_8091_self_block)."
       ],
       "reproduction_steps": [
@@ -529,7 +541,9 @@
         "Port 8091 permitted for GPU worker calls; path-traversal request_ids rejected; offline daemon errors handled without HTTP 500."
       ],
       "effort": "S",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "a89f8b1",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0009",
@@ -566,9 +580,9 @@
       "observed_behavior": "Any URL rejected by test_inference_endpoint() (e.g., http://169.254.169.254/latest/meta-data or http://127.0.0.1:8000/admin) is still saved as an active high-priority backend and contacted via raw requests.post() on the next chat request (furthermore attaching Authorization: Bearer <api_key> and leaking response bodies/errors into inference_telemetry and chat error banners). Also test_inference_endpoint(allow_localhost=True) weakens SSRF checks even for remote backends.",
       "root_cause": "app/services/inference.py (#1 CIS audit gap, score 125.0) applied safe_execute_http() only inside test_inference_endpoint() while leaving create_backend(), update_backend(), and the primary send_chat_completion() execution path on raw unvalidated requests.post().",
       "evidence": [
-        "app/routes/inference.py:72-78 — calls inference_service.create_backend(...) first, then test_inference_endpoint(bid) only to choose a flash message.",
-        "app/services/inference.py:222-249 — create_backend inserts endpoint_url with is_active=1 and no validate_endpoint_url check.",
-        "app/services/inference.py:553,581 — raw requests.post(url, json=payload, headers=headers, timeout=req_timeout) with no validate_endpoint_url or IP pinning."
+        "app/routes/inference.py:72-78 \u2014 calls inference_service.create_backend(...) first, then test_inference_endpoint(bid) only to choose a flash message.",
+        "app/services/inference.py:222-249 \u2014 create_backend inserts endpoint_url with is_active=1 and no validate_endpoint_url check.",
+        "app/services/inference.py:553,581 \u2014 raw requests.post(url, json=payload, headers=headers, timeout=req_timeout) with no validate_endpoint_url or IP pinning."
       ],
       "reproduction_steps": [
         "Submit POST /inference/backends with endpoint_url='http://127.0.0.1:9999' and priority=1.",
@@ -630,14 +644,14 @@
         "research_budgets",
         "stage_research_checkpoints"
       ],
-      "description": "Stage-boundary research checkpoints pass orchestration_runs.id ('run-...') as research_run_id into SearchManager.execute_multi_queries() and VerificationEngine, without creating a parent row in research_runs. Because PRAGMA foreign_keys=ON and research_queries.research_run_id / research_claims.research_run_id reference research_runs(id), SQLite rejects every INSERT with FOREIGN KEY constraint failed—which _record_query_audit() catches and swallows—while stage_research_checkpoints falsely records positive sources_retrieved_count and claims_verified_count!",
+      "description": "Stage-boundary research checkpoints pass orchestration_runs.id ('run-...') as research_run_id into SearchManager.execute_multi_queries() and VerificationEngine, without creating a parent row in research_runs. Because PRAGMA foreign_keys=ON and research_queries.research_run_id / research_claims.research_run_id reference research_runs(id), SQLite rejects every INSERT with FOREIGN KEY constraint failed\u2014which _record_query_audit() catches and swallows\u2014while stage_research_checkpoints falsely records positive sources_retrieved_count and claims_verified_count!",
       "intended_behavior": "Every research checkpoint execution must create a valid parent row in research_runs (linking back to orchestration_runs.id) so search queries, budgets, retrieved sources, and verified claims persist transactionally, and evaluate_research_need() must check actual knowledge_records columns (subject, statement, summary) without auto-promoting uncorroborated web sentences as 'supported'.",
       "observed_behavior": "100% of stage-boundary research queries and results fail FK enforcement and vanish from research_queries/research_results; research_checkpoint.py never calls SourceRegistry.register_source() or ClaimExtractor/VerificationEngine (leaving research_sources and research_claims completely empty on /projects/{id}/research); SearchManager._check_and_increment_budget() is dead because research_budgets rows have research_run_id IS NULL; evaluate_research_need() checks non-existent keys rec.get('title') and rec.get('content') (discarding valid project knowledge); and execute_research_checkpoint auto-inserts single-sentence scrapes into knowledge_records as verification_status='supported', confidence_assessment='high'!",
       "root_cause": "Two subsystems (orchestration/research_checkpoint.py and services/research/*) were connected with incompatible run-ID namespaces and dictionary schemas, and _record_query_audit() swallowed sqlite3.IntegrityError with logger.warning.",
       "evidence": [
-        "app/services/orchestration/research_checkpoint.py:270 — passes research_run_id=run_id (an orchestration_runs.id) into search_mgr.execute_multi_queries.",
-        "app/services/research/search.py:238-285 — INSERT INTO research_queries (..., research_run_id, ...) fails FK against research_runs(id) and swallows exception.",
-        "app/services/orchestration/research_checkpoint.py:71,298-339 — checks rec.get('title') / rec.get('content') instead of statement/summary, and writes verification_status='supported' on raw single-source scrapes.",
+        "app/services/orchestration/research_checkpoint.py:270 \u2014 passes research_run_id=run_id (an orchestration_runs.id) into search_mgr.execute_multi_queries.",
+        "app/services/research/search.py:238-285 \u2014 INSERT INTO research_queries (..., research_run_id, ...) fails FK against research_runs(id) and swallows exception.",
+        "app/services/orchestration/research_checkpoint.py:71,298-339 \u2014 checks rec.get('title') / rec.get('content') instead of statement/summary, and writes verification_status='supported' on raw single-source scrapes.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0010_research_checkpoint_fk_mismatch): logged 'FOREIGN KEY constraint failed' and persisted 0 rows."
       ],
       "reproduction_steps": [
@@ -668,7 +682,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_xss_and_ui_contract",
       "subsystem": "research",
       "affected_feature": "autonomous-web-research-and-citations",
@@ -690,14 +704,14 @@
         "research_sources",
         "research_claims"
       ],
-      "description": "app/templates/research/index.html interpolates scraped web page titles and extracted claim text directly inside single-quoted JavaScript string literals inside HTML onclick=\"...\" attributes using Jinja |escape, which HTML-decodes &#39; back to a literal single quote BEFORE JavaScript parsing—allowing Stored XSS from any fetched web page <title>! In addition, the Claims tab reads non-existent dictionary keys and uppercase enums that never match VerificationEngine.list_claims().",
+      "description": "app/templates/research/index.html interpolates scraped web page titles and extracted claim text directly inside single-quoted JavaScript string literals inside HTML onclick=\"...\" attributes using Jinja |escape, which HTML-decodes &#39; back to a literal single quote BEFORE JavaScript parsing\u2014allowing Stored XSS from any fetched web page <title>! In addition, the Claims tab reads non-existent dictionary keys and uppercase enums that never match VerificationEngine.list_claims().",
       "intended_behavior": "Untrusted scraped web metadata must never be interpolated into inline JS event-handler strings (use data-* attributes + addEventListener or |tojson|forceescape), URL hrefs must restrict to http/https schemes, and template fields must match list_claims() return keys.",
       "observed_behavior": "Any scraped web page whose <title> contains an apostrophe crashes the View Extracted Text button with a JS SyntaxError, and a crafted title like \"'); fetch('/api/v1/...',{method:'POST'}); //\" executes arbitrary JavaScript in the authenticated operator's browser session upon clicking View! Furthermore, <a href=\"{{ s.original_url }}\"> lacks scheme validation, and the Claims tab renders blank IDs/types, treats all supported claims as unverified gray badges ('SUPPORTED' vs 'supported'), and hides contradictions (c.contradictory_evidence vs c.contradiction_details).",
       "root_cause": "Jinja2 autoescaping / |escape escapes characters for HTML attribute context (&#39;), not nested JavaScript string literal context inside onclick handlers (the exact sibling class of AUD-0038 in a previously unreviewed template), paired with unverified schema assumptions between verification.py and research/index.html.",
       "evidence": [
-        "app/templates/research/index.html:99 — onclick=\"viewSourceContent('{{ s.source_id }}', '{{ s.title|escape }}')\" and line 156 onclick=\"viewClaimDetails('{{ c.claim_id }}', '{{ c.claim_text|escape }}')\".",
-        "app/templates/research/index.html:82 — <a href=\"{{ s.original_url }}\" target=\"_blank\"> without http/https scheme check or rel=\"noopener noreferrer\".",
-        "app/services/research/verification.py:618 vs research/index.html:135-156 — list_claims returns id, category, lowercase 'supported', contradiction_details; template reads claim_id, claim_type, 'SUPPORTED', contradictory_evidence."
+        "app/templates/research/index.html:99 \u2014 onclick=\"viewSourceContent('{{ s.source_id }}', '{{ s.title|escape }}')\" and line 156 onclick=\"viewClaimDetails('{{ c.claim_id }}', '{{ c.claim_text|escape }}')\".",
+        "app/templates/research/index.html:82 \u2014 <a href=\"{{ s.original_url }}\" target=\"_blank\"> without http/https scheme check or rel=\"noopener noreferrer\".",
+        "app/services/research/verification.py:618 vs research/index.html:135-156 \u2014 list_claims returns id, category, lowercase 'supported', contradiction_details; template reads claim_id, claim_type, 'SUPPORTED', contradictory_evidence."
       ],
       "reproduction_steps": [
         "Store a research_sources row with title=\"Test'); alert(document.domain);//\" and open GET /projects/{project_id}/research.",
@@ -718,7 +732,9 @@
         "Apostrophes and XSS payloads in source titles and claims cannot break out of attributes or execute JS; Claims tab renders IDs, categories, statuses, and contradictions accurately."
       ],
       "effort": "S",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0012",
@@ -749,15 +765,15 @@
       "data_models": [
         "research_sources"
       ],
-      "description": "Four outbound networking flaws exist in app/services/research/: (1) BrowserRenderer passes proxy={'server': proxy_url, 'bypass': ''} to Chromium—where empty bypass makes Chromium implicitly bypass the SSRF-filtering proxy for localhost/127.0.0.1/::1 on HTTP 302 redirects or subresource loads! (2) ApiSearchProvider calls httpx.Client(follow_redirects=True) without validate_url, leaking X-Subscription-Token across cross-origin redirects; (3) PinningSyncBackend.connect_tcp checks blocked IPs but never validates port against policy.allowed_ports on redirects; and (4) SearXNGProvider defaults to http://127.0.0.1:8080 and immediately self-blocks via ResearchSecurityPolicy.validate_url()!",
+      "description": "Four outbound networking flaws exist in app/services/research/: (1) BrowserRenderer passes proxy={'server': proxy_url, 'bypass': ''} to Chromium\u2014where empty bypass makes Chromium implicitly bypass the SSRF-filtering proxy for localhost/127.0.0.1/::1 on HTTP 302 redirects or subresource loads! (2) ApiSearchProvider calls httpx.Client(follow_redirects=True) without validate_url, leaking X-Subscription-Token across cross-origin redirects; (3) PinningSyncBackend.connect_tcp checks blocked IPs but never validates port against policy.allowed_ports on redirects; and (4) SearXNGProvider defaults to http://127.0.0.1:8080 and immediately self-blocks via ResearchSecurityPolicy.validate_url()!",
       "intended_behavior": "Chromium headless rendering must force loopback traffic through BrowserPinningProxy via bypass='<-loopback>', all search providers must pin/validate targets without leaking API keys on redirects, PinningSyncBackend must enforce allowed_ports on every hop, and local admin-configured SearXNG must use an explicit localhost-safe policy.",
       "observed_behavior": "When Playwright rendering is enabled, an external page returning a 302 redirect or <iframe src='http://127.0.0.1:8000/...'> bypasses BrowserPinningProxy and reaches loopback services directly; PinningSyncBackend allows redirects to arbitrary ports (e.g., :6379, :9000) on public IPs; and SearXNGProvider always fails closed against its own default localhost URL.",
       "root_cause": "Chromium's undocumented default loopback proxy-bypass rule requires explicit '<-loopback>' syntax; search providers bypassed SecureFetcher; and PinningSyncBackend checked IP ranges without port policy enforcement.",
       "evidence": [
-        "app/services/research/browser.py:173 — proxy={'server': proxy_url, 'bypass': ''} omits Chromium's '<-loopback>' directive.",
-        "app/services/research/retrieval.py:51-94 — PinningSyncBackend.connect_tcp validates host IPs via validate_ip_address() but never checks port in self._policy.allowed_ports.",
-        "app/services/research/providers/api_provider.py:48-62 — raw httpx.Client(timeout=..., follow_redirects=True) with X-Subscription-Token header.",
-        "app/services/research/providers/searxng.py:26,64,111 — defaults to http://127.0.0.1:8080 then blocks 127.0.0.1 via self.policy.validate_url(self.base_url)."
+        "app/services/research/browser.py:173 \u2014 proxy={'server': proxy_url, 'bypass': ''} omits Chromium's '<-loopback>' directive.",
+        "app/services/research/retrieval.py:51-94 \u2014 PinningSyncBackend.connect_tcp validates host IPs via validate_ip_address() but never checks port in self._policy.allowed_ports.",
+        "app/services/research/providers/api_provider.py:48-62 \u2014 raw httpx.Client(timeout=..., follow_redirects=True) with X-Subscription-Token header.",
+        "app/services/research/providers/searxng.py:26,64,111 \u2014 defaults to http://127.0.0.1:8080 then blocks 127.0.0.1 via self.policy.validate_url(self.base_url)."
       ],
       "reproduction_steps": [
         "Configure BrowserRenderer and render an external URL that embeds or redirects to http://127.0.0.1:<port>: Chromium bypasses proxy_url unless bypass='<-loopback>' is set.",
@@ -807,15 +823,15 @@
       "data_models": [
         "research_citations"
       ],
-      "description": "Four compounding defects undermine research citation truthfulness: (1) CitationEngine.validate_citations extracts markers with \\[(\\d+(?:\\s*,\\s*\\d+)*)\\] (accepting '[1, 2]'), but the entailment check searches for literal f'[{num}]' via report_body.find(f'[{num}]')—which returns -1 for '[1, 2]' (skipping entailment completely!) and for single '[1]' checks ONLY the first occurrence in the entire report! (2) synthesis.py fallback assigns citations round-robin via (i % len(sources)) + 1 without checking whether claim i came from that source; (3) record_citations expects claim['citation_numbers'] (a key no caller produces) so research_citations always records 0 rows; and (4) repair.py overwrites ## References with str(src) Python dict reprs when 'citation_entry' is absent!",
+      "description": "Four compounding defects undermine research citation truthfulness: (1) CitationEngine.validate_citations extracts markers with \\[(\\d+(?:\\s*,\\s*\\d+)*)\\] (accepting '[1, 2]'), but the entailment check searches for literal f'[{num}]' via report_body.find(f'[{num}]')\u2014which returns -1 for '[1, 2]' (skipping entailment completely!) and for single '[1]' checks ONLY the first occurrence in the entire report! (2) synthesis.py fallback assigns citations round-robin via (i % len(sources)) + 1 without checking whether claim i came from that source; (3) record_citations expects claim['citation_numbers'] (a key no caller produces) so research_citations always records 0 rows; and (4) repair.py overwrites ## References with str(src) Python dict reprs when 'citation_entry' is absent!",
       "intended_behavior": "Every individual sentence containing single or grouped [N, M] citation markers must undergo entailment verification against each cited source, fallback synthesis must cite only provenance-linked sources, record_citations must persist actual claim-to-source mappings, and citation repair must preserve formatted bibliography entries.",
       "observed_behavior": "Reports citing unrelated or contradictory sources with '[1, 2]' pass validate_citations with is_valid=True and 0 errors; later paragraphs reusing '[1]' for fabricated claims are never checked; deterministic fallback fabricates modulo '[N]' citations; research_citations table is permanently empty; and repair_report corrupts the References section into raw Python dictionary strings.",
       "root_cause": "Regex marker parsing in citations.py supported comma-grouped citations while sentence extraction used a naive string .find(f'[{num}]') lookup, and synthesis/manager/repair modules were never contract-tested together.",
       "evidence": [
-        "app/services/research/citations.py:211-235 — body.find(f'[{num}]') misses '[1, 2]' completely and checks only the first occurrence of '[1]'.",
-        "app/services/research/synthesis.py:1218 — src_idx = (i % len(sources)) + 1 fabricates source attribution.",
-        "app/services/research/citations.py:305 vs manager.py:532 — iterates claim.get('citation_numbers', []) which does not exist on research_claims rows.",
-        "app/services/research/repair.py:194-206 — src.get('citation_entry', str(src)) dumps raw dict reprs.",
+        "app/services/research/citations.py:211-235 \u2014 body.find(f'[{num}]') misses '[1, 2]' completely and checks only the first occurrence of '[1]'.",
+        "app/services/research/synthesis.py:1218 \u2014 src_idx = (i % len(sources)) + 1 fabricates source attribution.",
+        "app/services/research/citations.py:305 vs manager.py:532 \u2014 iterates claim.get('citation_numbers', []) which does not exist on research_claims rows.",
+        "app/services/research/repair.py:194-206 \u2014 src.get('citation_entry', str(src)) dumps raw dict reprs.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0013_grouped_citation_bypass): 'Revenue grew 450% [1, 2]' against weather/gardening sources returned is_valid=True."
       ],
       "reproduction_steps": [
@@ -846,7 +862,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "security_path_traversal",
       "subsystem": "knowledge_memory",
       "affected_feature": "knowledge-vault-and-epistemic-memory",
@@ -876,9 +892,9 @@
       "observed_behavior": "Passing ?category=../outside_dir enumerates all .md files outside knowledge_dir and returns their metadata in the UI; _safe_path uses string startswith(str(base)) instead of Path.is_relative_to(base) (classic sibling-prefix bypass if data/knowledge_evil exists); and POST /api/v1/knowledge/notes accepts relative_path='sub/evil.html' without forcing a .md suffix.",
       "root_cause": "_safe_path() was omitted in list_all_notes(), used string prefix matching instead of Path.is_relative_to(), and write_note() lacked extension validation (whereas the web form route appended .md at the route layer but the JSON API route did not).",
       "evidence": [
-        "app/services/knowledge.py:50-54 — str(target).startswith(str(base)) instead of target.is_relative_to(base).",
-        "app/services/knowledge.py:76-89 — target_dir = base / category followed by target_dir.rglob('*.md') with zero _safe_path validation.",
-        "app/routes/knowledge.py:320-345 — api_create_note passes caller relative_path straight to write_note without .md enforcement.",
+        "app/services/knowledge.py:50-54 \u2014 str(target).startswith(str(base)) instead of target.is_relative_to(base).",
+        "app/services/knowledge.py:76-89 \u2014 target_dir = base / category followed by target_dir.rglob('*.md') with zero _safe_path validation.",
+        "app/routes/knowledge.py:320-345 \u2014 api_create_note passes caller relative_path straight to write_note without .md enforcement.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0014_knowledge_category_traversal): list_all_notes(category='../outside_dir') returned outside secret_outside_note.md."
       ],
       "reproduction_steps": [
@@ -899,7 +915,9 @@
         "Path.is_relative_to enforced across all knowledge.py operations; symlinks skipped; .md extension required."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0015",
@@ -933,18 +951,18 @@
       "data_models": [],
       "description": "When an HTTP request omits Content-Length and streams via Transfer-Encoding: chunked, UploadSizeLimitMiddleware's bounded_receive raises PayloadTooLargeError inside the downstream route handler once bytes exceed the cap. However, orchestration.py:_body() and research.py:_get_json_body() wrap await request.json() in broad 'except Exception: return {}', swallowing PayloadTooLargeError before it reaches UploadSizeLimitMiddleware! Even when caught, the middleware returns HTTP 413 without 'Connection: close', leaving unread gigabyte chunk streams poisoning keep-alive sockets, and /api/v1/files/* falls under the 10 MB DEFAULT_JSON_BODY_MAX_BYTES cap instead of the documented 26 MiB file upload cap.",
       "intended_behavior": "PayloadTooLargeError must never be swallowed by route JSON parsers, HTTP 413 responses on mid-stream chunked aborts must include 'Connection: close', and /api/v1/files/upload must be included in UploadSizeLimitMiddleware's 26 MiB multipart path list.",
-      "observed_behavior": "Oversized chunked JSON requests to orchestration and research endpoints silently execute with an empty {} body (triggering unintended default mutations or 200/400 responses instead of 413), and legitimate 11–25 MiB uploads to POST /api/v1/files/upload are falsely rejected at 10 MB while POST /files/upload accepts 25 MiB.",
+      "observed_behavior": "Oversized chunked JSON requests to orchestration and research endpoints silently execute with an empty {} body (triggering unintended default mutations or 200/400 responses instead of 413), and legitimate 11\u201325 MiB uploads to POST /api/v1/files/upload are falsely rejected at 10 MB while POST /files/upload accepts 25 MiB.",
       "root_cause": "PayloadTooLargeError inherits from Exception and is raised inside ASGI receive(), which runs inside route-level try/except Exception blocks around request.json(), and upload_security.py:55 listed '/files/upload' & '/work/files/upload' in MULTIPART_UPLOAD_PATHS without '/api/v1/files/upload'.",
       "evidence": [
-        "app/services/upload_security.py:55 — MULTIPART_UPLOAD_PATHS omits '/api/v1/files/upload'.",
-        "app/routes/orchestration.py:73-78 & app/routes/research.py:36-41 — 'try: return await r.json() except Exception: return {}' catches PayloadTooLargeError.",
-        "app/services/upload_security.py:253-256 — 413 JSONResponse lacks headers={'Connection': 'close'} when response_started is False during chunked streaming."
+        "app/services/upload_security.py:55 \u2014 MULTIPART_UPLOAD_PATHS omits '/api/v1/files/upload'.",
+        "app/routes/orchestration.py:73-78 & app/routes/research.py:36-41 \u2014 'try: return await r.json() except Exception: return {}' catches PayloadTooLargeError.",
+        "app/services/upload_security.py:253-256 \u2014 413 JSONResponse lacks headers={'Connection': 'close'} when response_started is False during chunked streaming."
       ],
       "reproduction_steps": [
         "Send a chunked POST >10 MB without Content-Length to POST /api/v1/projects/{id}/orchestration/autonomy: _body() catches PayloadTooLargeError, returns {}, and executes default tier logic instead of HTTP 413!",
         "Upload a 15 MiB XLSX to POST /api/v1/files/upload: UploadSizeLimitMiddleware rejects it at 10 MB despite file_ingestion.MAX_RAW_UPLOAD_BYTES being 25 MiB."
       ],
-      "impact": "Silent state mutation with default parameters on truncated/oversized chunked requests, broken 10–25 MiB API file uploads, and HTTP keep-alive stream desynchronization.",
+      "impact": "Silent state mutation with default parameters on truncated/oversized chunked requests, broken 10\u201325 MiB API file uploads, and HTTP keep-alive stream desynchronization.",
       "related_findings": [
         "AUD-0019",
         "CIS-AUD-0036"
@@ -968,7 +986,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "authorization_data_isolation",
       "subsystem": "knowledge_memory",
       "affected_feature": "knowledge-vault-and-epistemic-memory",
@@ -991,13 +1009,13 @@
         "knowledge_records",
         "knowledge_records_fts"
       ],
-      "description": "When project_id is None and scope is None (the default for global /knowledge and /api/v1/knowledge/records?q=...), both list_knowledge_records() and search_knowledge_records() apply NO scope filter at all—returning private unpromoted scope='project' records from every project in the database! Conversely, when project_id IS provided to search_knowledge_records(), the inner FTS query runs 'SELECT id FROM knowledge_records_fts WHERE ... LIMIT 100' globally BEFORE filtering by project_id/scope in Python, silently dropping all project matches whenever 100 records in other projects match common query terms!",
+      "description": "When project_id is None and scope is None (the default for global /knowledge and /api/v1/knowledge/records?q=...), both list_knowledge_records() and search_knowledge_records() apply NO scope filter at all\u2014returning private unpromoted scope='project' records from every project in the database! Conversely, when project_id IS provided to search_knowledge_records(), the inner FTS query runs 'SELECT id FROM knowledge_records_fts WHERE ... LIMIT 100' globally BEFORE filtering by project_id/scope in Python, silently dropping all project matches whenever 100 records in other projects match common query terms!",
       "intended_behavior": "Global/unscoped knowledge listings and searches (project_id=None) must default to scope='collective' unless an authorized admin explicitly queries a specific project they can access, and FTS SQL queries must join knowledge_records and push WHERE (scope = 'collective' OR project_id = ?) BEFORE applying LIMIT.",
       "observed_behavior": "Unpromoted project-private knowledge records (which Stage-7 governance requires human review + HMAC OperatorAuthority to promote to 'collective') are immediately exposed globally to all users and standalone chat queries whenever project_id is omitted; meanwhile project-scoped FTS searches suffer silent zero-result crowding at >100 global matches.",
       "root_cause": "SQL WHERE clause construction in knowledge_store.py added scope constraints only inside 'if project_id:' or 'if scope:', leaving the (project_id=None, scope=None) branch completely unconstrained, and FTS querying decoupled candidate retrieval from tenant/scope predicates.",
       "evidence": [
-        "app/services/knowledge_store.py:507-520 — list_knowledge_records omits any scope='collective' filter when both scope and project_id are None.",
-        "app/services/knowledge_store.py:572-607 — search_knowledge_records runs unscoped 'LIMIT 100' on knowledge_records_fts, and at lines 604-607 applies project scoping only 'if project_id:'.",
+        "app/services/knowledge_store.py:507-520 \u2014 list_knowledge_records omits any scope='collective' filter when both scope and project_id are None.",
+        "app/services/knowledge_store.py:572-607 \u2014 search_knowledge_records runs unscoped 'LIMIT 100' on knowledge_records_fts, and at lines 604-607 applies project scoping only 'if project_id:'.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0016_private_project_knowledge_leak): private scope='project' record returned in list_knowledge_records(project_id=None, scope=None)."
       ],
       "reproduction_steps": [
@@ -1021,7 +1039,9 @@
         "Private project knowledge records never leak into global unscoped queries; FTS SQL pushes scope/project predicates before LIMIT."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0017",
@@ -1030,7 +1050,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "distributed_reliability_protocol",
       "subsystem": "vps_agent",
       "affected_feature": "vps-worker-agent-and-sandbox",
@@ -1056,14 +1076,14 @@
         "worker_auth_tokens",
         "worker_nodes"
       ],
-      "description": "Two protocol bugs brick VPSWorkerAgent after transient network partitions or lease expirations: (1) flush_offline_buffer() clears offline SQLite buffer items ONLY on HTTP 200 (either via /api/v1/workers/reconcile or per-item replay). Whenever a buffered completion hits a terminal 409 Conflict (lease expired) or 404 Not Found, flush_offline_buffer breaks out of the FIFO loop without calling mark_flushed(), permanently wedging every subsequent buffered result behind the dead head-of-line item! (2) On ANY HTTP 403—including normal task-level 403 'Task leased to another worker' after lease expiry—agent._post() deletes local worker_token.json and attempts re-registration using its already-consumed single-use enrollment token, while register_worker_node() on the controller revokes ALL existing tokens BEFORE checking enrollment authorization—permanently bricking the worker in a 401/403 loop!",
+      "description": "Two protocol bugs brick VPSWorkerAgent after transient network partitions or lease expirations: (1) flush_offline_buffer() clears offline SQLite buffer items ONLY on HTTP 200 (either via /api/v1/workers/reconcile or per-item replay). Whenever a buffered completion hits a terminal 409 Conflict (lease expired) or 404 Not Found, flush_offline_buffer breaks out of the FIFO loop without calling mark_flushed(), permanently wedging every subsequent buffered result behind the dead head-of-line item! (2) On ANY HTTP 403\u2014including normal task-level 403 'Task leased to another worker' after lease expiry\u2014agent._post() deletes local worker_token.json and attempts re-registration using its already-consumed single-use enrollment token, while register_worker_node() on the controller revokes ALL existing tokens BEFORE checking enrollment authorization\u2014permanently bricking the worker in a 401/403 loop!",
       "intended_behavior": "Terminal non-retryable 409/404/403 task-lease rejections must be recorded as reconciled/discarded and popped from the offline buffer; _post() must distinguish node-authentication 401 from task-ownership 403 without wiping valid worker tokens; and register_worker_node() must never revoke existing tokens until enrollment authorization succeeds!",
       "observed_behavior": "A single expired lease in the offline buffer permanently blocks all future offline buffer flushes (directly causing standing baseline test failure test_offline_buffer_flush_reconciled_conflict_clears_queue), and a single late completion/heartbeat hitting HTTP 403 causes the worker to delete its own credentials and lock itself out permanently.",
       "root_cause": "Fallback per-item replay treated HTTP 4xx terminal lease conflicts identically to transient 5xx/network outages, _post() conflated HTTP 403 (authorization/ownership) with token revocation, and controller register_worker_node() ran token revocation outside enrollment verification.",
       "evidence": [
-        "vps_agent/agent.py:258-289 — flush_offline_buffer calls mark_flushed only when resp.status_code == 200; breaks on 409/404.",
-        "vps_agent/agent.py:501-510 — 'if resp.status_code in (401, 403): self._clear_saved_token()'.",
-        "app/routes/worker.py:72-95 & app/services/worker.py:145-162,243-253 — register endpoint verifies single-use enrollment token while register_worker_node revokes active worker_auth_tokens."
+        "vps_agent/agent.py:258-289 \u2014 flush_offline_buffer calls mark_flushed only when resp.status_code == 200; breaks on 409/404.",
+        "vps_agent/agent.py:501-510 \u2014 'if resp.status_code in (401, 403): self._clear_saved_token()'.",
+        "app/routes/worker.py:72-95 & app/services/worker.py:145-162,243-253 \u2014 register endpoint verifies single-use enrollment token while register_worker_node revokes active worker_auth_tokens."
       ],
       "reproduction_steps": [
         "Enqueue a task completion in OfflineBuffer whose lease has expired on the controller (returning 409 on replay or fallback) followed by a valid heartbeat/result.",
@@ -1084,7 +1104,9 @@
         "Terminal 4xx lease conflicts clear from OfflineBuffer with audit log; task 403 never deletes worker credentials; unverified registration attempts cannot revoke existing worker tokens."
       ],
       "effort": "M",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "2f9a21e",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0018",
@@ -1093,7 +1115,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "concurrency_distributed_leases",
       "subsystem": "worker_leases",
       "affected_feature": "tasks-and-worker-lease-protocol",
@@ -1123,15 +1145,15 @@
         "worker_executions",
         "artifacts"
       ],
-      "description": "Four concurrency/fencing defects compromise the worker lease protocol: (1) lease_task_for_worker() selects a 'queued' candidate in one connection, closes it to run capability checks, then opens a SECOND write transaction executing 'UPDATE tasks SET status = \"in_progress\" WHERE id = ?' WITHOUT 'AND status = \"queued\"'—allowing two concurrent workers to claim the exact same task and both insert 'active' leases! (2) tasks.attempt_count defaults to 1 and is never incremented on claim or retry, rendering F-10 attempt_number fencing inert across expirations; (3) complete_leased_task(lease_id=None) accepts completions from a stale attempt by the SAME worker after its task expired and was re-leased back to that worker, and writes CAS artifacts BEFORE checking lease validity; and (4) record_worker_heartbeat() extends lease_expires_at on WHERE status='active' without checking lease_expires_at > now (and checks 'paused'/'cancelled' against tasks.status where 'paused' is not even a valid task status!).",
+      "description": "Four concurrency/fencing defects compromise the worker lease protocol: (1) lease_task_for_worker() selects a 'queued' candidate in one connection, closes it to run capability checks, then opens a SECOND write transaction executing 'UPDATE tasks SET status = \"in_progress\" WHERE id = ?' WITHOUT 'AND status = \"queued\"'\u2014allowing two concurrent workers to claim the exact same task and both insert 'active' leases! (2) tasks.attempt_count defaults to 1 and is never incremented on claim or retry, rendering F-10 attempt_number fencing inert across expirations; (3) complete_leased_task(lease_id=None) accepts completions from a stale attempt by the SAME worker after its task expired and was re-leased back to that worker, and writes CAS artifacts BEFORE checking lease validity; and (4) record_worker_heartbeat() extends lease_expires_at on WHERE status='active' without checking lease_expires_at > now (and checks 'paused'/'cancelled' against tasks.status where 'paused' is not even a valid task status!).",
       "intended_behavior": "Task claiming must execute an atomic compare-and-swap (BEGIN IMMEDIATE + UPDATE tasks SET status='in_progress', attempt_count=attempt_count+1 WHERE id=? AND status='queued' checking rowcount==1), completions/failures must require an explicit matching active non-expired lease_id before writing any CAS artifacts, and heartbeats must never extend already-expired leases or ignore paused projects.",
       "observed_behavior": "Two workers polling /api/v1/workers/lease concurrently can double-execute the same task; stale worker threads can attach artifacts or overwrite re-leased attempts when lease_id is omitted; expired leases not yet swept by expire_stale_leases() can resurrect themselves via heartbeat; and pausing a project fails to stop active worker heartbeats because projects.status='paused' is never joined.",
       "root_cause": "Capability filtering was placed between unlocked SELECT and unconditional UPDATE transactions, lease_id was left Optional for legacy compatibility, and attempt_count increment was omitted during lease creation/re-queue.",
       "evidence": [
-        "app/services/worker.py:1175-1289 — candidate SELECT closes conn, then second transaction runs UPDATE tasks SET status='in_progress' WHERE id=? without status='queued' predicate or rowcount==1 check.",
-        "app/services/worker.py:1278,1675 — tasks.attempt_count never incremented; attempt_number stays 1 across retries.",
-        "app/services/worker.py:1505-1565 — complete_leased_task allows lease_id=None fallback by worker_id and stores artifacts prior to atomic lease transition.",
-        "app/services/worker.py:631-645 — record_worker_heartbeat updates active leases without 'AND lease_expires_at > ?' and checks t.status IN ('cancelled', 'paused') without joining projects.status."
+        "app/services/worker.py:1175-1289 \u2014 candidate SELECT closes conn, then second transaction runs UPDATE tasks SET status='in_progress' WHERE id=? without status='queued' predicate or rowcount==1 check.",
+        "app/services/worker.py:1278,1675 \u2014 tasks.attempt_count never incremented; attempt_number stays 1 across retries.",
+        "app/services/worker.py:1505-1565 \u2014 complete_leased_task allows lease_id=None fallback by worker_id and stores artifacts prior to atomic lease transition.",
+        "app/services/worker.py:631-645 \u2014 record_worker_heartbeat updates active leases without 'AND lease_expires_at > ?' and checks t.status IN ('cancelled', 'paused') without joining projects.status."
       ],
       "reproduction_steps": [
         "Have Worker A and Worker B call lease_task_for_worker() concurrently when 1 queued task exists: both read the candidate before either runs UPDATE, and both receive an active lease for the same task_id."
@@ -1152,7 +1174,9 @@
         "Zero double-claims under concurrency; monotonically increasing attempt_number on every claim; expired leases cannot be extended or completed."
       ],
       "effort": "M",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "2f9a21e",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0019",
@@ -1182,14 +1206,14 @@
       "data_models": [
         "worker_executions"
       ],
-      "description": "Although vps_agent targets Linux VPS nodes (service/qwen-worker.service), vps_agent/bounded_process.py unconditionally instantiates WindowsJob(), which immediately raises RuntimeError('WindowsJob is only supported on Windows (nt)') on Linux—causing 100% of Class B script_execution tasks on Linux workers to fail with exit_code=126! Meanwhile, on Windows workers, subprocesses run with the worker user's full filesystem read permissions (exposing data/worker_agent/worker_token.json), and if the legacy bwrap Linux wrapper is used, '--ro-bind /etc /etc' exposes /etc/qwen-collective/worker.env in plaintext inside the sandbox!",
+      "description": "Although vps_agent targets Linux VPS nodes (service/qwen-worker.service), vps_agent/bounded_process.py unconditionally instantiates WindowsJob(), which immediately raises RuntimeError('WindowsJob is only supported on Windows (nt)') on Linux\u2014causing 100% of Class B script_execution tasks on Linux workers to fail with exit_code=126! Meanwhile, on Windows workers, subprocesses run with the worker user's full filesystem read permissions (exposing data/worker_agent/worker_token.json), and if the legacy bwrap Linux wrapper is used, '--ro-bind /etc /etc' exposes /etc/qwen-collective/worker.env in plaintext inside the sandbox!",
       "intended_behavior": "bounded_process.py must select a platform-appropriate process supervisor (WindowsJob on Windows; POSIX process-group / systemd-run / bubblewrap cgroup confinement on Linux), and untrusted script tasks must never have filesystem read access to worker_token.json or /etc/qwen-collective/worker.env.",
       "observed_behavior": "Every Class B script task dispatched to a Linux VPS worker crashes in bounded_process.py with exit_code=126; on Windows or bwrap-configured nodes, task scripts can read the worker's own Bearer token (chaining directly into CIS-AUD-0002 to hijack the control server!).",
       "root_cause": "bounded_process.py hardcoded WindowsJob() without a POSIX/Linux branch while linux_sandbox.py's SystemdHost remained unwired ('Candidate Linux cgroup service backend; NOT wired to worker dispatch').",
       "evidence": [
-        "vps_agent/bounded_process.py:46,66 — unconditionally imports and instantiates WindowsJob().",
-        "vps_agent/windows_job.py:29 — 'if os.name != \"nt\": raise RuntimeError(\"WindowsJob is only supported on Windows (nt)\")'.",
-        "scripts/qwen-sandbox-runner.py / linux bwrap config — ro-binds /etc without masking /etc/qwen-collective."
+        "vps_agent/bounded_process.py:46,66 \u2014 unconditionally imports and instantiates WindowsJob().",
+        "vps_agent/windows_job.py:29 \u2014 'if os.name != \"nt\": raise RuntimeError(\"WindowsJob is only supported on Windows (nt)\")'.",
+        "scripts/qwen-sandbox-runner.py / linux bwrap config \u2014 ro-binds /etc without masking /etc/qwen-collective."
       ],
       "reproduction_steps": [
         "On any Linux environment (or with os.name != 'nt'), invoke TaskExecutor._execute_script_task() or run_bounded_subprocess(['echo', 'hi']).",
@@ -1243,15 +1267,15 @@
         "route:qc_gpu_worker:POST:/v1/requests/{request_id}/cancel"
       ],
       "data_models": [],
-      "description": "Four serious defects exist in qc_gpu_worker: (1) HardwareSlotState has no in_use/active_request_id flag—under concurrent load (parallel_slots=2), two cold requests both pick slot 0 (leaving slot 1 idle), and a Tenant B request evicts Tenant A's slot and sends POST /slots/0?action=erase to llama-server.exe WHILE Tenant A is actively streaming on slot 0! (2) POST /v1/models/switch kills llama-server.exe and replaces state.router without acquiring _slot_Semaphore or draining active streams, and updates the NEW router if in-flight requests error out; (3) /api/generate hardcodes tenant_id='default_tenant' (ignoring payload.get('tenant_id')), allowing cross-tenant KV prefix matching; and (4) /v1/requests/{id}/cancel fires slot erase asynchronously and returns cancel_to_stop_ms BEFORE streaming stops, while ActiveRequestState.mark_stopped() fabricates 45.0 ms whenever cancel_requested_mono is None!",
+      "description": "Four serious defects exist in qc_gpu_worker: (1) HardwareSlotState has no in_use/active_request_id flag\u2014under concurrent load (parallel_slots=2), two cold requests both pick slot 0 (leaving slot 1 idle), and a Tenant B request evicts Tenant A's slot and sends POST /slots/0?action=erase to llama-server.exe WHILE Tenant A is actively streaming on slot 0! (2) POST /v1/models/switch kills llama-server.exe and replaces state.router without acquiring _slot_Semaphore or draining active streams, and updates the NEW router if in-flight requests error out; (3) /api/generate hardcodes tenant_id='default_tenant' (ignoring payload.get('tenant_id')), allowing cross-tenant KV prefix matching; and (4) /v1/requests/{id}/cancel fires slot erase asynchronously and returns cancel_to_stop_ms BEFORE streaming stops, while ActiveRequestState.mark_stopped() fabricates 45.0 ms whenever cancel_requested_mono is None!",
       "intended_behavior": "RadixSlotRouter must track in-flight busy slots (never evicting or erasing an actively generating slot and spreading concurrent requests across free slots), model switches must drain/fence active slots first, /api/generate must bind caller tenant_id, and cancellation telemetry must measure real stream termination latency without hardcoded 45ms fabrication.",
       "observed_behavior": "Concurrent requests collide on slot 0 or erase each other's active CUDA KV cache mid-generation; model switching mid-request crashes active streams and corrupts the new model's slot table; /api/generate shares 'default_tenant' KV prefixes across callers; and cancellation benchmarks always report <50ms even before llama-server stops generating tokens (plus daemon.py:319 silently falls back from /tokenize failure to UTF-8 byte integers, corrupting Radix token prefixes).",
       "root_cause": "RadixSlotRouter modeled slot selection as an atomic synchronous commit without separating acquire_slot() / release_slot() across the asynchronous streaming lifetime of llama-server generation.",
       "evidence": [
-        "qc_gpu_worker/radix_slot_router.py:39-47,234-289 — HardwareSlotState lacks busy/in_use state; route_and_commit mutates slot ownership immediately without checking active streams.",
-        "qc_gpu_worker/daemon.py:553 — tenant_id = 'default_tenant' hardcoded in /api/generate (vs payload.get('tenant_id') in /v1/chat/completions and /api/chat).",
-        "qc_gpu_worker/daemon.py:697-718 — /v1/models/switch terminates backend without draining _slot_Semaphore.",
-        "qc_gpu_worker/daemon.py:183-196,650-685 — mark_stopped() defaults to 45.0ms fallback and cancel endpoint returns before stream closes."
+        "qc_gpu_worker/radix_slot_router.py:39-47,234-289 \u2014 HardwareSlotState lacks busy/in_use state; route_and_commit mutates slot ownership immediately without checking active streams.",
+        "qc_gpu_worker/daemon.py:553 \u2014 tenant_id = 'default_tenant' hardcoded in /api/generate (vs payload.get('tenant_id') in /v1/chat/completions and /api/chat).",
+        "qc_gpu_worker/daemon.py:697-718 \u2014 /v1/models/switch terminates backend without draining _slot_Semaphore.",
+        "qc_gpu_worker/daemon.py:183-196,650-685 \u2014 mark_stopped() defaults to 45.0ms fallback and cancel endpoint returns before stream closes."
       ],
       "reproduction_steps": [
         "Launch 2 concurrent streaming requests to /v1/chat/completions with different tenant_ids when parallel_slots=1 or when both target slot 0: request 2 erases slot 0 mid-stream.",
@@ -1313,15 +1337,15 @@
         "work_sessions",
         "software_studio_snapshots"
       ],
-      "description": "Three state-machine concurrency and rollback-atomicity bugs exist across orchestration, Work Mode, and Software Studio: (1) manual /tick and /step HTTP endpoints call engine.tick() directly without acquiring BackgroundScheduler._lock, and engine._dispatch_one() lacks an atomic CAS transitioning orchestration_task_attempts from 'pending'->'running'; worse, engine._fail() unconditionally overwrites tasks.status='failed' even when an active worker lease is currently executing a sibling attempt! (2) work_mode.advance_work_session() has no per-session execution lock or 'pending'->'executing' CAS—two concurrent advance calls execute the exact same step twice, and the second call's snapshot overwrites the original pre-write rollback baseline! (3) software_studio.apply_studio_run_to_workspace() deletes existing software_studio_snapshots BEFORE looping over files without rolling back earlier written files on mid-loop I/O error—so retrying apply destroys the pre-mutation snapshot forever!",
+      "description": "Three state-machine concurrency and rollback-atomicity bugs exist across orchestration, Work Mode, and Software Studio: (1) manual /tick and /step HTTP endpoints call engine.tick() directly without acquiring BackgroundScheduler._lock, and engine._dispatch_one() lacks an atomic CAS transitioning orchestration_task_attempts from 'pending'->'running'; worse, engine._fail() unconditionally overwrites tasks.status='failed' even when an active worker lease is currently executing a sibling attempt! (2) work_mode.advance_work_session() has no per-session execution lock or 'pending'->'executing' CAS\u2014two concurrent advance calls execute the exact same step twice, and the second call's snapshot overwrites the original pre-write rollback baseline! (3) software_studio.apply_studio_run_to_workspace() deletes existing software_studio_snapshots BEFORE looping over files without rolling back earlier written files on mid-loop I/O error\u2014so retrying apply destroys the pre-mutation snapshot forever!",
       "intended_behavior": "Orchestrator ticks and Work Mode session advances must serialize per run/session via atomic DB compare-and-swap transitions ('pending'->'running' with rowcount==1), _fail() must respect active worker leases, and multi-file workspace mutations must capture an immutable pre-apply snapshot once and auto-rollback partial writes on error.",
       "observed_behavior": "Background 3s scheduler ticks race with HTTP /step or /tick calls to double-dispatch tasks; Work Mode double-clicks execute side-effecting writes/commands twice and corrupt rollback snapshots; and a partial Studio apply error followed by retry permanently erases the original file backups.",
       "root_cause": "Read-check-execute patterns read DB status in one short connection, executed heavy inference/subprocess/filesystem I/O outside any lock or 'in_progress' claim state, and updated status afterward.",
       "evidence": [
-        "app/routes/orchestration.py:247,399 — invokes engine.tick(project_id) directly, bypassing BackgroundScheduler._lock.",
-        "app/services/orchestration/engine.py:747-804,1378 — dispatches attempt without CAS claim; _fail updates tasks.status='failed' unconditionally.",
-        "app/services/orchestration/work_mode.py:1042-1179,1455-1479 — advance_work_session selects next pending node without claiming 'running' first.",
-        "app/services/orchestration/software_studio.py:1559-1605 — DELETE FROM software_studio_snapshots WHERE studio_run_id = ? runs prior to non-atomic multi-file write loop."
+        "app/routes/orchestration.py:247,399 \u2014 invokes engine.tick(project_id) directly, bypassing BackgroundScheduler._lock.",
+        "app/services/orchestration/engine.py:747-804,1378 \u2014 dispatches attempt without CAS claim; _fail updates tasks.status='failed' unconditionally.",
+        "app/services/orchestration/work_mode.py:1042-1179,1455-1479 \u2014 advance_work_session selects next pending node without claiming 'running' first.",
+        "app/services/orchestration/software_studio.py:1559-1605 \u2014 DELETE FROM software_studio_snapshots WHERE studio_run_id = ? runs prior to non-atomic multi-file write loop."
       ],
       "reproduction_steps": [
         "Invoke POST /api/v1/work/sessions/{id}/advance concurrently in two threads on a workspace_write_file step: both threads read status='pending', both execute the write, and thread 2 overwrites thread 1's pre-write backup."
@@ -1350,7 +1374,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "runtime_crash_contract_mismatch",
       "subsystem": "orchestration",
       "affected_feature": "autonomous-project-orchestrator",
@@ -1375,15 +1399,15 @@
       "data_models": [
         "deliverables"
       ],
-      "description": "CIS cross-module call-edge verification exposed four 100%-deterministic signature/return-shape crashes across orchestration boundaries: (1) working_memory.execute_checkpointed_work_boundary() calls detect_generation_truncation(..., expect_json=...) and reads trunc_check['reasons'], whereas deliberate_loop.detect_generation_truncation takes expected_format: str = 'json' and returns {'truncated': bool, 'reason': str}—guaranteeing TypeError followed by KeyError! (2) protected_repo_verifier.py:839 unpacks 3 values ('testdoc, req_ids, _ = load_protected_holdout_suite(...)') from a function that returns a 2-tuple—guaranteeing ValueError on every JSON public suite! (3) protected_repo_verifier.py:907,1045 compares observations[0]['tests_ran'] (only the FIRST test file's count N1) against expected_total (N1 + N2 + ... across all test files), failing 100% of multi-file unittest suites! (4) work_mode.py:1658 calls deliverables.create_deliverable(title=..., content_summary=...) inside 'except Exception: pass', whereas create_deliverable takes (project_id, name, description=...)—silently failing 100% of Work Mode project deliverable registrations!",
+      "description": "CIS cross-module call-edge verification exposed four 100%-deterministic signature/return-shape crashes across orchestration boundaries: (1) working_memory.execute_checkpointed_work_boundary() calls detect_generation_truncation(..., expect_json=...) and reads trunc_check['reasons'], whereas deliberate_loop.detect_generation_truncation takes expected_format: str = 'json' and returns {'truncated': bool, 'reason': str}\u2014guaranteeing TypeError followed by KeyError! (2) protected_repo_verifier.py:839 unpacks 3 values ('testdoc, req_ids, _ = load_protected_holdout_suite(...)') from a function that returns a 2-tuple\u2014guaranteeing ValueError on every JSON public suite! (3) protected_repo_verifier.py:907,1045 compares observations[0]['tests_ran'] (only the FIRST test file's count N1) against expected_total (N1 + N2 + ... across all test files), failing 100% of multi-file unittest suites! (4) work_mode.py:1658 calls deliverables.create_deliverable(title=..., content_summary=...) inside 'except Exception: pass', whereas create_deliverable takes (project_id, name, description=...)\u2014silently failing 100% of Work Mode project deliverable registrations!",
       "intended_behavior": "Cross-module caller and callee signatures, return tuple arities, dictionary keys, and multi-file test observation aggregations must match and fail loudly in unit tests rather than crashing at runtime or failing silently inside broad except blocks.",
       "observed_behavior": "Enabling check_truncation in execute_checkpointed_work_boundary crashes immediately with TypeError; verifying any repository using a JSON I/O public test suite crashes with ValueError: not enough values to unpack (expected 3, got 2); any repository with >=2 unittest files fails public/holdout count verification; and Work Mode synthesize_verified_deliverable never registers rows in the project deliverables table.",
       "root_cause": "Callee signatures were refactored (expected_format, 2-tuple return, name/description parameters) without updating cross-module callers, and broad try/except or single-file test fixtures hid the mismatches.",
       "evidence": [
-        "app/services/orchestration/working_memory.py:1676-1683 vs deliberate_loop.py:220 — expect_json + ['reasons'] vs expected_format + ['reason'].",
-        "app/services/orchestration/protected_repo_verifier.py:839 vs 432 — 3-tuple unpack on 2-tuple return.",
-        "app/services/orchestration/protected_repo_verifier.py:889-917,1025-1054 — checks observations[0] instead of summing observations across all discovered unittest files.",
-        "app/services/orchestration/work_mode.py:1658-1664 vs app/services/deliverables.py:42 — title/content_summary kwargs raise TypeError inside except Exception.",
+        "app/services/orchestration/working_memory.py:1676-1683 vs deliberate_loop.py:220 \u2014 expect_json + ['reasons'] vs expected_format + ['reason'].",
+        "app/services/orchestration/protected_repo_verifier.py:839 vs 432 \u2014 3-tuple unpack on 2-tuple return.",
+        "app/services/orchestration/protected_repo_verifier.py:889-917,1025-1054 \u2014 checks observations[0] instead of summing observations across all discovered unittest files.",
+        "app/services/orchestration/work_mode.py:1658-1664 vs app/services/deliverables.py:42 \u2014 title/content_summary kwargs raise TypeError inside except Exception.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0022_cross_module_signature_crashes)."
       ],
       "reproduction_steps": [
@@ -1403,7 +1427,9 @@
         "All 4 cross-module contracts execute cleanly with zero TypeError, KeyError, ValueError, or swallowed exceptions."
       ],
       "effort": "S",
-      "priority": "P0"
+      "priority": "P0",
+      "resolved_in_commit": "a89f8b1",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0023",
@@ -1436,13 +1462,13 @@
         "orchestration_plan_revisions",
         "orchestration_events"
       ],
-      "description": "When _evaluate_deliverables() encounters non-passing deliverables in an EVALUATING orchestration run after replan_count >= max_replans (or when autonomy_tier < 2 disallows automatic replanning), it logs an event and returns without transitioning the run out of EVALUATING (neither to AWAITING_APPROVAL, NEEDS_REPLAN, nor BLOCKED/FAILED). BackgroundScheduler then re-evaluates the exact same failing deliverables every 3 seconds forever, flooding orchestration_events and inference/DB I/O! Additionally, planner.edit_plan() calls store_revision() (which commits and marks all previous plan revisions 'superseded') BEFORE validating/materializing tasks—if downstream validation fails, the run is left with zero active plan revisions!",
+      "description": "When _evaluate_deliverables() encounters non-passing deliverables in an EVALUATING orchestration run after replan_count >= max_replans (or when autonomy_tier < 2 disallows automatic replanning), it logs an event and returns without transitioning the run out of EVALUATING (neither to AWAITING_APPROVAL, NEEDS_REPLAN, nor BLOCKED/FAILED). BackgroundScheduler then re-evaluates the exact same failing deliverables every 3 seconds forever, flooding orchestration_events and inference/DB I/O! Additionally, planner.edit_plan() calls store_revision() (which commits and marks all previous plan revisions 'superseded') BEFORE validating/materializing tasks\u2014if downstream validation fails, the run is left with zero active plan revisions!",
       "intended_behavior": "Exhausted or approval-gated evaluation failures must transition the orchestration run deterministically to a quiescent terminal or human-gate state (AWAITING_APPROVAL or FAILED/BLOCKED), and plan revision supersession + task graph replacement must execute inside a single atomic transaction.",
       "observed_behavior": "Runs failing evaluation at max_replans spin in EVALUATING indefinitely on every 3-second scheduler tick, appending unbounded rows to orchestration_events; failed edit_plan() calls corrupt plan revision state.",
       "root_cause": "Missing else/terminal state transition in _evaluate_deliverables() when replanning is exhausted or gated, and separate auto-committing transactions in store_revision() vs edit_plan().",
       "evidence": [
-        "app/services/orchestration/engine.py:1548-1561,1695-1710 — returns from _evaluate_deliverables leaving run['status'] == 'evaluating' when replan cannot proceed.",
-        "app/services/orchestration/planner.py:1155-1164,1400-1413 — store_revision commits UPDATE orchestration_plan_revisions SET status='superseded' prior to task validation."
+        "app/services/orchestration/engine.py:1548-1561,1695-1710 \u2014 returns from _evaluate_deliverables leaving run['status'] == 'evaluating' when replan cannot proceed.",
+        "app/services/orchestration/planner.py:1155-1164,1400-1413 \u2014 store_revision commits UPDATE orchestration_plan_revisions SET status='superseded' prior to task validation."
       ],
       "reproduction_steps": [
         "Advance an orchestration run with a failing deliverable check and max_replans=0 into EVALUATING, then call engine.tick(project_id) three times: run remains in EVALUATING and emits duplicate evaluation failure events on every tick."
@@ -1471,7 +1497,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "authorization_and_operational_recovery",
       "subsystem": "core_control_server",
       "affected_feature": "operator-dashboard-settings-and-backups",
@@ -1490,14 +1516,14 @@
       "data_models": [
         "users"
       ],
-      "description": "Three governance and operational bugs affect backup/restore: (1) restore_backup()'s production overwrite guard verifies session_token via verify_session_token(session_token), which returns any logged-in username without checking role == 'admin' in the users table! (2) Conversely, the documented CLI entrypoint 'python -m app.services.backup restore --allow-production-overwrite' accepts --operator-id on argparse but offers NO --session-token or authority flag and passes session_token=None, operator_authority=None—causing 100% of production CLI restores to fail closed with PermissionError! (3) SnapshotCoordination.write_barrier() (lines 101-129, designed to pause writes during backup/restore) has ZERO callers anywhere in the repository!",
+      "description": "Three governance and operational bugs affect backup/restore: (1) restore_backup()'s production overwrite guard verifies session_token via verify_session_token(session_token), which returns any logged-in username without checking role == 'admin' in the users table! (2) Conversely, the documented CLI entrypoint 'python -m app.services.backup restore --allow-production-overwrite' accepts --operator-id on argparse but offers NO --session-token or authority flag and passes session_token=None, operator_authority=None\u2014causing 100% of production CLI restores to fail closed with PermissionError! (3) SnapshotCoordination.write_barrier() (lines 101-129, designed to pause writes during backup/restore) has ZERO callers anywhere in the repository!",
       "intended_behavior": "Production restore authorization must verify admin role for session tokens AND provide a working authenticated CLI flow (e.g. local admin password / HMAC authority verification when the web server is stopped for restore), while enforcing an exclusive offline/lock check so restore never runs concurrently with an active uvicorn server.",
       "observed_behavior": "Any non-admin user session token passes restore_backup's production guard programmatically, while legitimate operators running the CLI during an outage cannot pass --allow-production-overwrite at all.",
       "root_cause": "CLI argument wiring was not updated when session_token/operator_authority enforcement was added to restore_backup(), verify_session_token() only decodes the signed username cookie, and SnapshotCoordination was scaffolded without wiring.",
       "evidence": [
-        "app/services/backup.py:866-880 — verify_session_token(session_token) checks cookie HMAC signature only, never users.role == 'admin'.",
-        "app/services/backup.py:1124-1167 — CLI parser lacks --session-token / --admin-password / authority generation for restore --allow-production-overwrite.",
-        "CIS callers query on SnapshotCoordination.write_barrier — 0 callers across entire repository."
+        "app/services/backup.py:866-880 \u2014 verify_session_token(session_token) checks cookie HMAC signature only, never users.role == 'admin'.",
+        "app/services/backup.py:1124-1167 \u2014 CLI parser lacks --session-token / --admin-password / authority generation for restore --allow-production-overwrite.",
+        "CIS callers query on SnapshotCoordination.write_barrier \u2014 0 callers across entire repository."
       ],
       "reproduction_steps": [
         "Invoke 'python -m app.services.backup restore <archive> --target-dir <prod_data_dir> --allow-production-overwrite': observe guaranteed PermissionError because CLI cannot supply session_token or operator_authority."
@@ -1517,7 +1543,9 @@
         "Admin role strictly required; CLI production restore functional offline; exclusive lock prevents restoring over a live server."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "a89f8b1",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0025",
@@ -1557,9 +1585,9 @@
       "observed_behavior": "Once disk cache fills (e.g., 512 MB in qc_gpu_worker's RadixSlotRouter or controller sidecar), subsequent matching prompts crash with unhandled ValueError!",
       "root_cause": "PagedKVStore and PrefixRadixTree maintain uncoordinated state without an eviction callback, and ingest_prompt treated a missing backing file on a radix hit as a fatal exception rather than a truncated prefix match.",
       "evidence": [
-        "app/services/paged_kv/store.py:217-235 — _enforce_disk_quota iterates sorted(self.storage_dir.glob('*.kvbin')) and unlinks files with no ref_count check and no radix_tree callback.",
-        "app/services/paged_kv/manager.py:155-160 — raises ValueError('Missing stored page for matched radix block ...') when read_page returns None.",
-        "app/services/paged_kv/hasher.py:474-490 — _prune deletes ancestor nodes even when len(node.children) > 0 after popping one child.",
+        "app/services/paged_kv/store.py:217-235 \u2014 _enforce_disk_quota iterates sorted(self.storage_dir.glob('*.kvbin')) and unlinks files with no ref_count check and no radix_tree callback.",
+        "app/services/paged_kv/manager.py:155-160 \u2014 raises ValueError('Missing stored page for matched radix block ...') when read_page returns None.",
+        "app/services/paged_kv/hasher.py:474-490 \u2014 _prune deletes ancestor nodes even when len(node.children) > 0 after popping one child.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0025_paged_kv_disk_eviction_crash)."
       ],
       "reproduction_steps": [
@@ -1614,14 +1642,14 @@
       "data_models": [
         "pipeline_cluster_stages"
       ],
-      "description": "The pipeline_parallel subsystem is 100% disconnected from live inference and fails on its own SQL schema: (1) get_active_pipeline_topologies() queries 'SELECT id, ..., total_stages, ..., total_layers FROM pipeline_cluster_stages', whereas Migration M19 defines primary key stage_id and has NO id, total_stages, or total_layers columns—raising sqlite3.OperationalError: no such column: id on every call, which 'except Exception: pass' silently swallows to return a hardcoded synthetic benchmark dict! (2) generate_distributed_launch_command() instructs operators to run 'python -m app.services.pipeline_parallel.runner' (which has no __main__ block) and 'python stage1_worker.py' (which does not exist!). (3) Stage1SocketServer defaults to hardcoded auth_secret=b'qwen-collective-stage-hmac-v1', returns completely unsigned JSON egress responses, runs client I/O inline on its single accept thread (1 stalled client blocks all connections), resets replay state on disconnect (60s replay window), crashes with struct.pack OverflowError on float16 > 65504, and skips 4D causal masking when a 2D attention_mask is passed to TransformerStagePartition!",
+      "description": "The pipeline_parallel subsystem is 100% disconnected from live inference and fails on its own SQL schema: (1) get_active_pipeline_topologies() queries 'SELECT id, ..., total_stages, ..., total_layers FROM pipeline_cluster_stages', whereas Migration M19 defines primary key stage_id and has NO id, total_stages, or total_layers columns\u2014raising sqlite3.OperationalError: no such column: id on every call, which 'except Exception: pass' silently swallows to return a hardcoded synthetic benchmark dict! (2) generate_distributed_launch_command() instructs operators to run 'python -m app.services.pipeline_parallel.runner' (which has no __main__ block) and 'python stage1_worker.py' (which does not exist!). (3) Stage1SocketServer defaults to hardcoded auth_secret=b'qwen-collective-stage-hmac-v1', returns completely unsigned JSON egress responses, runs client I/O inline on its single accept thread (1 stalled client blocks all connections), resets replay state on disconnect (60s replay window), crashes with struct.pack OverflowError on float16 > 65504, and skips 4D causal masking when a 2D attention_mask is passed to TransformerStagePartition!",
       "intended_behavior": "get_active_pipeline_topologies() must query actual M19 columns without silent bare-except masking, UI launch commands must reflect real entrypoints (or clearly label pipeline_parallel as an experimental prototype), and Stage1SocketServer must require an explicit cryptographic secret, sign egress frames, handle clients off the accept loop, and preserve causal masking.",
       "observed_behavior": "DB-persisted pipeline stages can never be loaded; operator UI displays non-existent CLI commands; and the experimental transport/server code has severe security, framing, and causal-mask bugs if ever enabled.",
       "root_cause": "M19 table columns and topology.py SQL were authored out of sync and masked by a synthetic fallback inside 'except Exception: pass'.",
       "evidence": [
-        "app/services/pipeline_parallel/topology.py:150-186 vs app/migrations.py:2220-2233 — SELECT id, total_stages, total_layers vs M19 columns (stage_id, pipeline_name, stage_index, ...).",
-        "app/services/inference.py:356-361 — references non-existent stage1_worker.py and CLI-less runner module.",
-        "app/services/pipeline_parallel/stage1_server.py:27,131-234 — hardcoded default HMAC key, single-thread blocking _serve_loop, unsigned JSON response, release_session on disconnect.",
+        "app/services/pipeline_parallel/topology.py:150-186 vs app/migrations.py:2220-2233 \u2014 SELECT id, total_stages, total_layers vs M19 columns (stage_id, pipeline_name, stage_index, ...).",
+        "app/services/inference.py:356-361 \u2014 references non-existent stage1_worker.py and CLI-less runner module.",
+        "app/services/pipeline_parallel/stage1_server.py:27,131-234 \u2014 hardcoded default HMAC key, single-thread blocking _serve_loop, unsigned JSON response, release_session on disconnect.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0026_pipeline_parallel_schema_mismatch): 'no such column: id'."
       ],
       "reproduction_steps": [
@@ -1679,14 +1707,14 @@
         "route:control_server:POST:/api/v1/chat/deliberate"
       ],
       "data_models": [],
-      "description": "In Python's sqlite3 module, 'with sqlite3.connect(...) as conn:' commits or rolls back transactions on __exit__ but DOES NOT CLOSE the connection! AST scan across app/ confirmed 31 'with get_db_connection() as conn:' sites (in context_packet.py [1], infrastructure.py [15], learning.py [4], metrics.py [5], proposals.py [6]) that never call conn.close(), plus 50+ bare 'conn = get_db_connection()' sites (in inference.py [14], routes/chat.py [5], observatory/analytics.py [11], tasks.py [10], machine_registry.py [9], vps.py [5]) that close conn without try/finally—leaking open SQLite handles and blocking WAL checkpoints/file replacement on Windows whenever an exception occurs or before GC runs! Additionally, async def handlers (such as POST /projects/{id}/research/run at routes/research.py:89 calling synchronous ResearchManager.execute_research_run(), and routes/chat.py running synchronous SQLite + filesystem context assembly) execute multi-second blocking I/O directly on the single asyncio event loop thread.",
+      "description": "In Python's sqlite3 module, 'with sqlite3.connect(...) as conn:' commits or rolls back transactions on __exit__ but DOES NOT CLOSE the connection! AST scan across app/ confirmed 31 'with get_db_connection() as conn:' sites (in context_packet.py [1], infrastructure.py [15], learning.py [4], metrics.py [5], proposals.py [6]) that never call conn.close(), plus 50+ bare 'conn = get_db_connection()' sites (in inference.py [14], routes/chat.py [5], observatory/analytics.py [11], tasks.py [10], machine_registry.py [9], vps.py [5]) that close conn without try/finally\u2014leaking open SQLite handles and blocking WAL checkpoints/file replacement on Windows whenever an exception occurs or before GC runs! Additionally, async def handlers (such as POST /projects/{id}/research/run at routes/research.py:89 calling synchronous ResearchManager.execute_research_run(), and routes/chat.py running synchronous SQLite + filesystem context assembly) execute multi-second blocking I/O directly on the single asyncio event loop thread.",
       "intended_behavior": "Every database connection must be closed deterministically via contextlib.closing(get_db_connection()) or db_transaction() / try..finally: conn.close(), and long-running synchronous network/LLM/SQLite work inside async def endpoints must be offloaded via starlette.concurrency.run_in_threadpool (or standard def endpoints).",
-      "observed_behavior": "Open SQLite file handles accumulate under load or error paths (preventing WAL truncation and causing PermissionError / database is locked on Windows), and a single synchronous web research run freezes the entire FastAPI web UI and worker heartbeat APIs for 15–60+ seconds.",
+      "observed_behavior": "Open SQLite file handles accumulate under load or error paths (preventing WAL truncation and causing PermissionError / database is locked on Windows), and a single synchronous web research run freezes the entire FastAPI web UI and worker heartbeat APIs for 15\u201360+ seconds.",
       "root_cause": "Common Python sqlite3 pitfall assuming sqlite3.Connection.__exit__ closes the socket/file handle, combined with calling synchronous services inside async def FastAPI routes.",
       "evidence": [
         "Coordinator AST audit across app/: 31 'with get_db_connection() as conn:' blocks without contextlib.closing() or conn.close().",
-        "app/services/inference.py (14 sites), app/services/observatory/analytics.py (11 sites), app/services/tasks.py (10 sites) — conn.close() at end of function without try/finally.",
-        "app/routes/research.py:89 — async def trigger_project_research_run calls mgr.execute_research_run(...) synchronously on the event loop."
+        "app/services/inference.py (14 sites), app/services/observatory/analytics.py (11 sites), app/services/tasks.py (10 sites) \u2014 conn.close() at end of function without try/finally.",
+        "app/routes/research.py:89 \u2014 async def trigger_project_research_run calls mgr.execute_research_run(...) synchronously on the event loop."
       ],
       "reproduction_steps": [
         "Trigger POST /projects/{id}/research/run while polling GET /health concurrently: the event loop stalls until synchronous web search and fetching complete.",
@@ -1715,7 +1743,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "runtime_crash_input_sanitization",
       "subsystem": "artifacts_deliverables",
       "affected_feature": "cas-artifacts-and-deliverables",
@@ -1739,7 +1767,7 @@
       "observed_behavior": "Entering 'report.pdf' or '2026-12' into the /deliverables search box or GET /api/v1/artifacts?q=report.pdf immediately crashes with unhandled 'sqlite3.OperationalError: fts5: syntax error near \".\"' (HTTP 500).",
       "root_cause": "Unlike knowledge_store.py and file_ingestion.py (which added _fts_safe_query tokenizers), artifacts/service.py:609 passed raw user input + '*' directly into SQLite FTS5 MATCH.",
       "evidence": [
-        "app/services/artifacts/service.py:605-615 — executes 'SELECT artifact_id FROM artifacts_fts WHERE artifacts_fts MATCH ?' with (f'{sq}*',).",
+        "app/services/artifacts/service.py:605-615 \u2014 executes 'SELECT artifact_id FROM artifacts_fts WHERE artifacts_fts MATCH ?' with (f'{sq}*',).",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0028_artifacts_fts_syntax_500): list_artifacts(search_query='report.pdf') raised 'sqlite3.OperationalError: fts5: syntax error near \".\"'."
       ],
       "reproduction_steps": [
@@ -1759,7 +1787,9 @@
         "Arbitrary punctuation in artifact search queries never raises sqlite3.OperationalError."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0029",
@@ -1768,7 +1798,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_authentication_hardening",
       "subsystem": "auth_security",
       "affected_feature": "auth-and-session-security",
@@ -1793,12 +1823,12 @@
       "data_models": [
         "users"
       ],
-      "description": "While POST /login enforces PBKDF2/bcrypt password hashing, constant-time verification, and 5-attempt IP rate-limiting (app/routes/auth.py), six API routers independently authenticate requests via 'if token == settings.admin_password:'—using Python's non-constant-time '==' operator with zero failed-attempt rate limiting or lockout, and relying on the initial env var even after an admin rotates their password in the users table!",
+      "description": "While POST /login enforces PBKDF2/bcrypt password hashing, constant-time verification, and 5-attempt IP rate-limiting (app/routes/auth.py), six API routers independently authenticate requests via 'if token == settings.admin_password:'\u2014using Python's non-constant-time '==' operator with zero failed-attempt rate limiting or lockout, and relying on the initial env var even after an admin rotates their password in the users table!",
       "intended_behavior": "Programmatic API authentication must use dedicated revocable high-entropy API tokens (or centralized constant-time hmac.compare_digest verification with shared failed-auth rate limiting) rather than comparing raw admin passwords with '==' in 6 separate routers.",
       "observed_behavior": "Attackers reaching any of the 6 API prefixes can brute-force settings.admin_password at thousands of requests per second bypassing /login's 5-attempt lockout, exploit timing side-channels on '==', and continue authenticating with stale env passwords after DB password rotation.",
       "root_cause": "Ad-hoc Bearer fallback ('token == settings.admin_password') was copy-pasted across 6 route modules instead of calling a single centralized auth dependency in app/auth.py.",
       "evidence": [
-        "app/routes/orchestration.py:41, deliverables.py:43, chat.py:504, knowledge.py:236, observatory.py:38, inference.py:220 — 'if settings.admin_password and token == settings.admin_password:'."
+        "app/routes/orchestration.py:41, deliverables.py:43, chat.py:504, knowledge.py:236, observatory.py:38, inference.py:220 \u2014 'if settings.admin_password and token == settings.admin_password:'."
       ],
       "reproduction_steps": [
         "Send 20 rapid requests with invalid Authorization: Bearer guesses to GET /api/v1/observatory/overview: none trigger the 5-attempt IP rate limiter enforced on POST /login."
@@ -1816,7 +1846,9 @@
         "Zero raw '== settings.admin_password' comparisons in route files; failed Bearer attempts are rate-limited."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "2235a1c",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0030",
@@ -1860,16 +1892,16 @@
         "knowledge_records",
         "tasks"
       ],
-      "description": "Full template-to-route contract inspection uncovered five broken production UI workflows: (1) GET /observatory omits csrf_token from its TemplateResponse context, so base.html renders <meta name=\"csrf-token\" content=\"\">—causing 100% of 'Acknowledge' alert clicks in observatory.html to fail with HTTP 403 CSRF error AND breaking the topbar Sign Out form on /observatory! Also observatory.html:1031 interpolates unescaped '{{ active_tab }}' in JS and fails to load non-overview tab data on ?tab= deep links, while line 629 interpolates onclick=\"acknowledgeAlert('{{ a.id }}')\". (2) projects/detail.html:1011 submits <form action=\"/knowledge/promote/{{ k.id }}\"> which returns HTTP 404 (actual route is POST /projects/{project_id}/knowledge/{record_id}/promote). (3) knowledge/index.html's '+ Add Knowledge Record' modal omits project_id, and routes/knowledge.py:155 silently redirects without inserting anything when project_id is empty (100% silent no-op!). (4) tasks/index.html filter tabs link to /tasks?status=in_progress while routes/tasks.py:22 expects query param status_filter, ignoring ?status= completely! (5) routes/deliverables.py and routes/research.py omit current_user from template context (hiding the topbar user/Sign Out button), swallow ?msg=/error= banners on /deliverables/{id}, and let common.NotFound crash GET /projects/{id}/research with HTTP 500 instead of 404!",
+      "description": "Full template-to-route contract inspection uncovered five broken production UI workflows: (1) GET /observatory omits csrf_token from its TemplateResponse context, so base.html renders <meta name=\"csrf-token\" content=\"\">\u2014causing 100% of 'Acknowledge' alert clicks in observatory.html to fail with HTTP 403 CSRF error AND breaking the topbar Sign Out form on /observatory! Also observatory.html:1031 interpolates unescaped '{{ active_tab }}' in JS and fails to load non-overview tab data on ?tab= deep links, while line 629 interpolates onclick=\"acknowledgeAlert('{{ a.id }}')\". (2) projects/detail.html:1011 submits <form action=\"/knowledge/promote/{{ k.id }}\"> which returns HTTP 404 (actual route is POST /projects/{project_id}/knowledge/{record_id}/promote). (3) knowledge/index.html's '+ Add Knowledge Record' modal omits project_id, and routes/knowledge.py:155 silently redirects without inserting anything when project_id is empty (100% silent no-op!). (4) tasks/index.html filter tabs link to /tasks?status=in_progress while routes/tasks.py:22 expects query param status_filter, ignoring ?status= completely! (5) routes/deliverables.py and routes/research.py omit current_user from template context (hiding the topbar user/Sign Out button), swallow ?msg=/error= banners on /deliverables/{id}, and let common.NotFound crash GET /projects/{id}/research with HTTP 500 instead of 404!",
       "intended_behavior": "All SSR HTML responses must pass standard base.html context (current_user, csrf_token), template forms/fetch calls/query params must match exact backend route paths and parameter names, and missing project IDs must return HTTP 404.",
       "observed_behavior": "Operators cannot acknowledge Observatory alerts or sign out from /observatory, promoting knowledge from project detail 404s, adding a knowledge record from /knowledge silently drops user input, task status filter tabs do nothing, and topbar navigation breaks on /deliverables and /projects/{id}/research.",
       "root_cause": "Lack of a shared render_template(request, name, ctx) helper injecting current_user and csrf_token, plus unverified HTML form/query contracts.",
       "evidence": [
-        "app/routes/observatory.py:81-90 — TemplateResponse context omits csrf_token.",
-        "app/templates/projects/detail.html:1011 — action=\"/knowledge/promote/{{ k.id }}\" (0 matching routes in CIS route registry).",
-        "app/templates/knowledge/index.html:440-489 vs app/routes/knowledge.py:149-163 — form omits project_id; handler skips creation when not project_id.",
-        "app/templates/tasks/index.html:25-39 vs app/routes/tasks.py:22 — ?status= vs status_filter: Optional[str] = None.",
-        "app/routes/deliverables.py:230,302 & app/routes/research.py:61,75 — missing current_user; unhandled common.NotFound."
+        "app/routes/observatory.py:81-90 \u2014 TemplateResponse context omits csrf_token.",
+        "app/templates/projects/detail.html:1011 \u2014 action=\"/knowledge/promote/{{ k.id }}\" (0 matching routes in CIS route registry).",
+        "app/templates/knowledge/index.html:440-489 vs app/routes/knowledge.py:149-163 \u2014 form omits project_id; handler skips creation when not project_id.",
+        "app/templates/tasks/index.html:25-39 vs app/routes/tasks.py:22 \u2014 ?status= vs status_filter: Optional[str] = None.",
+        "app/routes/deliverables.py:230,302 & app/routes/research.py:61,75 \u2014 missing current_user; unhandled common.NotFound."
       ],
       "reproduction_steps": [
         "Open GET /observatory and click Acknowledge on any active alert (or Sign Out): observe HTTP 403 Forbidden due to empty CSRF token.",
@@ -1927,14 +1959,14 @@
         "projects",
         "ingested_files"
       ],
-      "description": "Five defects affect app/routes/chat.py: (1) In standalone chat sessions (project_id=None), _assemble_context_for_query() calls file_ingestion.query_ingested_files_context(project_id=None) and knowledge_store.search_knowledge_records(project_id=None), injecting private uploaded file excerpts and private knowledge records from ALL projects into unrelated chat prompts! (2) Opening GET /chat with no session_id attaches every user to the shared literal 'default-session' row (and chat_sessions has no user ownership column or IDOR check); (3) when inference fails, send_message saves the user message to chat_messages, drops the assistant turn, and clears the input box without retry—permanently stranding the prompt; (4) GET /chat and GET /chat/context-preview mutate SQLite state on HTTP GET; and (5) POST /api/v1/chat/deliberate crashes with HTTP 500 on non-dict JSON (e.g. '[]'), allows unbounded max_steps / multi-megabyte prompt strings, and leaves half-created orphan projects on mid-flight exceptions.",
+      "description": "Five defects affect app/routes/chat.py: (1) In standalone chat sessions (project_id=None), _assemble_context_for_query() calls file_ingestion.query_ingested_files_context(project_id=None) and knowledge_store.search_knowledge_records(project_id=None), injecting private uploaded file excerpts and private knowledge records from ALL projects into unrelated chat prompts! (2) Opening GET /chat with no session_id attaches every user to the shared literal 'default-session' row (and chat_sessions has no user ownership column or IDOR check); (3) when inference fails, send_message saves the user message to chat_messages, drops the assistant turn, and clears the input box without retry\u2014permanently stranding the prompt; (4) GET /chat and GET /chat/context-preview mutate SQLite state on HTTP GET; and (5) POST /api/v1/chat/deliberate crashes with HTTP 500 on non-dict JSON (e.g. '[]'), allows unbounded max_steps / multi-megabyte prompt strings, and leaves half-created orphan projects on mid-flight exceptions.",
       "intended_behavior": "Standalone chat sessions must restrict retrieval strictly to collective knowledge and explicitly session-bound files, sessions must be isolated per authenticated user with unique UUIDs, failed inference calls must preserve/retry user prompts cleanly, GET routes must be idempotent, and chat_deliberate_api must validate dict payloads and bound max_steps (1..12) and prompt length.",
       "observed_behavior": "Standalone chat leaks cross-project ingested documents and private knowledge; concurrent operators share 'default-session'; backend timeouts silently eat user prompts; and '[]' bodies crash /api/v1/chat/deliberate with AttributeError 500.",
       "root_cause": "Passing project_id=None into helpers that treat None as 'no WHERE filter' (rather than 'global/session-only scope'), combined with hardcoded 'default-session' fallback and unvalidated request.json() shapes.",
       "evidence": [
-        "app/routes/chat.py:118-145 — calls query_ingested_files_context(project_id=None) and search_knowledge_records(..., project_id=None) when session has no project.",
-        "app/routes/chat.py:290,355 — defaults session_id to literal 'default-session' with no owner check.",
-        "app/routes/chat.py:518-522,680-755 — raw await request.json() assumed to be dict; max_steps unbounded."
+        "app/routes/chat.py:118-145 \u2014 calls query_ingested_files_context(project_id=None) and search_knowledge_records(..., project_id=None) when session has no project.",
+        "app/routes/chat.py:290,355 \u2014 defaults session_id to literal 'default-session' with no owner check.",
+        "app/routes/chat.py:518-522,680-755 \u2014 raw await request.json() assumed to be dict; max_steps unbounded."
       ],
       "reproduction_steps": [
         "Ingest a confidential XLSX into Project A, then open a standalone chat session (no project selected) and ask about keywords in that XLSX: excerpts from Project A's file are injected into the LLM system prompt.",
@@ -1990,8 +2022,8 @@
       "observed_behavior": "Canonical M13 deliverables/artifacts never appear in context packets; legacy quarantined/unconfined paths can be read directly into prompts; projects without decisions lose matched artifacts; and 3,500-token chat packets drop all project decisions and deliverables wholesale.",
       "root_cause": "context_packet.py was never migrated from pre-M13 artifact_metadata to the M13 CAS artifacts schema and used coarse section-level pruning without accounting for wrapper overhead.",
       "evidence": [
-        "app/services/context_packet.py:186-217 — queries legacy artifact_metadata with open(storage_path), no path confinement or validation_status check, and gates dec_lines on 'if (decisions or all_deliverables)'.",
-        "app/services/context_packet.py:386-427 — omits header/comment/footer tokens from total_estimated and drops whole Priority-4 section on budget overflow."
+        "app/services/context_packet.py:186-217 \u2014 queries legacy artifact_metadata with open(storage_path), no path confinement or validation_status check, and gates dec_lines on 'if (decisions or all_deliverables)'.",
+        "app/services/context_packet.py:386-427 \u2014 omits header/comment/footer tokens from total_estimated and drops whole Priority-4 section on budget overflow."
       ],
       "reproduction_steps": [
         "Create a project with 1 decision and 3 large legacy artifacts (15,000 chars total) and call build_project_context_packet(project_id, token_budget=3500): observe the entire Decisions & Deliverables section (including the decision!) dropped, or final_tokens exceeding token_budget on tight budgets."
@@ -2044,15 +2076,15 @@
         "infrastructure_verifications",
         "tasks"
       ],
-      "description": "Four routing and protocol bugs degrade inference execution: (1) For non-Ollama OpenAI-compatible backends (llama.cpp, vLLM, OpenAI, LiteLLM), send_chat_completion() sends '/v1/chat/completions' WITHOUT 'model' when backend['model_name'] is blank and injects non-standard top-level keys ('request_id', 'tenant_id') that strict OpenAI schemas reject with HTTP 400/422! (2) send_chat_completion_sync() spins up a ThreadPoolExecutor per call when an event loop is active and calls fut.result(timeout=timeout+5)—leaving orphan background threads running on timeout and timing out early instead of letting backend failover finish! (3) model_router.verify_node_model_capability() and eligible_nodes() store/query 'model_inference_probe' keyed ONLY by node_id without filtering by model—so probing qwen2.5:0.5b falsely marks unprobed qwen2.5:32b verified on that node (and opens N+1 SQLite connections per node on every tick)! (4) WorkerOllamaProvider.poll() immediately calls tasks_svc.update_task(task_id, status='cancelled') when deadline expires, overwriting its own 'timeout' distinction on any subsequent check!",
+      "description": "Four routing and protocol bugs degrade inference execution: (1) For non-Ollama OpenAI-compatible backends (llama.cpp, vLLM, OpenAI, LiteLLM), send_chat_completion() sends '/v1/chat/completions' WITHOUT 'model' when backend['model_name'] is blank and injects non-standard top-level keys ('request_id', 'tenant_id') that strict OpenAI schemas reject with HTTP 400/422! (2) send_chat_completion_sync() spins up a ThreadPoolExecutor per call when an event loop is active and calls fut.result(timeout=timeout+5)\u2014leaving orphan background threads running on timeout and timing out early instead of letting backend failover finish! (3) model_router.verify_node_model_capability() and eligible_nodes() store/query 'model_inference_probe' keyed ONLY by node_id without filtering by model\u2014so probing qwen2.5:0.5b falsely marks unprobed qwen2.5:32b verified on that node (and opens N+1 SQLite connections per node on every tick)! (4) WorkerOllamaProvider.poll() immediately calls tasks_svc.update_task(task_id, status='cancelled') when deadline expires, overwriting its own 'timeout' distinction on any subsequent check!",
       "intended_behavior": "OpenAI-compatible requests must include a valid 'model' string and only standard body fields (passing request_id/tenant_id via HTTP headers X-Request-ID / X-Tenant-ID for non-qc_gpu_worker endpoints), node model verification must be keyed by (node_id, model) in a single batched query, and timed-out worker inference tasks must preserve timeout provenance.",
       "observed_behavior": "Strict OpenAI/vLLM endpoints reject Qwen Collective chat payloads with HTTP 400/422; single-model probes misclassify all models on a multi-model worker; and timed-out orchestrated LLM tasks lose timeout classification.",
       "root_cause": "qc_gpu_worker custom body fields were sent unconditionally to all non-Ollama backends, capability verification reused a single cap-{node_id}-inference row for all models, and poll() mutated task status to 'cancelled' without recording timeout reason.",
       "evidence": [
-        "app/services/inference.py:569-581 — omits 'model' when not model_name and injects top-level 'request_id' and 'tenant_id'.",
-        "app/services/inference.py:677-682 — ThreadPoolExecutor per sync call with fut.result(timeout=timeout + 5).",
-        "app/services/orchestration/model_router.py:140-150 vs 199-208 — queries infrastructure_verifications by node_id only, ignoring model.",
-        "app/services/orchestration/model_router.py:385-398 — sets task status='cancelled' on wall-clock timeout."
+        "app/services/inference.py:569-581 \u2014 omits 'model' when not model_name and injects top-level 'request_id' and 'tenant_id'.",
+        "app/services/inference.py:677-682 \u2014 ThreadPoolExecutor per sync call with fut.result(timeout=timeout + 5).",
+        "app/services/orchestration/model_router.py:140-150 vs 199-208 \u2014 queries infrastructure_verifications by node_id only, ignoring model.",
+        "app/services/orchestration/model_router.py:385-398 \u2014 sets task status='cancelled' on wall-clock timeout."
       ],
       "reproduction_steps": [
         "Register a multi-model node hosting ['qwen2.5:0.5b', 'qwen2.5:32b'], run verify_node_model_capability(node_id, 'qwen2.5:0.5b'), and call eligible_nodes(model='qwen2.5:32b'): observe unprobed 32b treated as verified."
@@ -2109,15 +2141,15 @@
         "research_sources",
         "research_claims"
       ],
-      "description": "Multiple internal contract mismatches impair the research quality pipeline: (1) CoverageEvaluator reads s.get('quality_score', 0.5) while research_sources stores 'reliability_score' (making high_quality_sources count wrong) and compares status in ('SUPPORTED', 'VERIFIED') while excluding 'CORROBORATED' (so strongly corroborated multi-source runs report artificially low verified_claims_ratio!), while planner.py checks lowercase c.get('verification_status') == 'insufficient_evidence' against mixed-case dicts; (2) entailment.py uses regex r'\\b(?:\\$|USD...)' to detect monetary values—because '$' is a non-word character, '\\b\\$500' NEVER matches after whitespace, completely disabling dollar-amount numeric contradiction checks (and predicate mismatch lacks basic stemming so 'increased' vs 'increases' false-fails)! (3) SourceRegistry.get_source_versions(canonical_url) omits WHERE project_id = ?, leaking fetched source text across projects; and (4) ResearchSecurityScanner (security.py) and ResearchTelemetryService (telemetry.py) have 0 production callers, feedback.py's install_feedback_schema() is never run in app/migrations.py, and vps_agent/research_runtime/runtime-manifest.json has stale SHA-256 hashes!",
+      "description": "Multiple internal contract mismatches impair the research quality pipeline: (1) CoverageEvaluator reads s.get('quality_score', 0.5) while research_sources stores 'reliability_score' (making high_quality_sources count wrong) and compares status in ('SUPPORTED', 'VERIFIED') while excluding 'CORROBORATED' (so strongly corroborated multi-source runs report artificially low verified_claims_ratio!), while planner.py checks lowercase c.get('verification_status') == 'insufficient_evidence' against mixed-case dicts; (2) entailment.py uses regex r'\\b(?:\\$|USD...)' to detect monetary values\u2014because '$' is a non-word character, '\\b\\$500' NEVER matches after whitespace, completely disabling dollar-amount numeric contradiction checks (and predicate mismatch lacks basic stemming so 'increased' vs 'increases' false-fails)! (3) SourceRegistry.get_source_versions(canonical_url) omits WHERE project_id = ?, leaking fetched source text across projects; and (4) ResearchSecurityScanner (security.py) and ResearchTelemetryService (telemetry.py) have 0 production callers, feedback.py's install_feedback_schema() is never run in app/migrations.py, and vps_agent/research_runtime/runtime-manifest.json has stale SHA-256 hashes!",
       "intended_behavior": "Coverage, planner, and entailment modules must share canonical field names and status enums, currency extraction must match '$500' after whitespace/punctuation, source version queries must scope by project_id, prompt-injection scanning must run on fetched web text, and runtime manifests/schemas must be synchronized.",
       "observed_behavior": "Multi-source corroborated claims depress coverage ratios; '$500' vs '$900' dollar contradictions slip past numeric entailment; get_source_versions leaks cross-project URLs; and ResearchSecurityScanner never executes on scraped pages.",
       "root_cause": "Independent module authoring across research increments without end-to-end integration tests asserting field/regex parity.",
       "evidence": [
-        "app/services/research/coverage.py:39,112 — reads quality_score (column is reliability_score) and omits CORROBORATED.",
-        "app/services/research/entailment.py:102 — r'\\b\\$' fails after space because both space and '$' are non-word characters.",
-        "app/services/research/sources.py:302-313 — SELECT * FROM research_sources WHERE canonical_url = ? without project_id filter.",
-        "CIS callers query — ResearchSecurityScanner and ResearchTelemetryService have 0 non-test callers."
+        "app/services/research/coverage.py:39,112 \u2014 reads quality_score (column is reliability_score) and omits CORROBORATED.",
+        "app/services/research/entailment.py:102 \u2014 r'\\b\\$' fails after space because both space and '$' are non-word characters.",
+        "app/services/research/sources.py:302-313 \u2014 SELECT * FROM research_sources WHERE canonical_url = ? without project_id filter.",
+        "CIS callers query \u2014 ResearchSecurityScanner and ResearchTelemetryService have 0 non-test callers."
       ],
       "reproduction_steps": [
         "Evaluate re.findall(r'\\b\\$\\d+', 'Cost is $500 today') in Python: returns [] (empty list)!"
@@ -2176,15 +2208,15 @@
         "work_workspace_leases",
         "orchestration_approvals"
       ],
-      "description": "Five logic and policy gaps span Standing Watch, Work Mode, and Planner: (1) Standing Watch's downstream_action='trigger_work_session' logs an event on the linked work_session without invalidating completed steps or re-queuing/advancing the session (100% no-op on completed sessions!); (2) Work Mode web_retrieve_snapshot allows '$ref:step.url' to bypass compile-time https:// and allowed_domains checks (and runtime check_domain_allowed lacks https:// enforcement, while standing_watch._local_ssrf_fetch uses ResearchSecurityPolicy allowing 302 HTTPS->HTTP plaintext downgrade); (3) advance_work_session checks approval_manager.has_approval(..., 'action', next_key) keyed ONLY by task_key without binding to resolved_inputs/argv/rel_path digest—so replan_work_session or upstream '$ref:' mutations reuse old approvals for completely altered commands/files (and compile_compositional_dag scores '$ref:...' rel_paths as non-sensitive Tier 1!); (4) _execute_workspace_write_step and _execute_multifile_apply_step read lease.get('include_globs') instead of DB column 'include_globs_json' (always None), corrupting latest_manifest_json and firing false-positive deletions on the next scan; and (5) planner.py:618 gates mandatory deliverable task-coverage validation on 'if required_deliverables and not deliverables:'—which is ALWAYS False whenever project deliverables exist, plus software fallback template references 't3' while defining only ['t1', 't2']!",
+      "description": "Five logic and policy gaps span Standing Watch, Work Mode, and Planner: (1) Standing Watch's downstream_action='trigger_work_session' logs an event on the linked work_session without invalidating completed steps or re-queuing/advancing the session (100% no-op on completed sessions!); (2) Work Mode web_retrieve_snapshot allows '$ref:step.url' to bypass compile-time https:// and allowed_domains checks (and runtime check_domain_allowed lacks https:// enforcement, while standing_watch._local_ssrf_fetch uses ResearchSecurityPolicy allowing 302 HTTPS->HTTP plaintext downgrade); (3) advance_work_session checks approval_manager.has_approval(..., 'action', next_key) keyed ONLY by task_key without binding to resolved_inputs/argv/rel_path digest\u2014so replan_work_session or upstream '$ref:' mutations reuse old approvals for completely altered commands/files (and compile_compositional_dag scores '$ref:...' rel_paths as non-sensitive Tier 1!); (4) _execute_workspace_write_step and _execute_multifile_apply_step read lease.get('include_globs') instead of DB column 'include_globs_json' (always None), corrupting latest_manifest_json and firing false-positive deletions on the next scan; and (5) planner.py:618 gates mandatory deliverable task-coverage validation on 'if required_deliverables and not deliverables:'\u2014which is ALWAYS False whenever project deliverables exist, plus software fallback template references 't3' while defining only ['t1', 't2']!",
       "intended_behavior": "Watch triggers must create or re-queue an actionable Work Mode run; runtime URLs resolved via $ref: must enforce https:// and allowed_domains on every redirect hop; Work Mode action approvals must bind to SHA-256(resolved_inputs); post-write manifests must parse include_globs_json/exclude_globs_json; and planner deliverable coverage checks must run whenever project deliverables exist.",
       "observed_behavior": "Watch-triggered Work sessions do nothing; $ref: URLs bypass domain/HTTPS policies; replanned steps inherit stale human approvals; custom workspace globs spuriously report excluded files as deleted after every write; and LLM plans omitting mandatory project deliverables pass planner validation.",
       "root_cause": "Compile-time-only validation of dynamic $ref: inputs, task_key-only approval keys, raw SQLite column name mismatch ('include_globs_json' vs 'include_globs'), and inverted boolean 'and not deliverables' guard in planner.py.",
       "evidence": [
-        "app/services/orchestration/standing_watch.py:1100-1123 — trigger_work_session writes an informational event without resetting/advancing work_sessions.",
-        "app/services/orchestration/work_mode.py:1105 & compositional_dag.py:457,731 — has_approval keyed solely on next_key; $ref: bypasses compile-time is_sensitive_path and https:// check.",
-        "app/services/orchestration/work_mode.py:1490-1491,1805-1806 vs 2077-2078 — reads lease.get('include_globs') instead of jload(lease.get('include_globs_json')).",
-        "app/services/orchestration/planner.py:559-585,618 — software template dangling 't3' dependency and 'if required_deliverables and not deliverables:' dead guard."
+        "app/services/orchestration/standing_watch.py:1100-1123 \u2014 trigger_work_session writes an informational event without resetting/advancing work_sessions.",
+        "app/services/orchestration/work_mode.py:1105 & compositional_dag.py:457,731 \u2014 has_approval keyed solely on next_key; $ref: bypasses compile-time is_sensitive_path and https:// check.",
+        "app/services/orchestration/work_mode.py:1490-1491,1805-1806 vs 2077-2078 \u2014 reads lease.get('include_globs') instead of jload(lease.get('include_globs_json')).",
+        "app/services/orchestration/planner.py:559-585,618 \u2014 software template dangling 't3' dependency and 'if required_deliverables and not deliverables:' dead guard."
       ],
       "reproduction_steps": [
         "Approve task_key='cmd1' in a Work session, call replan_work_session changing cmd1's argv to a different Tier-2 command with the same task_key='cmd1', and call advance_work_session: executes without re-approval."
@@ -2240,14 +2272,14 @@
         "project_epistemic_items",
         "project_epistemic_fts"
       ],
-      "description": "Three defects were uncovered in file_ingestion.py: (1) _strip_rtf_to_text converts RTF \\uN escapes (which Microsoft Word emits as UTF-16 surrogate pairs like \\u-10240? -> 0xD800 for emoji/non-BMP characters) via chr(code), embedding lone surrogates that immediately crash _sanitize_section's san_txt.encode('utf-8') with an unhandled UnicodeEncodeError (HTTP 500)! (2) _open_verified_zip enforces the 80 MiB / 32 MiB uncompressed limits solely by trusting info.file_size in the untrusted ZIP central directory header, after which _parse_xlsx/_parse_docx/_parse_odt call unbounded zf.read(member)—which in Python zipfile decompresses the entire multi-GiB raw deflate stream into RAM before checking header sizes! (3) delete_ingested_file() deletes rows from ingested_files and ingested_files_fts, but NEVER unlinks unreferenced storage_path blobs on disk and NEVER retracts/supersedes the project_epistemic_items + project_epistemic_fts row created by _bind_ingested_file_to_working_memory, leaving deleted file excerpts active in project Working Memory!",
+      "description": "Three defects were uncovered in file_ingestion.py: (1) _strip_rtf_to_text converts RTF \\uN escapes (which Microsoft Word emits as UTF-16 surrogate pairs like \\u-10240? -> 0xD800 for emoji/non-BMP characters) via chr(code), embedding lone surrogates that immediately crash _sanitize_section's san_txt.encode('utf-8') with an unhandled UnicodeEncodeError (HTTP 500)! (2) _open_verified_zip enforces the 80 MiB / 32 MiB uncompressed limits solely by trusting info.file_size in the untrusted ZIP central directory header, after which _parse_xlsx/_parse_docx/_parse_odt call unbounded zf.read(member)\u2014which in Python zipfile decompresses the entire multi-GiB raw deflate stream into RAM before checking header sizes! (3) delete_ingested_file() deletes rows from ingested_files and ingested_files_fts, but NEVER unlinks unreferenced storage_path blobs on disk and NEVER retracts/supersedes the project_epistemic_items + project_epistemic_fts row created by _bind_ingested_file_to_working_memory, leaving deleted file excerpts active in project Working Memory!",
       "intended_behavior": "RTF surrogate pairs must decode cleanly (or replace lone surrogates with U+FFFD without crashing), ZIP entry reads must enforce streaming byte caps independent of spoofable ZIP headers, and deleting an ingested file must clean up unreferenced disk blobs and retract its working-memory epistemic item.",
-      "observed_behavior": "Uploading any Word-exported .rtf containing emoji crashes with HTTP 500; a 1–25 MiB spoofed-header .docx/.xlsx/.odt zip bomb can OOM-kill the controller; and deleted confidential files remain active in Working Memory packets.",
+      "observed_behavior": "Uploading any Word-exported .rtf containing emoji crashes with HTTP 500; a 1\u201325 MiB spoofed-header .docx/.xlsx/.odt zip bomb can OOM-kill the controller; and deleted confidential files remain active in Working Memory packets.",
       "root_cause": "Python chr() permits 0xD800..0xDFFF surrogates while UTF-8 encoding forbids them; zipfile.ZipInfo.file_size is attacker-controlled metadata; and delete_ingested_file predated working-memory epistemic binding.",
       "evidence": [
-        "app/services/orchestration/file_ingestion.py:874-883,279 — chr(code) accepts 0xD800..0xDFFF; san_txt.encode('utf-8') raises UnicodeEncodeError.",
-        "app/services/orchestration/file_ingestion.py:296-335,379,429,705,1129 — checks info.file_size then calls unbounded zf.read().",
-        "app/services/orchestration/file_ingestion.py:1931-1953 — omits storage_path cleanup and project_epistemic_items retraction.",
+        "app/services/orchestration/file_ingestion.py:874-883,279 \u2014 chr(code) accepts 0xD800..0xDFFF; san_txt.encode('utf-8') raises UnicodeEncodeError.",
+        "app/services/orchestration/file_ingestion.py:296-335,379,429,705,1129 \u2014 checks info.file_size then calls unbounded zf.read().",
+        "app/services/orchestration/file_ingestion.py:1931-1953 \u2014 omits storage_path cleanup and project_epistemic_items retraction.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0036_rtf_surrogate_and_observatory_0038)."
       ],
       "reproduction_steps": [
@@ -2280,7 +2312,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "data_and_lifecycle_integrity",
       "subsystem": "projects_tasks_metrics",
       "affected_feature": "projects-paths-metrics-and-learning",
@@ -2313,15 +2345,15 @@
         "deliverables",
         "proposals"
       ],
-      "description": "Five domain lifecycle and storage integrity gaps were identified in IQ-07: (1) pausing, cancelling, or archiving a project (or switching active project_paths via select_path) leaves queued tasks in status='queued', and worker.lease_task_for_worker() selects FROM tasks WHERE status='queued' WITHOUT joining projects or project_paths—continuing to dispatch background worker execution on paused/cancelled projects and superseded paths! (2) deliverables.review_deliverable() falls back to ANY valid artifact anywhere in the project when the deliverable's own linked artifact is missing/invalid, and link_artifact_to_deliverable() accepts arbitrary non-existent 'art-*' strings without project/existence verification; (3) proposals.review_proposal() executes multi-step approval/promotion mutations across separate transactions and permits action='edit' to retroactively rewrite already-accepted/applied/rejected proposals; (4) routes/projects.py lacks user ownership checks, omits project_id binding when mutating child stages/metrics/proposals, and calls raw float() on metric form fields (crashing with HTTP 500 ValueError on non-numeric input); and (5) ArtifactStorageManager.store_bytes() skips writing AND skips verifying content integrity when a CAS blob file of the same byte size already exists on disk!",
+      "description": "Five domain lifecycle and storage integrity gaps were identified in IQ-07: (1) pausing, cancelling, or archiving a project (or switching active project_paths via select_path) leaves queued tasks in status='queued', and worker.lease_task_for_worker() selects FROM tasks WHERE status='queued' WITHOUT joining projects or project_paths\u2014continuing to dispatch background worker execution on paused/cancelled projects and superseded paths! (2) deliverables.review_deliverable() falls back to ANY valid artifact anywhere in the project when the deliverable's own linked artifact is missing/invalid, and link_artifact_to_deliverable() accepts arbitrary non-existent 'art-*' strings without project/existence verification; (3) proposals.review_proposal() executes multi-step approval/promotion mutations across separate transactions and permits action='edit' to retroactively rewrite already-accepted/applied/rejected proposals; (4) routes/projects.py lacks user ownership checks, omits project_id binding when mutating child stages/metrics/proposals, and calls raw float() on metric form fields (crashing with HTTP 500 ValueError on non-numeric input); and (5) ArtifactStorageManager.store_bytes() skips writing AND skips verifying content integrity when a CAS blob file of the same byte size already exists on disk!",
       "intended_behavior": "Workers must only lease tasks belonging to active projects and non-superseded paths; deliverable acceptance must verify the specific linked artifact's validity and project ownership; proposal review must be atomic and reject edits on terminal statuses; route mutations must enforce project ownership/binding and return 400 on bad numeric form inputs; and CAS dedup hits should verify readability/integrity.",
       "observed_behavior": "Workers continue burning compute on cancelled/paused projects; deliverables with broken artifacts can be marked 'accepted' if any other valid artifact exists in the project; terminal proposals can be rewritten in place; and blank/non-numeric metric form values trigger HTTP 500.",
       "root_cause": "Cross-table invariants (project->path->task, deliverable->artifact, project->child entity) were checked locally per table rather than across foreign-key parents.",
       "evidence": [
-        "app/services/worker.py:1180 — SELECT * FROM tasks WHERE status = 'queued' without JOIN projects / project_paths.",
-        "app/services/deliverables.py:191-219,273-313 — project-wide fallback artifact scan and unverified 'art-*' prefix acceptance.",
-        "app/services/proposals.py:160-285 — action='edit' allowed on terminal proposals; multi-connection approval apply.",
-        "app/routes/projects.py:575,616,662,703,747 — unguarded float(...) conversions and missing child.project_id == project_id checks."
+        "app/services/worker.py:1180 \u2014 SELECT * FROM tasks WHERE status = 'queued' without JOIN projects / project_paths.",
+        "app/services/deliverables.py:191-219,273-313 \u2014 project-wide fallback artifact scan and unverified 'art-*' prefix acceptance.",
+        "app/services/proposals.py:160-285 \u2014 action='edit' allowed on terminal proposals; multi-connection approval apply.",
+        "app/routes/projects.py:575,616,662,703,747 \u2014 unguarded float(...) conversions and missing child.project_id == project_id checks."
       ],
       "reproduction_steps": [
         "Create a project with a queued worker task, set project status to 'paused' or 'cancelled', and call lease_task_for_worker(): the worker still leases and runs the task!",
@@ -2341,7 +2373,9 @@
         "Paused/cancelled projects never dispatch worker tasks; deliverable provenance is artifact-specific; terminal proposals are immutable; invalid float inputs return 400."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "2f9a21e",
+      "regression_test": "tests/test_cis_wave1_repairs.py"
     },
     {
       "id": "CIS-AUD-0038",
@@ -2383,14 +2417,14 @@
         "observatory_rollups_hourly",
         "inference_telemetry"
       ],
-      "description": "Deep review of app/services/observatory/ and operational_health.py exposed five defects: (1) collector.py:140 accesses settings.database_path (AttributeError—actual property is settings.db_path), caught by broad try/except so controller db_size_mb and wal_size_mb are permanently None/0 and DB/WAL bloat alerts NEVER fire; meanwhile collect_process_memory_mb() calls Win32 kernel32.OpenProcess without argtypes/restype (64-bit HANDLE truncation!) or CloseHandle in finally (handle leak every 60s)! (2) create_or_update_alert() rewrites node_id='controller-local' to SQL NULL when not in infrastructure_nodes, so resolve_alert_by_key(..., node_id='controller-local') checks 'WHERE node_id = ?' (never matching NULL!) so controller alerts NEVER auto-resolve; and dedup checks only status='active', spawning a brand-new duplicate alert every 5 minutes once an operator clicks Acknowledge! (3) analytics.py queries tasks status='pending'/'running' instead of canonical 'queued'/'in_progress' (so queued tasks always show 0), reads non-existent key 'retry_overhead_pct' (so task_retry_overhead_percent is always 0.0%), and compares ISO 'T' cutoffs against space-separated SQLite datetime('now') strings ('2026-12-08T...' > '2026-12-08 ...' lexicographically, overcounting 24h windows!); and (4) rollup aggregation re-scans 7 days of raw samples every 60s while inference_telemetry has zero retention pruning.",
+      "description": "Deep review of app/services/observatory/ and operational_health.py exposed five defects: (1) collector.py:140 accesses settings.database_path (AttributeError\u2014actual property is settings.db_path), caught by broad try/except so controller db_size_mb and wal_size_mb are permanently None/0 and DB/WAL bloat alerts NEVER fire; meanwhile collect_process_memory_mb() calls Win32 kernel32.OpenProcess without argtypes/restype (64-bit HANDLE truncation!) or CloseHandle in finally (handle leak every 60s)! (2) create_or_update_alert() rewrites node_id='controller-local' to SQL NULL when not in infrastructure_nodes, so resolve_alert_by_key(..., node_id='controller-local') checks 'WHERE node_id = ?' (never matching NULL!) so controller alerts NEVER auto-resolve; and dedup checks only status='active', spawning a brand-new duplicate alert every 5 minutes once an operator clicks Acknowledge! (3) analytics.py queries tasks status='pending'/'running' instead of canonical 'queued'/'in_progress' (so queued tasks always show 0), reads non-existent key 'retry_overhead_pct' (so task_retry_overhead_percent is always 0.0%), and compares ISO 'T' cutoffs against space-separated SQLite datetime('now') strings ('2026-12-08T...' > '2026-12-08 ...' lexicographically, overcounting 24h windows!); and (4) rollup aggregation re-scans 7 days of raw samples every 60s while inference_telemetry has zero retention pruning.",
       "intended_behavior": "Observatory collector must read settings.db_path (and -wal size), properly type and close Win32 process handles in finally, deduplicate and auto-resolve NULL/controller-local and acknowledged alerts cleanly, query canonical task statuses and normalized ISO timestamps, and bound rollup/retention queries incrementally.",
       "observed_behavior": "DB bloat alerts are completely blind; Win32 process handles leak once per minute; acknowledged alerts re-fire every 5 minutes and controller alerts never clear; overview dashboard always reports 0 queued tasks and 0.0% retry overhead; and rollup queries grow unboundedly.",
       "root_cause": "Swallowed AttributeError on settings.database_path, SQL NULL '=' comparison semantics, 'active'-only dedup predicate, and schema enum/timestamp drift between tasks/telemetry and analytics.py.",
       "evidence": [
-        "app/services/observatory/collector.py:139-145,277 — settings.database_path typo + OpenProcess without restype/CloseHandle finally.",
-        "app/services/observatory/storage.py:206-322 — rewrites unknown node_id to NULL; resolve_alert_by_key uses 'node_id = ?'; dedup filters status='active' only.",
-        "app/services/observatory/analytics.py:154,177,361-376,483-489 — 'pending'/'running' vs 'queued'/'in_progress'; 'retry_overhead_pct' typo; 'T' vs ' ' timestamp comparison.",
+        "app/services/observatory/collector.py:139-145,277 \u2014 settings.database_path typo + OpenProcess without restype/CloseHandle finally.",
+        "app/services/observatory/storage.py:206-322 \u2014 rewrites unknown node_id to NULL; resolve_alert_by_key uses 'node_id = ?'; dedup filters status='active' only.",
+        "app/services/observatory/analytics.py:154,177,361-376,483-489 \u2014 'pending'/'running' vs 'queued'/'in_progress'; 'retry_overhead_pct' typo; 'T' vs ' ' timestamp comparison.",
         "Empirically reproduced in raw/verify_cis_findings.py (verify_0036_rtf_surrogate_and_observatory_0038): settings has db_path, not database_path, leaving db_size_mb=None."
       ],
       "reproduction_steps": [
@@ -2448,14 +2482,14 @@
         "inference_backends",
         "vps_nodes"
       ],
-      "description": "Operational review of infrastructure.py and scripts/* uncovered four defects: (1) infrastructure.discover_node_capabilities() sends ZERO network requests yet unconditionally stamps all capabilities on a VPS node 'discovered' (and silently no-ops for machines-table workers); (2) verify_capability() runs Python compile(), socket(), and os.access(settings.knowledge_dir) LOCALLY on the Windows controller even when verifying a remote Linux worker node, stamping remote capabilities 'verified'; (3) sync_from_existing_machines_and_vps() hardcodes WHERE id IN ('desktop-worker-01', 'qwen-laptop', 'pi-brain', 'qwen-vps')—preventing any new machine added via /machines/add ('node-<hex>') from ever syncing into infrastructure_nodes or becoming scheduler-eligible! (4) scripts/backup-windows.ps1 omits artifacts/, evidence/, and manifest.json (producing legacy zips incompatible with backup.py and re-introducing F-17), scripts/rotate-credentials.ps1 omits Set-Location $ProjectRoot and load_dotenv(override=True) (hashing the old env password when QC_ADMIN_PASSWORD is set), and qwen_collective.db stores inference_backends.api_key and vps_nodes.auth_token in plaintext inside every backup archive.",
+      "description": "Operational review of infrastructure.py and scripts/* uncovered four defects: (1) infrastructure.discover_node_capabilities() sends ZERO network requests yet unconditionally stamps all capabilities on a VPS node 'discovered' (and silently no-ops for machines-table workers); (2) verify_capability() runs Python compile(), socket(), and os.access(settings.knowledge_dir) LOCALLY on the Windows controller even when verifying a remote Linux worker node, stamping remote capabilities 'verified'; (3) sync_from_existing_machines_and_vps() hardcodes WHERE id IN ('desktop-worker-01', 'qwen-laptop', 'pi-brain', 'qwen-vps')\u2014preventing any new machine added via /machines/add ('node-<hex>') from ever syncing into infrastructure_nodes or becoming scheduler-eligible! (4) scripts/backup-windows.ps1 omits artifacts/, evidence/, and manifest.json (producing legacy zips incompatible with backup.py and re-introducing F-17), scripts/rotate-credentials.ps1 omits Set-Location $ProjectRoot and load_dotenv(override=True) (hashing the old env password when QC_ADMIN_PASSWORD is set), and qwen_collective.db stores inference_backends.api_key and vps_nodes.auth_token in plaintext inside every backup archive.",
       "intended_behavior": "Remote capability discovery/verification must inspect actual worker heartbeat attestations or probe the target node remotely, all non-retired registered machines must sync into infrastructure_nodes, PowerShell backup/rotation scripts must delegate to canonical backup.py with deterministic CWD/env override, and secret handling in backups must be encrypted or accurately documented/ACL-restricted.",
       "observed_behavior": "Remote offline Linux workers can be marked 'verified' from local Windows checks; newly added machines never enter infrastructure_nodes; scheduled Windows backups cannot be restored by backup.py; and credential rotation can re-hash stale passwords.",
       "root_cause": "Early Stage-2 stub logic in infrastructure.py and legacy PowerShell scripts were never updated when M13 CAS artifacts, backup.py, and the dynamic machine wizard landed.",
       "evidence": [
-        "app/services/infrastructure.py:179,200 — hardcoded 4-node ID allowlist.",
-        "app/services/infrastructure.py:704-826 — no network call in discover_node_capabilities; local controller checks in verify_capability.",
-        "scripts/backup-windows.ps1:11-83 & scripts/rotate-credentials.ps1:70-82 — missing artifacts/manifest.json and missing override=True / Set-Location."
+        "app/services/infrastructure.py:179,200 \u2014 hardcoded 4-node ID allowlist.",
+        "app/services/infrastructure.py:704-826 \u2014 no network call in discover_node_capabilities; local controller checks in verify_capability.",
+        "scripts/backup-windows.ps1:11-83 & scripts/rotate-credentials.ps1:70-82 \u2014 missing artifacts/manifest.json and missing override=True / Set-Location."
       ],
       "reproduction_steps": [
         "Register a new machine via /machines/add (assigned ID 'node-abc123') and visit GET /infrastructure: 'node-abc123' is excluded by the hardcoded WHERE id IN (...) clause."
@@ -2514,13 +2548,13 @@
         "knowledge_conflicts",
         "software_review_items"
       ],
-      "description": "Phase 10 reassessment of prior audit findings and Phase 8 dead-code/hygiene classification established five high-value corrections and architectural cleanups: (1) CRITICAL REPAIR HAZARD ON AUD-0010 (knowledge_store.py duplicate record_contradiction): the SHADOWED first definition (lines 807-809) delegates to Stage-7 governance-compliant record_knowledge_conflict() (demoting trust_tier so contradicted records stop entering trusted context!), whereas the ACTIVE second definition (lines 896-910) is an obsolete pre-Stage-7 stub that leaves trust_tier='reusable' and skips knowledge_conflicts! Repairing AUD-0010 by deleting the first definition would silently break Stage-7 epistemic safety—RT-C2 MUST keep the first (adapting signature compatibility) and delete the second! (2) AUD-0022 (Bandit B310 urlopen file:// scheme in vps_agent/capabilities.py:129) is a confirmed FALSE POSITIVE (URL is hardcoded literal 'http://127.0.0.1:11434/api/tags'); (3) AUD-0002 correction: hardware_probe.py:167 already uses RejectPolicy()—only protected_repo_verifier.py:1569 still uses AutoAddPolicy(); (4) AUD-0034 baseline failure in test_migration_robustness_and_backup.py is a stale test assertion after software_review_items moved into canonical migrations.py:2538 (plus a hardcoded external developer path at lines 277-279); and (5) IQ-10 classified all 85 CIS potentially_orphaned symbols: 60 are active closures/JS IIFE/test/CLI false positives, while 25 are unwired experimental prototypes living inside production packages (Stage1SocketServer, PipelineStageRunner, LocalSplitPipelineEngine, PyTorchPagedKVAdapter, ApiSearchProvider, and the 1,636-line synthetic acceptance_harness.py), alongside state-mutating/SSH-opening GET routes (GET /infrastructure, GET /studio*) and thread-unsafe shared requests.Session in VPSWorkerAgent.",
+      "description": "Phase 10 reassessment of prior audit findings and Phase 8 dead-code/hygiene classification established five high-value corrections and architectural cleanups: (1) CRITICAL REPAIR HAZARD ON AUD-0010 (knowledge_store.py duplicate record_contradiction): the SHADOWED first definition (lines 807-809) delegates to Stage-7 governance-compliant record_knowledge_conflict() (demoting trust_tier so contradicted records stop entering trusted context!), whereas the ACTIVE second definition (lines 896-910) is an obsolete pre-Stage-7 stub that leaves trust_tier='reusable' and skips knowledge_conflicts! Repairing AUD-0010 by deleting the first definition would silently break Stage-7 epistemic safety\u2014RT-C2 MUST keep the first (adapting signature compatibility) and delete the second! (2) AUD-0022 (Bandit B310 urlopen file:// scheme in vps_agent/capabilities.py:129) is a confirmed FALSE POSITIVE (URL is hardcoded literal 'http://127.0.0.1:11434/api/tags'); (3) AUD-0002 correction: hardware_probe.py:167 already uses RejectPolicy()\u2014only protected_repo_verifier.py:1569 still uses AutoAddPolicy(); (4) AUD-0034 baseline failure in test_migration_robustness_and_backup.py is a stale test assertion after software_review_items moved into canonical migrations.py:2538 (plus a hardcoded external developer path at lines 277-279); and (5) IQ-10 classified all 85 CIS potentially_orphaned symbols: 60 are active closures/JS IIFE/test/CLI false positives, while 25 are unwired experimental prototypes living inside production packages (Stage1SocketServer, PipelineStageRunner, LocalSplitPipelineEngine, PyTorchPagedKVAdapter, ApiSearchProvider, and the 1,636-line synthetic acceptance_harness.py), alongside state-mutating/SSH-opening GET routes (GET /infrastructure, GET /studio*) and thread-unsafe shared requests.Session in VPSWorkerAgent.",
       "intended_behavior": "Prior audit repair tasks must apply the governance-correct duplicate resolution, close verified false positives, update stale test assertions, relocate test-only harnesses out of app/services/, keep HTTP GET routes side-effect-free, and use per-thread HTTP sessions in VPSWorkerAgent.",
       "observed_behavior": "Uninformed cleanup of AUD-0010 risks keeping the broken stub; test_migration_robustness_and_backup.py fails due to stale table-absence assertion and hardcoded external path; GET /studio opens outbound SSH probes on page load; and 1,636-line acceptance_harness.py bloats production app/services/orchestration/.",
       "root_cause": "Static lint tools (ruff F811, Bandit B310) report syntactic symptoms without semantic governance or constant-value context.",
       "evidence": [
-        "app/services/knowledge_store.py:807-809 vs 896-910 — first record_contradiction calls Stage-7 record_knowledge_conflict; second bypasses trust_tier demotion.",
-        "vps_agent/capabilities.py:129 — literal 'http://127.0.0.1:11434/api/tags'.",
+        "app/services/knowledge_store.py:807-809 vs 896-910 \u2014 first record_contradiction calls Stage-7 record_knowledge_conflict; second bypasses trust_tier demotion.",
+        "vps_agent/capabilities.py:129 \u2014 literal 'http://127.0.0.1:11434/api/tags'.",
         "tests/test_migration_robustness_and_backup.py:248,277-279 vs app/migrations.py:2538.",
         "IQ-10 classification of all 85 potentially_orphaned symbols in CIS."
       ],

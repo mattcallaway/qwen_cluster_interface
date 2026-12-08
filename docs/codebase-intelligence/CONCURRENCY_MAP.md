@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.
@@ -9,9 +9,9 @@
 
 | Primitive Category | Count | Primary Contention / Lifecycle Risk |
 |---|---:|---|
-| `db_immediate_txn` | **198** | Query details via `query_index concurrency --kind db_immediate_txn` |
+| `db_immediate_txn` | **200** | Query details via `query_index concurrency --kind db_immediate_txn` |
 | `asyncio_task` | **65** | Query details via `query_index concurrency --kind asyncio_task` |
-| `thread_lock` | **30** | Query details via `query_index concurrency --kind thread_lock` |
+| `thread_lock` | **31** | Query details via `query_index concurrency --kind thread_lock` |
 | `subprocess_job` | **23** | Query details via `query_index concurrency --kind subprocess_job` |
 | `background_thread` | **10** | Query details via `query_index concurrency --kind background_thread` |
 | `cancellation_token` | **3** | Query details via `query_index concurrency --kind cancellation_token` |
@@ -34,12 +34,12 @@
 | `app/routes/chat.py` | `inference_routing` | **10** | `asyncio_task` |
 | `app/services/orchestration/software_studio.py` | `studio_verifier` | **9** | `db_immediate_txn` |
 | `app/routes/studio.py` | `studio_verifier` | **9** | `asyncio_task` |
+| `app/services/proposals.py` | `core_control_server` | **8** | `db_immediate_txn,asyncio_task` |
 | `app/routes/watches.py` | `standing_watch` | **8** | `asyncio_task` |
 | `app/services/orchestration/model_router.py` | `orchestration` | **7** | `db_immediate_txn,asyncio_task` |
 | `app/services/orchestration/deliberate_loop.py` | `orchestration` | **7** | `db_immediate_txn` |
 | `app/routes/files.py` | `file_ingestion` | **7** | `asyncio_task` |
 | `vps_agent/executor.py` | `vps_agent` | **6** | `thread_lock,background_thread` |
-| `app/services/proposals.py` | `core_control_server` | **6** | `db_immediate_txn,asyncio_task` |
 | `app/services/metrics.py` | `projects_tasks_metrics` | **6** | `db_immediate_txn` |
 | `vps_agent/linux_sandbox.py` | `vps_agent` | **5** | `thread_lock,subprocess_job,background_thread` |
 | `app/services/orchestration/planner.py` | `orchestration` | **5** | `db_immediate_txn` |
@@ -57,7 +57,7 @@
 | `app/services/pipeline_parallel/stage1_server.py:135` | `symbol:app.services.pipeline_parallel.stage1_server:Stage1SocketServer._serve_loop` | `threading.Thread(target=self._handle_client, args=(conn, addr), daemon=True)` |
 | `app/services/research/browser_proxy.py:80` | `symbol:app.services.research.browser_proxy:OutboundFilteringProxy.start` | `threading.Thread(target=self._serve_loop, daemon=True, name='BrowserFilteringProxy')` |
 | `app/services/research/browser_proxy.py:119` | `symbol:app.services.research.browser_proxy:OutboundFilteringProxy._serve_loop` | `threading.Thread(target=self._handle_client, args=(client_sock, client_addr), daemon=True)` |
-| `vps_agent/agent.py:363` | `symbol:vps_agent.agent:VPSWorkerAgent.poll_and_execute_task` | `threading.Thread(target=_run_lease_heartbeats, args=(self, lease_id, stop_heartbeat, cancel_execution), daemon` |
+| `vps_agent/agent.py:397` | `symbol:vps_agent.agent:VPSWorkerAgent.poll_and_execute_task` | `threading.Thread(target=_run_lease_heartbeats, args=(self, lease_id, stop_heartbeat, cancel_execution), daemon` |
 | `vps_agent/bounded_process.py:68` | `symbol:vps_agent.bounded_process:run_bounded_process` | `threading.Thread(target=drain, args=(stream, index), daemon=True)` |
 | `vps_agent/executor.py:378` | `symbol:vps_agent.executor:_execute_cancellable_http_json` | `threading.Thread(target=_do_request, daemon=True)` |
 | `vps_agent/linux_sandbox.py:242` | `symbol:vps_agent.linux_sandbox:run_linux_candidate` | `threading.Thread(target=read, args=(stream, index), daemon=True)` |

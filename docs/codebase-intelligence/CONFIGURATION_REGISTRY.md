@@ -1,20 +1,22 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
 
 | Kind | Name | Defined At | Default (Sanitized) | Required | Consumers | Routes | Behavioral Impact |
 |---|---|---|---|---|---:|---:|---|
-| `cli_arg` | `app/services/backup.py:--allow-production-overwrite` | `app/services/backup.py:1128` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--backup-dir` | `app/services/backup.py:1113` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--comment` | `app/services/backup.py:1109` | `` | `optional` | 1 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--data-dir` | `app/services/backup.py:1107` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--dry-run` | `app/services/backup.py:1127` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--operator-id` | `app/services/backup.py:1108` | `operator` | `optional` | 2 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--output-dir` | `app/services/backup.py:1106` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `app/services/backup.py:--target-dir` | `app/services/backup.py:1126` | `—` | `required` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--admin-password` | `app/services/backup.py:1156` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--allow-production-overwrite` | `app/services/backup.py:1153` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--backup-dir` | `app/services/backup.py:1138` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--comment` | `app/services/backup.py:1134` | `` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--data-dir` | `app/services/backup.py:1132` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--dry-run` | `app/services/backup.py:1152` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--operator-id` | `app/services/backup.py:1133` | `operator` | `optional` | 2 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--output-dir` | `app/services/backup.py:1131` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--session-token` | `app/services/backup.py:1155` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 1 | 0 | — |
+| `cli_arg` | `app/services/backup.py:--target-dir` | `app/services/backup.py:1151` | `—` | `required` | 1 | 0 | — |
 | `cli_arg` | `qc_gpu_worker/__main__.py:--engine-port` | `qc_gpu_worker/__main__.py:55` | `int(os.getenv('QC_GPU_ENGINE_PORT', '8092'))` | `optional` | 1 | 0 | — |
 | `cli_arg` | `qc_gpu_worker/__main__.py:--host` | `qc_gpu_worker/__main__.py:53` | `os.getenv('QC_GPU_WORKER_HOST', '127.0.0.1')` | `optional` | 1 | 0 | — |
 | `cli_arg` | `qc_gpu_worker/__main__.py:--model` | `qc_gpu_worker/__main__.py:56` | `os.getenv('QC_GPU_DEFAULT_MODEL', 'qwen2.5:1.5b')` | `optional` | 1 | 0 | — |
@@ -46,7 +48,7 @@
 | `env_var` | `PYTEST_CURRENT_TEST` | `vps_agent/executor.py:687` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_ADMIN_PASSWORD` | `app/config.py:29` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 3 | 0 | Bootstraps/rotates default `admin` PBKDF2 password hash on startup and authorizes `Bearer <admin_password>` API calls. |
 | `env_var` | `QC_ALLOWED_TEST_WORKSPACE` | `scripts/qwen-sandbox-runner.py:66` | `—` | `optional` | 1 | 0 | — |
-| `env_var` | `QC_ALLOWED_WORKSPACE_ROOTS` | `app/config.py:36` | `` | `optional` | 2 | 1 | Restricts host filesystem directories eligible for Software Studio & workspace coding leases. |
+| `env_var` | `QC_ALLOWED_WORKSPACE_ROOTS` | `app/config.py:36` | `` | `optional` | 3 | 7 | Restricts host filesystem directories eligible for Software Studio & workspace coding leases. |
 | `env_var` | `QC_ALLOW_ALT_ISOLATION` | `vps_agent/executor.py:671` | `—` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_ALLOW_PUBLIC_BIND` | `worker/vps_worker.py:58` | `0` | `optional` | 1 | 0 | Safety override required before `vps_worker` binds `0.0.0.0` / `::`. |
 | `env_var` | `QC_ALLOW_SUBPROCESS_FALLBACK` | `vps_agent/executor.py:687` | `—` | `optional` | 2 | 0 | — |
@@ -113,19 +115,19 @@
 | `env_var` | `QC_WORKER_TOKEN` | `vps_agent/config.py:34` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_WORKER_TOKEN_FILE` | `vps_agent/config.py:62` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_WORKER_WORKSPACE_DIR` | `vps_agent/executor.py:1037` | `—` | `optional` | 1 | 0 | — |
-| `settings_field` | `settings.admin_password` | `app/config.py:29` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 10 | 108 | Enforced in validate_production_settings() |
+| `settings_field` | `settings.admin_password` | `app/config.py:29` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 6 | 108 | Enforced in validate_production_settings() |
 | `settings_field` | `settings.allowed_workspace_roots` | `app/config.py:36` | `Field(default_factory=lambda: os.getenv('QC_ALLOWED_WORKSPACE_ROOTS', ''))` | `optional` | 0 | 0 | — |
 | `settings_field` | `settings.app_name` | `app/config.py:19` | `Qwen Collective` | `optional` | 4 | 2 | — |
 | `settings_field` | `settings.app_version` | `app/config.py:20` | `Field(default_factory=lambda: os.getenv('QC_APP_VERSION', __version__))` | `optional` | 3 | 2 | — |
 | `settings_field` | `settings.artifacts_dir` | `app/config.py:54` | `derived_from_data_dir:artifacts_dir` | `optional` | 4 | 0 | — |
-| `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 21 | 9 | — |
-| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 7 | 194 | — |
+| `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 25 | 16 | — |
+| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 9 | 148 | — |
 | `settings_field` | `settings.environment` | `app/config.py:32` | `os.getenv('QC_ENV', 'development').lower()` | `optional` | 4 | 2 | — |
 | `settings_field` | `settings.evidence_dir` | `app/config.py:48` | `derived_from_data_dir:evidence_dir` | `optional` | 11 | 2 | — |
 | `settings_field` | `settings.host` | `app/config.py:21` | `os.getenv('QC_HOST', '127.0.0.1')` | `optional` | 4 | 2 | — |
 | `settings_field` | `settings.knowledge_dir` | `app/config.py:44` | `derived_from_data_dir:knowledge_dir` | `optional` | 19 | 13 | — |
 | `settings_field` | `settings.orchestrator_enabled` | `app/config.py:35` | `os.getenv('QC_ORCHESTRATOR_ENABLED', '0').lower() in ('1', 'true', 'yes')` | `optional` | 2 | 0 | — |
 | `settings_field` | `settings.port` | `app/config.py:22` | `int(os.getenv('QC_PORT', '8000'))` | `optional` | 4 | 2 | — |
-| `settings_field` | `settings.secret_key` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 10 | 204 | Enforced in validate_production_settings() |
-| `settings_field` | `settings.session_expire_hours` | `app/config.py:30` | `int(os.getenv('QC_SESSION_EXPIRE_HOURS', '72'))` | `optional` | 1 | 199 | — |
-| `settings_field` | `settings.workspaces_dir` | `app/config.py:62` | `derived_from_data_dir:workspaces_dir` | `optional` | 1 | 1 | — |
+| `settings_field` | `settings.secret_key` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 10 | 98 | Enforced in validate_production_settings() |
+| `settings_field` | `settings.session_expire_hours` | `app/config.py:30` | `int(os.getenv('QC_SESSION_EXPIRE_HOURS', '72'))` | `optional` | 1 | 92 | — |
+| `settings_field` | `settings.workspaces_dir` | `app/config.py:62` | `derived_from_data_dir:workspaces_dir` | `optional` | 2 | 7 | — |
