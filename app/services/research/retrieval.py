@@ -56,6 +56,12 @@ class PinningSyncBackend(SyncBackend):
         local_address: str | None = None,
         socket_options: typing.Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.NetworkStream:
+        allowed_ports = getattr(self.policy, "allowed_ports", None) or {80, 443}
+        if int(port) not in allowed_ports:
+            logger.warning("PinningSyncBackend blocked non-web port %s:%d", host, port)
+            raise DestinationBlockedError(
+                f"Destination port {port} blocked by SSRF policy (allowed: {sorted(allowed_ports)})"
+            )
         is_dest_valid, dest_reason, resolved_ips = self.policy.resolve_and_verify_destination(host)
         if not is_dest_valid or not resolved_ips:
             logger.warning("PinningSyncBackend blocked destination %s:%d - %s", host, port, dest_reason)

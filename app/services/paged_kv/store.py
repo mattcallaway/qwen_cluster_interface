@@ -125,8 +125,12 @@ class PagedKVStore:
         self._disk_sizes: Dict[str, int] = {}
         self.current_disk_bytes: int = 0
         self.disk_evictions: int = 0
-        # Optional callback invoked when a page is evicted from RAM or disk
+        # Optional callback invoked when a page is evicted from RAM
         self.on_page_evicted = None
+        # Optional callback invoked when a page is permanently purged from disk
+        self.on_disk_page_evicted = None
+        # Optional predicate returning True when a block_hash is pinned/actively referenced
+        self.is_block_in_use = None
 
     def _validate_hash(self, block_hash: str) -> None:
         """Prevents path traversal and injection via malformed block hashes."""
@@ -214,8 +218,15 @@ class PagedKVStore:
 
         return len(tensor_bytes)
 
+    def has_page(self, block_hash: str) -> bool:
+        """Return True if `block_hash` currently exists in Tier 1 RAM or Tier 2 disk."""
+        self._validate_hash(block_hash)
+        if block_hash in self._ram_cache:
+            return True
+        return self._get_disk_path(block_hash).exists()
+
     def _enforce_disk_quota(self, exclude_hash: Optional[str] = None) -> int:
-        """Evicts oldest on-disk pages when max_disk_bytes is configured and exceeded."""
+        """Evicts LRU unreferenced on-disk pages when max_disk_bytes is configured and exceeded."""
         if self.max_disk_bytes is None or self.current_disk_bytes <= self.max_disk_bytes:
             return 0
         evicted = 0
@@ -224,11 +235,17 @@ class PagedKVStore:
                 break
             if candidate_hash == exclude_hash:
                 continue
+            if callable(self.is_block_in_use) and self.is_block_in_use(candidate_hash):
+                continue
             disk_path = self._get_disk_path(candidate_hash)
             size = self._disk_sizes.pop(candidate_hash, 0)
             self.current_disk_bytes = max(0, self.current_disk_bytes - size)
             if disk_path.exists():
                 disk_path.unlink()
+            # Keep RAM tier and Radix prefix tree synchronized when a backing page is purged from disk
+            self.evict_from_ram(candidate_hash)
+            if callable(self.on_disk_page_evicted):
+                self.on_disk_page_evicted(candidate_hash)
             self.disk_evictions += 1
             evicted += 1
         return evicted
@@ -279,6 +296,10 @@ class PagedKVStore:
         disk_path = self._get_disk_path(block_hash)
         if not disk_path.exists():
             return None
+
+        if block_hash in self._disk_sizes:
+            sz = self._disk_sizes.pop(block_hash)
+            self._disk_sizes[block_hash] = sz
 
         file_size = disk_path.stat().st_size
         if file_size > MAX_PAGE_BYTES:
@@ -418,6 +439,8 @@ class PagedKVStore:
             disk_deleted = True
         if callable(self.on_page_evicted):
             self.on_page_evicted(block_hash)
+        if callable(self.on_disk_page_evicted):
+            self.on_disk_page_evicted(block_hash)
         return ram_deleted or disk_deleted
 
     def is_in_ram(self, block_hash: str) -> bool:

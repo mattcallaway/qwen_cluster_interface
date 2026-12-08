@@ -464,28 +464,64 @@ class PrefixRadixTree:
 
         return matched_blocks, matched_tokens, page_payloads
 
+    def evict_block_hash(self, target_hash: str) -> int:
+        """
+        Prunes any subtree rooted at `target_hash` across the Radix tree while preserving all ancestors.
+        Returns the total number of nodes removed.
+        """
+        if not target_hash:
+            return 0
+
+        def _count_subtree(n: RadixNode) -> int:
+            return 1 + sum(_count_subtree(c) for c in n.children.values())
+
+        def _walk(n: RadixNode) -> int:
+            removed = 0
+            if target_hash in n.children:
+                sub = n.children.pop(target_hash)
+                cnt = _count_subtree(sub)
+                self.total_nodes = max(0, self.total_nodes - cnt)
+                self.total_stored_blocks = max(0, self.total_stored_blocks - cnt)
+                removed += cnt
+            for ch in list(n.children.values()):
+                removed += _walk(ch)
+            return removed
+
+        return _walk(self.root)
+
     def remove_branch(self, block_hashes: Sequence[str]) -> bool:
         """
-        Prunes a path of block hashes from the tree (used during eviction).
+        Prunes the terminal leaf/unshared suffix of `block_hashes` from the tree without deleting
+        ancestors that still retain independent terminal payloads or sibling branches.
         """
         if not block_hashes:
             return False
 
-        def _prune(node: RadixNode, depth: int) -> bool:
-            if depth >= len(block_hashes):
-                return len(node.children) == 0
+        removed_any = False
 
+        def _prune(node: RadixNode, depth: int) -> bool:
+            nonlocal removed_any
             target_hash = block_hashes[depth]
             if target_hash not in node.children:
                 return False
 
             child = node.children[target_hash]
-            can_delete = _prune(child, depth + 1)
-            if can_delete:
+            if depth == len(block_hashes) - 1:
+                if len(child.children) == 0:
+                    del node.children[target_hash]
+                    self.total_nodes = max(0, self.total_nodes - 1)
+                    self.total_stored_blocks = max(0, self.total_stored_blocks - 1)
+                    removed_any = True
+                    return True
+                return False
+
+            child_deleted = _prune(child, depth + 1)
+            if child_deleted and len(child.children) == 0 and not child.payload:
                 del node.children[target_hash]
-                self.total_nodes -= 1
-                self.total_stored_blocks -= 1
-                return len(node.children) == 0
+                self.total_nodes = max(0, self.total_nodes - 1)
+                self.total_stored_blocks = max(0, self.total_stored_blocks - 1)
+                return True
             return False
 
-        return _prune(self.root, 0)
+        _prune(self.root, 0)
+        return removed_any

@@ -1539,7 +1539,18 @@ def make_laptop_ssh_verifier_transport(
     (`43b057aa6a7133de2bbed57a8caaeecd07aea9228fa7cb6bec1608286b967b61.raw`).
     """
     import base64
+    import hmac
     import paramiko
+
+    from app.config import settings
+    from app.services.network_security import normalize_ip, resolve_hostname_ips, validate_probe_target
+
+    is_safe, reason = validate_probe_target(host, 22)
+    if not is_safe:
+        raise PermissionError(f"Verifier SSH host '{host}' rejected by SSRF policy: {reason}")
+    ok_res, ips = resolve_hostname_ips(host, 22)
+    if not ok_res or not isinstance(ips, list) or any(normalize_ip(ip).is_loopback for ip in ips):
+        raise PermissionError(f"Verifier SSH host '{host}' must resolve to a non-loopback collective node.")
 
     resolved_key = key_filename or str(Path.home() / ".ssh" / "id_ed25519")
     b64_driver = base64.b64encode(REMOTE_LINUX_VERIFIER_DRIVER.encode("utf-8")).decode("ascii")
@@ -1548,43 +1559,77 @@ def make_laptop_ssh_verifier_transport(
     independent_verifier_src = (repo_root / "vps_agent" / "independent_verifier.py").read_text(encoding="utf-8")
     cached_client: List[Any] = []
 
+    def _close_cached() -> None:
+        while cached_client:
+            c_obj = cached_client.pop()
+            try:
+                c_obj.close()
+            except Exception:
+                pass
+
     def _get_client() -> Any:
         if cached_client:
             transport_obj = cached_client[0].get_transport()
             if transport_obj is not None and transport_obj.is_active():
                 return cached_client[0]
+            _close_cached()
+        client = paramiko.SSHClient()
+        try:
+            client.load_system_host_keys()
+            kh_candidates = [Path.home() / ".ssh" / "known_hosts"]
             try:
-                cached_client[0].close()
+                data_p = Path(settings.data_dir).resolve()
+                for anc in data_p.parents:
+                    if anc.name.lower() == ".qwen-collective" and anc.parent != anc:
+                        kh_candidates.append(anc.parent / ".ssh" / "known_hosts")
+                        break
             except Exception:
                 pass
-            cached_client.clear()
-        client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        client.connect(host, 22, user, key_filename=resolved_key, timeout=15)
-        cached_client.append(client)
-        return client
+            for kh in kh_candidates:
+                if kh.is_file():
+                    client.load_host_keys(str(kh))
+            client.set_missing_host_key_policy(paramiko.RejectPolicy())
+            client.connect(host, 22, user, key_filename=resolved_key, timeout=15)
+            cached_client.append(client)
+            return client
+        except Exception:
+            try:
+                client.close()
+            except Exception:
+                pass
+            raise
 
     def _transport(grant: Dict[str, Any], key: bytes) -> Dict[str, Any]:
+        # Never transmit raw controller settings.secret_key over SSH even if a caller mistakenly passed it
+        master_secret = settings.secret_key.encode("utf-8")
+        if hmac.compare_digest(bytes(key), master_secret) or hmac.compare_digest(
+            bytes(key), hashlib.sha256(master_secret).digest()
+        ):
+            raise PermissionError("Refusing to transmit controller master secret_key to remote SSH verifier; use an ephemeral per-grant key.")
         validate_grant(grant)
         client = _get_client()
-        stdin_payload = json.dumps({
-            "grant": grant,
-            "key_hex": key.hex(),
-            "test_nonce_replay": True,
-            "modules": {
-                "linux_sandbox": linux_sandbox_src,
-                "independent_verifier": independent_verifier_src,
-            },
-        })
-        cmd = f"sudo python3 -I -B -c \"import base64; exec(base64.b64decode('{b64_driver}').decode('utf-8'))\""
-        stdin, stdout, stderr = client.exec_command(cmd, timeout=90)
-        stdin.write(stdin_payload)
-        stdin.channel.shutdown_write()
-        if on_channel_opened is not None:
-            on_channel_opened(client, stdout.channel)
-        out_text = stdout.read().decode("utf-8", errors="replace")
-        err_text = stderr.read().decode("utf-8", errors="replace")
-        rc = stdout.channel.recv_exit_status()
+        try:
+            stdin_payload = json.dumps({
+                "grant": grant,
+                "key_hex": key.hex(),
+                "test_nonce_replay": True,
+                "modules": {
+                    "linux_sandbox": linux_sandbox_src,
+                    "independent_verifier": independent_verifier_src,
+                },
+            })
+            cmd = f"sudo python3 -I -B -c \"import base64; exec(base64.b64decode('{b64_driver}').decode('utf-8'))\""
+            stdin, stdout, stderr = client.exec_command(cmd, timeout=90)
+            stdin.write(stdin_payload)
+            stdin.channel.shutdown_write()
+            if on_channel_opened is not None:
+                on_channel_opened(client, stdout.channel)
+            out_text = stdout.read().decode("utf-8", errors="replace")
+            err_text = stderr.read().decode("utf-8", errors="replace")
+            rc = stdout.channel.recv_exit_status()
+        except Exception:
+            _close_cached()
+            raise
         if rc != 0:
             raise RuntimeError(f"Remote Linux verifier failed (rc={rc}): {err_text[-1200:]}")
         marker = "QC_RECEIPT_JSON:"
@@ -1599,6 +1644,8 @@ def make_laptop_ssh_verifier_transport(
                 "observations": parsed["receipt"]["body"]["observations"],
             })
         return parsed["receipt"]
+
+    setattr(_transport, "close", _close_cached)
 
     setattr(
         _transport,

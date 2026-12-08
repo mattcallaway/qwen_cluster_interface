@@ -107,8 +107,12 @@ class SearXNGProvider(SearchProvider):
             )
 
     def health_check(self) -> Tuple[bool, str]:
+        from app.services.network_security import validate_endpoint_url
+        is_safe, reason = validate_endpoint_url(self.base_url, allow_localhost=True)
+        if not is_safe:
+            return False, f"SearXNG URL blocked by SSRF policy: {reason}"
         try:
-            with httpx.Client(timeout=4.0) as client:
+            with httpx.Client(timeout=4.0, follow_redirects=False, trust_env=False) as client:
                 resp = client.get(f"{self.base_url}/healthz")
                 if resp.status_code == 200:
                     return True, "SearXNG is operational."

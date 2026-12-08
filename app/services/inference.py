@@ -10,7 +10,7 @@ logger = logging.getLogger("qwen_collective.inference")
 
 import os
 from app.config import settings
-from app.services.network_security import validate_endpoint_url
+from app.services.network_security import safe_execute_http, validate_endpoint_url
 
 import threading
 
@@ -151,7 +151,7 @@ async def test_inference_endpoint(backend_type: str, endpoint_url: str, api_key:
         async with httpx.AsyncClient(timeout=4.0, follow_redirects=False) as client:
             if backend_type == "ollama":
                 # Ollama endpoint: /api/tags
-                resp = await client.get(f"{url}/api/tags", headers=headers)
+                resp = await safe_execute_http(client, "GET", f"{url}/api/tags", headers=headers)
                 if resp.status_code == 200:
                     data = resp.json()
                     models = data.get("models", [])
@@ -163,7 +163,7 @@ async def test_inference_endpoint(backend_type: str, endpoint_url: str, api_key:
             else:
                 # llama.cpp server: /v1/models or /health
                 try:
-                    resp = await client.get(f"{url}/v1/models", headers=headers)
+                    resp = await safe_execute_http(client, "GET", f"{url}/v1/models", headers=headers)
                     if resp.status_code == 200:
                         data = resp.json()
                         models = data.get("data", [])
@@ -172,7 +172,7 @@ async def test_inference_endpoint(backend_type: str, endpoint_url: str, api_key:
                 except Exception:
                     pass
                     
-                resp = await client.get(f"{url}/health", headers=headers)
+                resp = await safe_execute_http(client, "GET", f"{url}/health", headers=headers)
                 if resp.status_code == 200:
                     return True, "llama-server (ready)", None
                 return False, None, f"llama.cpp endpoint returned HTTP {resp.status_code}"
@@ -230,22 +230,28 @@ def register_inference_backend(
     timeout_seconds: float = 30.0,
     description: str = ""
 ) -> Dict[str, Any]:
+    clean_url = (endpoint_url or "").strip()
+    is_safe, reason = validate_endpoint_url(clean_url, allow_localhost=True)
+    if not is_safe:
+        raise ValueError(f"Inference endpoint URL rejected by security policy: {reason}")
     backend_id = f"inf-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-    INSERT INTO inference_backends (
-        id, name, backend_type, endpoint_url, api_key,
-        status, context_window, is_active, tier, priority,
-        timeout_seconds, description, created_at
-    ) VALUES (?, ?, ?, ?, ?, 'untested', ?, 1, ?, ?, ?, ?, ?)
-    """, (
-        backend_id, name.strip(), backend_type, endpoint_url.strip(), api_key or None,
-        context_window, tier, priority, timeout_seconds, description.strip(), now
-    ))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+        INSERT INTO inference_backends (
+            id, name, backend_type, endpoint_url, api_key,
+            status, context_window, is_active, tier, priority,
+            timeout_seconds, description, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'untested', ?, 1, ?, ?, ?, ?, ?)
+        """, (
+            backend_id, name.strip(), backend_type, clean_url, api_key or None,
+            context_window, tier, priority, timeout_seconds, description.strip(), now
+        ))
+        conn.commit()
+    finally:
+        conn.close()
     return {"id": backend_id, "name": name}
 
 def update_backend_tier_priority(
@@ -357,7 +363,7 @@ def generate_distributed_launch_command(group: Dict[str, Any]) -> str:
             f"python -m app.services.pipeline_parallel.runner --stage 0 --model {model_path} --downstream tcp://{downstream}",
             "",
             "# --- Worker (Stage 1: Remote Node Layers 12-24) ---",
-            f"python stage1_worker.py --port {downstream.split(':')[-1]} --hidden-dim 896"
+            f"python -m app.services.pipeline_parallel.stage1_server --port {downstream.split(':')[-1]} --hidden-dim 896"
         ]
         if extra_params:
             cmd_parts.append(f"# Runtime flags: {extra_params}")
@@ -527,7 +533,7 @@ async def send_chat_completion(
                         }
                         if json_schema is not None:
                             payload["format"] = json_schema
-                        resp = await client.post(f"{url}/api/chat", json=payload, headers=headers)
+                        resp = await safe_execute_http(client, "POST", f"{url}/api/chat", json=payload, headers=headers)
                         if resp.status_code == 200:
                             data = resp.json()
                             content = data.get("message", {}).get("content", "")
@@ -578,7 +584,7 @@ async def send_chat_completion(
                             payload["request_id"] = str(request_id)
                         if tenant_id:
                             payload["tenant_id"] = str(tenant_id)
-                        resp = await client.post(f"{url}/v1/chat/completions", json=payload, headers=headers)
+                        resp = await safe_execute_http(client, "POST", f"{url}/v1/chat/completions", json=payload, headers=headers)
                         if resp.status_code == 200:
                             data = resp.json()
                             choices = data.get("choices", [])

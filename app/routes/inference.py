@@ -65,12 +65,16 @@ async def add_backend(
     if not user or not verify_csrf(request, csrf_token):
         return RedirectResponse(url="/inference", status_code=status.HTTP_302_FOUND)
 
-    backend = register_inference_backend(
-        name=name,
-        backend_type=backend_type,
-        endpoint_url=endpoint_url,
-        api_key=api_key
-    )
+    try:
+        backend = register_inference_backend(
+            name=name,
+            backend_type=backend_type,
+            endpoint_url=endpoint_url,
+            api_key=api_key
+        )
+    except ValueError:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inference endpoint URL rejected by security policy.")
 
     # Immediately verify endpoint
     is_ready, model_name, err = await test_inference_endpoint(backend_type, endpoint_url, api_key)

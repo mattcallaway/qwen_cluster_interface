@@ -794,14 +794,67 @@ _orig_exit(0)
 """
 
 
+def validate_allowed_sandbox_host(host: str) -> str:
+    """Validate that `host` is an authorized, registered Software Studio Linux sandbox target."""
+    from app.services.network_security import normalize_ip, resolve_hostname_ips, validate_probe_target
+
+    clean_host = str(host or DEFAULT_QWEN_LAPTOP_HOST).strip().strip("[]")
+    if not clean_host or any(c in clean_host for c in ("@", "/", "\\", " ", "\x00", "%", "$")):
+        raise SoftwareStudioError("Invalid sandbox_host format.")
+
+    is_safe, reason = validate_probe_target(clean_host, 22)
+    if not is_safe:
+        raise SoftwareStudioError(f"Sandbox host '{clean_host}' rejected by SSRF policy: {reason}")
+
+    ok_res, ips = resolve_hostname_ips(clean_host, 22)
+    if not ok_res or not isinstance(ips, list):
+        raise SoftwareStudioError(f"Sandbox host '{clean_host}' could not be resolved.")
+    for ip_obj in ips:
+        if normalize_ip(ip_obj).is_loopback:
+            raise SoftwareStudioError(f"Sandbox host '{clean_host}' cannot target controller loopback.")
+
+    allowed_hosts = {DEFAULT_QWEN_LAPTOP_HOST.lower()}
+    env_extra = os.getenv("QC_STUDIO_ALLOWED_SANDBOX_HOSTS", "")
+    for part in re.split(r"[,;]", env_extra):
+        if part.strip():
+            allowed_hosts.add(part.strip().lower().strip("[]"))
+
+    conn = get_db_connection()
+    try:
+        for row in conn.execute(
+            "SELECT ip_address, tailscale_ip, hostname FROM infrastructure_nodes WHERE is_enabled = 1"
+        ).fetchall():
+            for col in ("ip_address", "tailscale_ip", "hostname"):
+                val = str(row[col] or "").strip().lower().strip("[]")
+                if val:
+                    allowed_hosts.add(val)
+        for row in conn.execute(
+            "SELECT ip_address, hostname FROM machines WHERE is_enabled = 1"
+        ).fetchall():
+            for col in ("ip_address", "hostname"):
+                val = str(row[col] or "").strip().lower().strip("[]")
+                if val:
+                    allowed_hosts.add(val)
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+    if clean_host.lower() not in allowed_hosts and not any(str(normalize_ip(ip)).lower() in allowed_hosts for ip in ips):
+        raise SoftwareStudioError(
+            f"Sandbox host '{clean_host}' is not registered as an enabled collective sandbox node."
+        )
+    return clean_host
+
+
 def resolve_sandbox_ssh_key_path() -> Optional[Path]:
     """Resolve the operator's SSH Ed25519 key across interactive sessions and Windows `LocalSystem` service runs."""
     from app.config import settings
 
     candidates: List[Path] = []
     explicit = os.getenv("QC_SANDBOX_SSH_KEY_PATH", "").strip()
-    if explicit:
-        candidates.append(Path(os.path.expandvars(os.path.expanduser(explicit))))
+    if explicit and "%" not in explicit and "$" not in explicit:
+        candidates.append(Path(os.path.expanduser(explicit)))
     candidates.append(Path.home() / ".ssh" / "id_ed25519")
     try:
         data_p = Path(settings.data_dir).resolve()
@@ -827,19 +880,23 @@ def probe_qwen_laptop_sandbox_ready(
     timeout_seconds: float = 2.5,
 ) -> Dict[str, Any]:
     """Check whether `qwen-laptop`'s SSH sandbox endpoint and key are reachable without hanging."""
+    try:
+        clean_host = validate_allowed_sandbox_host(host)
+    except SoftwareStudioError as exc:
+        return {"ready": False, "host": host, "reason": f"host_rejected:{exc}"}
     key_path = resolve_sandbox_ssh_key_path()
     if key_path is None:
-        return {"ready": False, "host": host, "reason": "ssh_key_missing"}
+        return {"ready": False, "host": clean_host, "reason": "ssh_key_missing"}
     try:
-        with socket.create_connection((host, int(port)), timeout=timeout_seconds):
+        with socket.create_connection((clean_host, int(port)), timeout=timeout_seconds):
             return {
                 "ready": True,
-                "host": host,
+                "host": clean_host,
                 "backend_kind": "linux_systemd_root_image_sandbox",
                 "pinned_image_sha256": prv.PINNED_LINUX_ROOT_IMAGE_SHA256,
             }
     except OSError as exc:
-        return {"ready": False, "host": host, "reason": f"tcp_unreachable:{exc}"}
+        return {"ready": False, "host": clean_host, "reason": f"tcp_unreachable:{exc}"}
 
 
 def execute_multifile_mutation_tdd_grant(
@@ -1004,7 +1061,15 @@ def execute_multifile_mutation_tdd_grant(
         "seconds": max(2, min(15, int(per_case_seconds))),
     }
 
-    receipt = transport(grant, key)
+    try:
+        receipt = transport(grant, key)
+    finally:
+        close_fn = getattr(transport, "close", None)
+        if not sandbox_transport and callable(close_fn):
+            try:
+                close_fn()
+            except Exception:
+                pass
     evaluated = check_receipt(grant, receipt, key)
     observations = receipt["body"]["observations"]
     obs_by_case = {o["case_id"]: o for o in observations}
@@ -1169,6 +1234,7 @@ def create_studio_run(
     clean_title = str(title or "").strip()[:180]
     if not clean_title:
         raise SoftwareStudioError("Software Studio run title is required.")
+    validated_host = validate_allowed_sandbox_host(sandbox_host)
     resolved_ws = str(wm_work.validate_and_resolve_workspace_root(workspace_root)) if workspace_root else None
     bounded_min_score = max(0.0, min(1.0, float(min_mutation_score)))
     bounded_iters = max(1, min(5, int(max_tdd_iterations)))
@@ -1211,7 +1277,7 @@ def create_studio_run(
                 clean_title,
                 str(specification or "").strip()[:8000],
                 resolved_ws,
-                str(sandbox_host or DEFAULT_QWEN_LAPTOP_HOST).strip(),
+                validated_host,
                 prv.PINNED_LINUX_ROOT_IMAGE_SHA256,
                 bounded_min_score,
                 bounded_iters,

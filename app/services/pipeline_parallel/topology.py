@@ -149,8 +149,8 @@ def get_active_pipeline_topologies() -> List[Dict[str, Any]]:
             if cursor.fetchone():
                 cursor.execute(
                     """
-                    SELECT id, pipeline_name, stage_index, total_stages, node_id,
-                           endpoint_url, model_name, layer_start, layer_end, total_layers, is_active
+                    SELECT stage_id, pipeline_name, stage_index, node_id,
+                           endpoint_url, model_name, layer_start, layer_end, is_active
                     FROM pipeline_cluster_stages
                     WHERE is_active = 1
                     ORDER BY pipeline_name, stage_index ASC
@@ -165,11 +165,12 @@ def get_active_pipeline_topologies() -> List[Dict[str, Any]]:
                             grouped[p_name] = {
                                 "pipeline_name": p_name,
                                 "model_name": r["model_name"],
-                                "total_layers": r["total_layers"],
-                                "total_stages": r["total_stages"],
+                                "total_layers": 0,
+                                "total_stages": 0,
                                 "stages": [],
                             }
                         grouped[p_name]["stages"].append({
+                            "stage_id": r["stage_id"],
                             "stage_index": r["stage_index"],
                             "node_id": r["node_id"],
                             "endpoint_url": r["endpoint_url"],
@@ -177,8 +178,15 @@ def get_active_pipeline_topologies() -> List[Dict[str, Any]]:
                             "layer_end": r["layer_end"],
                             "layer_count": r["layer_end"] - r["layer_start"],
                             "is_first_stage": r["stage_index"] == 0,
-                            "is_last_stage": r["layer_end"] == r["total_layers"],
+                            "is_last_stage": False,
                         })
+                    for grp in grouped.values():
+                        st_list = grp["stages"]
+                        grp["total_stages"] = len(st_list)
+                        max_layer = max((int(s["layer_end"]) for s in st_list), default=0)
+                        grp["total_layers"] = max_layer
+                        for s in st_list:
+                            s["is_last_stage"] = bool(int(s["layer_end"]) == max_layer and max_layer > 0)
                     return list(grouped.values())
         finally:
             conn.close()

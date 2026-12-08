@@ -44,8 +44,10 @@ class PagedKVManager:
         )
         self.trusted_issuer = trusted_issuer
 
-        # Connect physical pool eviction callback to safely offload unpinned blocks to disk
+        # Connect physical pool & disk eviction callbacks to keep Radix tree and active sequences synchronized
         self.pool.eviction_callback = self._evict_lru_page_to_disk
+        self.store.is_block_in_use = self._is_block_actively_referenced
+        self.store.on_disk_page_evicted = self.radix_tree.evict_block_hash
         self.sequence_namespaces: Dict[str, ExecutionNamespace] = {}
         self.sequence_authorities: Dict[str, IssuedReuseAuthority] = {}
         self.sequence_model_instances: Dict[str, Optional[str]] = {}
@@ -111,6 +113,17 @@ class PagedKVManager:
                 matched_blocks, matched_token_count, payloads = self.radix_tree.match_prefix(
                     tokens, namespace=namespace
                 )
+                # Verify backing pages still exist before attaching; truncate prefix cleanly if a page was evicted
+                verified_prefix: List[TokenBlock] = []
+                for blk in matched_blocks:
+                    if self.store.has_page(blk.block_hash):
+                        verified_prefix.append(blk)
+                    else:
+                        self.radix_tree.evict_block_hash(blk.block_hash)
+                        break
+                if len(verified_prefix) != len(matched_blocks):
+                    matched_blocks = verified_prefix
+                    matched_token_count = sum(b.token_count for b in matched_blocks)
 
             self.table.create_sequence(sequence_id)
             remaining_tokens = tokens[matched_token_count:]
@@ -188,6 +201,18 @@ class PagedKVManager:
                 "identity_scope": namespace.identity_scope,
                 "authority_id": authority.authority_id if is_authorized else None,
             }
+
+    def _is_block_actively_referenced(self, block_hash: str) -> bool:
+        """Return True if any active sequence or pinned physical block currently holds `block_hash`."""
+        bid = self.pool.hash_to_block_id.get(block_hash)
+        if bid is not None:
+            blk = self.pool.blocks.get(bid) if isinstance(self.pool.blocks, dict) else self.pool.blocks[bid]
+            if getattr(blk, "pinned", False) or getattr(blk, "ref_count", 0) > 0:
+                return True
+        for seq_hashes in getattr(self.table, "seq_hashes", {}).values():
+            if block_hash in seq_hashes:
+                return True
+        return False
 
     def _evict_lru_page_to_disk(self) -> bool:
         """

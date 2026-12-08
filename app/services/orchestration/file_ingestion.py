@@ -45,6 +45,7 @@ from app.services.orchestration.common import NotFound, OrchestrationError, jdum
 logger = logging.getLogger("qc.orchestrator.file_ingestion")
 
 MAX_INGEST_RAW_BYTES: int = 25 * 1024 * 1024  # 25 MiB
+MAX_ZIP_MEMBER_UNCOMPRESSED_BYTES: int = 32 * 1024 * 1024  # 32 MiB single-member streaming ceiling
 MAX_ZIP_UNCOMPRESSED_BYTES: int = 60 * 1024 * 1024  # 60 MiB unpacked ceiling
 MAX_ZIP_ENTRIES: int = 600
 MAX_ZIP_EXPANSION_RATIO: float = 200.0
@@ -293,8 +294,57 @@ def _decode_text_bytes(raw_bytes: bytes) -> str:
 # 2. Safe ZIP Container & OpenXML / ODF Inspection
 # ---------------------------------------------------------------------------
 
-def _open_verified_zip(raw_bytes: bytes, *, label: str) -> zipfile.ZipFile:
-    """Open a ZIP-backed document (`.xlsx`, `.docx`, `.odt`) after strict pre-extraction bomb validation."""
+class _BoundedZipArchive:
+    """Streaming byte-counted wrapper around `zipfile.ZipFile` defeating spoofed-header ZIP bombs."""
+
+    def __init__(self, zf: zipfile.ZipFile, *, label: str, compressed_bytes: int):
+        self._zf = zf
+        self._label = label
+        self._compressed_bytes = max(1, int(compressed_bytes))
+        self._cumulative_decompressed = 0
+
+    def namelist(self) -> List[str]:
+        return self._zf.namelist()
+
+    def infolist(self) -> List[zipfile.ZipInfo]:
+        return self._zf.infolist()
+
+    def read(self, member_name: str, max_entry_bytes: int = MAX_ZIP_MEMBER_UNCOMPRESSED_BYTES) -> bytes:
+        chunks: List[bytes] = []
+        entry_bytes = 0
+        try:
+            with self._zf.open(member_name, "r") as fp:
+                while True:
+                    blk = fp.read(65536)
+                    if not blk:
+                        break
+                    entry_bytes += len(blk)
+                    self._cumulative_decompressed += len(blk)
+                    if entry_bytes > max_entry_bytes:
+                        raise FileIngestionError(
+                            f"Archive rejected ({self._label}): member '{member_name}' streamed > {max_entry_bytes} bytes (spoofed header or oversized XML)."
+                        )
+                    if self._cumulative_decompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+                        raise FileIngestionError(
+                            f"Archive rejected ({self._label}): cumulative decompressed bytes exceeded {MAX_ZIP_UNCOMPRESSED_BYTES} byte ZIP-bomb ceiling."
+                        )
+                    if self._cumulative_decompressed > MAX_ZIP_RATIO_CHECK_FLOOR_BYTES:
+                        live_ratio = float(self._cumulative_decompressed) / float(self._compressed_bytes)
+                        if live_ratio > MAX_ZIP_EXPANSION_RATIO:
+                            raise FileIngestionError(
+                                f"Archive rejected ({self._label}): live expansion ratio {live_ratio:.1f}x exceeds {MAX_ZIP_EXPANSION_RATIO}x ZIP-bomb threshold."
+                            )
+                    chunks.append(blk)
+        except zipfile.BadZipFile as exc:
+            raise FileIngestionError(f"Archive rejected ({self._label}): corrupted or spoofed ZIP member '{member_name}' ({exc}).")
+        return b"".join(chunks)
+
+    def close(self) -> None:
+        self._zf.close()
+
+
+def _open_verified_zip(raw_bytes: bytes, *, label: str) -> _BoundedZipArchive:
+    """Open a ZIP-backed document (`.xlsx`, `.docx`, `.odt`) after pre-extraction and streaming bomb validation."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw_bytes))
     except zipfile.BadZipFile as exc:
@@ -313,7 +363,7 @@ def _open_verified_zip(raw_bytes: bytes, *, label: str) -> zipfile.ZipFile:
         if ".." in Path(info.filename).parts or info.filename.startswith(("/", "\\")):
             zf.close()
             raise FileIngestionError(f"Archive rejected ({label}): unsafe internal path '{info.filename}'.")
-        if info.file_size < 0 or info.file_size > MAX_ZIP_UNCOMPRESSED_BYTES:
+        if info.file_size < 0 or info.file_size > MAX_ZIP_MEMBER_UNCOMPRESSED_BYTES:
             zf.close()
             raise FileIngestionError(
                 f"Archive rejected ({label}): member '{info.filename}' uncompressed size {info.file_size} exceeds safety cap."
@@ -332,7 +382,7 @@ def _open_verified_zip(raw_bytes: bytes, *, label: str) -> zipfile.ZipFile:
             raise FileIngestionError(
                 f"Archive rejected ({label}): expansion ratio {ratio:.1f}x exceeds {MAX_ZIP_EXPANSION_RATIO}x ZIP-bomb threshold."
             )
-    return zf
+    return _BoundedZipArchive(zf, label=label, compressed_bytes=total_compressed)
 
 
 def _safe_xml_from_bytes(xml_bytes: bytes, *, context_label: str):
@@ -900,7 +950,8 @@ def _strip_rtf_to_text(rtf_text: str) -> str:
                 out.append(ch)
             i += 1
 
-    text = "".join(out)
+    # Recombine UTF-16 surrogate pairs (e.g. RTF \u-10179?\u-8576? emoji) and replace isolated lone surrogates
+    text = "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -1943,10 +1994,60 @@ def attach_files_to_target(
 
 def delete_ingested_file(file_id: str) -> Dict[str, Any]:
     rec = get_ingested_file(file_id, include_sections=False, include_tables=False)
+    storage_rel = str(rec.get("storage_rel_path") or "").strip()
+    proj_id = rec.get("project_id")
+    now = now_iso()
+    unlinked_cas = False
+
     with db_transaction() as c:
         c.execute("DELETE FROM ingested_files_fts WHERE file_id = ?", (file_id,))
         c.execute("DELETE FROM ingested_files WHERE id = ?", (file_id,))
-    return {"deleted": True, "file_id": file_id, "original_filename": rec["original_filename"]}
+        if proj_id:
+            ref_token = f"%ingested_file:{file_id}%"
+            qual_token = f"%\"ingested_file_id\": \"{file_id}\"%"
+            c.execute(
+                """UPDATE project_epistemic_items
+                      SET verification_status = 'superseded',
+                          stale_reason = 'ingested_file_deleted',
+                          updated_at = ?
+                    WHERE project_id = ?
+                      AND (source_refs_json LIKE ? OR qualifiers_json LIKE ?)
+                      AND verification_status != 'superseded'""",
+                (now, proj_id, ref_token, qual_token),
+            )
+        remaining_refs = 1
+        if storage_rel:
+            r_cnt = c.execute(
+                "SELECT COUNT(*) FROM ingested_files WHERE storage_rel_path = ?",
+                (storage_rel,),
+            ).fetchone()
+            remaining_refs = int(r_cnt[0] if r_cnt else 0)
+
+    if proj_id:
+        try:
+            wm.GLOBAL_WORKING_SET_CACHE.invalidate_project(proj_id)
+        except Exception:
+            try:
+                wm.GLOBAL_WORKING_SET_CACHE = wm.WorkingSetCache()
+            except Exception:
+                pass
+
+    if storage_rel and remaining_refs == 0:
+        try:
+            ing_base = (Path(settings.data_dir) / "ingested_files").resolve()
+            cas_file = (Path(settings.data_dir) / storage_rel).resolve()
+            if cas_file.is_relative_to(ing_base) and cas_file.is_file():
+                cas_file.unlink(missing_ok=True)
+                unlinked_cas = True
+        except Exception:
+            pass
+
+    return {
+        "deleted": True,
+        "file_id": file_id,
+        "original_filename": rec["original_filename"],
+        "cas_unlinked": unlinked_cas,
+    }
 
 
 # ---------------------------------------------------------------------------
