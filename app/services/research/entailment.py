@@ -62,8 +62,8 @@ _COMPLETED_PAST_PATTERNS = [
     re.compile(r"\b(completed|finished|concluded|achieved)\s+in\s+\d{4}\b", re.IGNORECASE),
 ]
 
-_NUMBER_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(%|percent|billion|million|trillion|k|m|b)?", re.IGNORECASE)
-_CURRENCY_RE = re.compile(r"\$(\d+(?:\.\d+)?)\s*(billion|million|trillion|k|m|b)?", re.IGNORECASE)
+_NUMBER_RE = re.compile(r"\b(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(%|percent|billion|million|trillion|k|m|b)?", re.IGNORECASE)
+_CURRENCY_RE = re.compile(r"\$(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(billion|million|trillion|k|m|b)?", re.IGNORECASE)
 
 
 def _stem(w: str) -> str:
@@ -85,8 +85,8 @@ def _stem(w: str) -> str:
 
 
 def normalize_sentence(s: str) -> str:
-    """Normalize whitespace and strip citation markers like [1], [src-1]."""
-    cleaned = re.sub(r"\[(?:\d+|src-[a-zA-Z0-9_\-]+)\]", "", s)
+    """Normalize whitespace and strip citation markers like [1], [1, 2], [1-3], [src-1]."""
+    cleaned = re.sub(r"\[(?:\d+(?:\s*[-–,]\s*\d+)*|src-[a-zA-Z0-9_\-]+)\]", "", s)
     cleaned = re.sub(r"^\s*[-*•\d+.)]+\s*", "", cleaned)
     cleaned = cleaned.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
     cleaned = cleaned.replace("\xa0", " ").replace("\u2013", "-").replace("\u2014", "-")
@@ -97,11 +97,11 @@ def extract_numbers_and_metrics(text: str) -> List[Tuple[str, str]]:
     """Extract numbers/percentages and currency metrics: [(val_str, unit_str)]."""
     metrics = []
     for m in _CURRENCY_RE.finditer(text):
-        val = m.group(1)
+        val = m.group(1).replace(",", "")
         scale = (m.group(2) or "").lower()
         metrics.append((f"${val}", scale))
     for m in _NUMBER_RE.finditer(text):
-        val = m.group(1)
+        val = m.group(1).replace(",", "")
         unit = (m.group(2) or "").lower()
         if unit in ("%", "percent"):
             metrics.append((val, "%"))
@@ -260,19 +260,31 @@ def verify_claim_against_source(claim_text: str, source_text: str) -> ClaimEntai
                             evidence_strength="strong",
                         )
                 # If claim has currency/amount and source has different currency amount
-                claim_currs = [v for v, u in claim_metrics if v.startswith("$")]
-                src_currs = [v for v, u in src_metrics if v.startswith("$")]
+                claim_currs = [f"{v}{u}" for v, u in claim_metrics if v.startswith("$")]
+                src_currs = [f"{v}{u}" for v, u in src_metrics if v.startswith("$")]
                 if claim_currs and src_currs:
                     # Check if ordered transition is reversed: "from A to B" vs "from B to A"
-                    claim_trans = re.search(r"from\s+(\$?\d+(?:\.\d+)?\s*(?:million|billion|k|m|b)?)\s+to\s+(\$?\d+(?:\.\d+)?\s*(?:million|billion|k|m|b)?)", clean_claim, re.IGNORECASE)
-                    src_trans = re.search(r"from\s+(\$?\d+(?:\.\d+)?\s*(?:million|billion|k|m|b)?)\s+to\s+(\$?\d+(?:\.\d+)?\s*(?:million|billion|k|m|b)?)", src_sent, re.IGNORECASE)
+                    claim_trans = re.search(r"from\s+(\$?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|k|m|b)?)\s+to\s+(\$?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|k|m|b)?)", clean_claim, re.IGNORECASE)
+                    src_trans = re.search(r"from\s+(\$?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|k|m|b)?)\s+to\s+(\$?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|k|m|b)?)", src_sent, re.IGNORECASE)
                     if claim_trans and src_trans:
-                        c_from, c_to = claim_trans.group(1).lower().strip(), claim_trans.group(2).lower().strip()
-                        s_from, s_to = src_trans.group(1).lower().strip(), src_trans.group(2).lower().strip()
+                        c_from = claim_trans.group(1).replace(",", "").lower().strip()
+                        c_to = claim_trans.group(2).replace(",", "").lower().strip()
+                        s_from = src_trans.group(1).replace(",", "").lower().strip()
+                        s_to = src_trans.group(2).replace(",", "").lower().strip()
                         if c_from == s_to and c_to == s_from:
                             return ClaimEntailmentResult(
                                 status="CONTRADICTED",
                                 reason=f"Inverted transition: claim asserts from {c_from} to {c_to} while source states from {s_from} to {s_to} in '{src_sent}'",
+                                conflicting_excerpt=src_sent,
+                                evidence_strength="strong",
+                            )
+                    if set(claim_currs) != set(src_currs) and overlap_count >= 2:
+                        doc_metrics = extract_numbers_and_metrics(clean_source)
+                        doc_currs = {f"{v}{u}" for v, u in doc_metrics if v.startswith("$")}
+                        if not set(claim_currs).intersection(doc_currs):
+                            return ClaimEntailmentResult(
+                                status="CONTRADICTED",
+                                reason=f"Currency amount mismatch: claim asserts {claim_currs} but source states {src_currs} in '{src_sent}'",
                                 conflicting_excerpt=src_sent,
                                 evidence_strength="strong",
                             )
@@ -302,9 +314,15 @@ def verify_claim_against_source(claim_text: str, source_text: str) -> ClaimEntai
 
         # If claim contains metrics, check whether claim metrics are verified in source
         if claim_metrics:
+            clean_source_norm_nums = re.sub(r"(?<=\d),(?=\d{3}\b)", "", clean_source)
             metrics_grounded = True
             for val, unit in claim_metrics:
-                if not re.search(r"\b" + re.escape(val) + r"\b", clean_source):
+                boundary_pat = (
+                    r"(?<!\w)" + re.escape(val) + r"\b"
+                    if val.startswith("$")
+                    else r"\b" + re.escape(val) + r"\b"
+                )
+                if not re.search(boundary_pat, clean_source_norm_nums):
                     metrics_grounded = False
                     break
             if metrics_grounded and (longest_clause >= 3 or best_overlap >= 3):

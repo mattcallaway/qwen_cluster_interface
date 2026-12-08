@@ -73,7 +73,14 @@ class SourceLibrary:
             content_type=content_type,
             content_hash=compute_content_hash(raw_content or extracted_text.encode("utf-8")),
         )
-        return self.record_source(project_id, url, extracted, research_run_id=research_run_id, session_id=session_id)
+        return self.record_source(
+            project_id,
+            url,
+            extracted,
+            research_run_id=research_run_id,
+            session_id=session_id,
+            metadata=metadata,
+        )
 
     def record_source(
         self,
@@ -84,6 +91,7 @@ class SourceLibrary:
         status: str = "fetched",
         research_run_id: Optional[str] = None,
         session_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Record a newly retrieved and extracted source in the project source library.
@@ -93,6 +101,13 @@ class SourceLibrary:
         canon_url = normalize_canonical_url(original_url)
         content_hash = extracted.content_hash or compute_content_hash(extracted.clean_text)
         quality_score, reliability_assessment = self.assess_source_quality(canon_url, extracted)
+        if metadata:
+            reliability_assessment["metadata"] = dict(metadata)
+            if metadata.get("prompt_injection_detected"):
+                quality_score = min(quality_score, 0.2)
+                reliability_assessment["score"] = quality_score
+                reliability_assessment["prompt_injection_detected"] = True
+                reliability_assessment.setdefault("factors", []).append("Prompt injection indicators detected")
 
         conn = get_db_connection()
         try:
@@ -182,8 +197,8 @@ class SourceLibrary:
                         ),
                     )
                 else:
-                    # Content is identical: record authorized reuse in subsequent session
-                    if session_id:
+                    # Content is identical: record authorized reuse in subsequent session/run
+                    if session_id and (existing["session_id"] != session_id or existing["research_run_id"] != research_run_id):
                         v_row = conn.execute(
                             "SELECT id, version_number FROM research_source_versions WHERE source_id = ? ORDER BY version_number DESC LIMIT 1",
                             (source_id,)
@@ -194,7 +209,9 @@ class SourceLibrary:
                             research_session_id=session_id,
                             source_id=source_id,
                             source_version_id=vid,
-                            orchestration_run_id=research_run_id,
+                            orchestration_run_id=None,
+                            target_run_id=research_run_id,
+                            origin_run_id=existing["research_run_id"],
                             reuse_reason="Identical content verified fresh in subsequent session",
                             verified_fresh=True,
                             conn=conn,
@@ -300,13 +317,16 @@ class SourceLibrary:
             conn.close()
 
     def get_source_versions(self, project_id: str, source_id: str) -> List[Dict[str, Any]]:
-        """Returns all immutable version records for a given research source."""
+        """Returns all immutable version records for a given research source scoped strictly to project_id."""
         conn = get_db_connection()
         try:
             rows = conn.execute(
-                """SELECT * FROM research_source_versions WHERE source_id = ?
-                   ORDER BY version_number ASC""",
-                (source_id,),
+                """SELECT rsv.*
+                   FROM research_source_versions rsv
+                   JOIN research_sources rs ON rs.id = rsv.source_id
+                   WHERE rsv.source_id = ? AND rs.project_id = ?
+                   ORDER BY rsv.version_number ASC""",
+                (source_id, project_id),
             ).fetchall()
             return [dict(r) for r in rows]
         finally:
@@ -485,6 +505,8 @@ class SourceLibrary:
         reuse_reason: str = "Authorized source reuse",
         verified_fresh: bool = True,
         conn: Optional[Any] = None,
+        target_run_id: Optional[str] = None,
+        origin_run_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Record an explicit authorized source reuse in research_source_reuses."""
         reuse_id = f"reu-{uuid.uuid4().hex[:12]}"
@@ -492,9 +514,18 @@ class SourceLibrary:
         own_conn = conn is None
         c = get_db_connection() if own_conn else conn
         try:
+            valid_orch_run_id: Optional[str] = None
+            if orchestration_run_id:
+                or_row = c.execute(
+                    "SELECT id FROM orchestration_runs WHERE id = ?",
+                    (orchestration_run_id,),
+                ).fetchone()
+                if or_row:
+                    valid_orch_run_id = or_row[0]
+            eff_target_run_id = target_run_id or orchestration_run_id
             c.execute(
                 """
-                INSERT INTO research_source_reuses (
+                INSERT OR REPLACE INTO research_source_reuses (
                     id, project_id, orchestration_run_id, research_session_id,
                     source_id, source_version_id, target_task_id, target_stage_phase,
                     reuse_reason, verified_fresh, reused_at, target_run_id, origin_run_id,
@@ -502,10 +533,10 @@ class SourceLibrary:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    reuse_id, project_id, orchestration_run_id, research_session_id,
+                    reuse_id, project_id, valid_orch_run_id, research_session_id,
                     source_id, source_version_id, target_task_id, target_stage_phase,
-                    reuse_reason, 1 if verified_fresh else 0, now, orchestration_run_id,
-                    None, "operator", reuse_reason, now
+                    reuse_reason, 1 if verified_fresh else 0, now, eff_target_run_id,
+                    origin_run_id, "operator", reuse_reason, now
                 ),
             )
             if own_conn:

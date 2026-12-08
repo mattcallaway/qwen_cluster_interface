@@ -1215,8 +1215,18 @@ class ResearchSynthesizer:
                     if s_idx:
                         cites.append(str(s_idx))
                 if not cites and sources:
-                    cites.append(str((idx % len(sources)) + 1))
-                cite_str = f"[{', '.join(sorted(set(cites), key=int))}]"
+                    from app.services.research.entailment import verify_claim_against_source
+                    for s_idx, src in enumerate(sources, start=1):
+                        s_text = src.get("extracted_text") or src.get("clean_text") or ""
+                        if s_text and verify_claim_against_source(c_text, s_text).status == "SUPPORTED":
+                            cites.append(str(s_idx))
+                            break
+                if cites:
+                    cite_str = f"[{', '.join(sorted(set(cites), key=int))}]"
+                else:
+                    cite_str = "Unverified"
+                    if v_stat in ("SUPPORTED", "CORROBORATED", "VERIFIED"):
+                        v_stat = "UNVERIFIED"
                 sections.append(f"| C{idx} | {c_text} | {cat} | **{v_stat}** | {cite_str} |")
             sections.append("")
         elif sources:

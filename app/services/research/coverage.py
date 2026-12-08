@@ -33,10 +33,19 @@ def assess_evidence_coverage(
     total_sources = len(sources)
     total_claims = len(claims)
 
-    # Compute source metrics
-    authoritative_sources = [s for s in sources if s.get("reliability_score", 0.0) >= 0.5 or s.get("is_primary")]
+    # Compute source metrics (SourceLibrary persists `quality_score`; legacy callers may pass `reliability_score`)
+    def _source_quality(src: Dict[str, Any]) -> float:
+        raw = src.get("quality_score")
+        if raw is None:
+            raw = src.get("reliability_score", 0.0)
+        try:
+            return float(raw or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    authoritative_sources = [s for s in sources if _source_quality(s) >= 0.5 or s.get("is_primary")]
     avg_authority = (
-        sum(s.get("reliability_score", 0.0) for s in sources) / max(1, total_sources)
+        sum(_source_quality(s) for s in sources) / max(1, total_sources)
         if total_sources else 0.0
     )
 
@@ -105,10 +114,15 @@ def assess_evidence_coverage(
         # Corroboration and contradiction analysis
         supported_claims = [
             c for c in matching_claims
-            if c.get("verification_status") in ("SUPPORTED", "supported")
-            or c.get("status") in ("corroborated", "supported", "verified")
+            if str(c.get("verification_status") or "").lower() in ("supported", "corroborated", "verified")
+            or str(c.get("status") or "").lower() in ("corroborated", "supported", "verified")
         ]
-        contradicted_claims = [c for c in matching_claims if c.get("contradiction_details") or c.get("verification_status") == "CONTRADICTED"]
+        contradicted_claims = [
+            c for c in matching_claims
+            if c.get("contradiction_details")
+            or str(c.get("verification_status") or "").lower() == "contradicted"
+            or str(c.get("status") or "").lower() == "contradicted"
+        ]
 
         corroboration_rate = len(supported_claims) / max(1, len(matching_claims)) if matching_claims else 0.0
 

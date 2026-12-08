@@ -23,7 +23,51 @@ from app.services.research.entailment import verify_claim_against_source
 logger = logging.getLogger("qwen_collective.research.citations")
 
 # Matches inline citation markers like [1], [2], [1, 2], [1-3]
-CITATION_REGEX = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+CITATION_REGEX = re.compile(r"\[(\d+(?:\s*[-–,]\s*\d+)*)\]")
+
+
+def _expand_citation_inner(inner: str, max_valid_index: Optional[int] = None) -> List[int]:
+    """Expand inner citation text such as '1', '1, 2', or '1-3' into integer indices."""
+    expanded: List[int] = []
+    for part in inner.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        range_match = re.fullmatch(r"(\d+)\s*[-–]\s*(\d+)", token)
+        if range_match:
+            start_n = int(range_match.group(1))
+            end_n = int(range_match.group(2))
+            if (1900 <= start_n <= 2099 or 1900 <= end_n <= 2099) and (
+                max_valid_index is None or max(start_n, end_n) > max_valid_index
+            ):
+                continue
+            if start_n <= end_n and (end_n - start_n) <= 25:
+                expanded.extend(range(start_n, end_n + 1))
+            continue
+        try:
+            num = int(token)
+            if 1900 <= num <= 2099 and (max_valid_index is None or num > max_valid_index):
+                continue
+            expanded.append(num)
+        except ValueError:
+            pass
+    return expanded
+
+
+def _mask_markdown_links_preserving_offsets(text: str) -> str:
+    """Replace markdown links `[label](url)` with spaces of identical length so offsets match `text`."""
+    return re.sub(r"\[([^\]]+)\]\([^\)]+\)", lambda m: " " * len(m.group(0)), text)
+
+
+_BIBLIOGRAPHY_HEADER_RE = re.compile(
+    r"(?im)^[ \t]*#{1,3}[ \t]+(?:References|Sources|Bibliography|Cited\s+Sources)[ \t]*$"
+)
+
+
+def _find_bibliography_pos(text: str) -> int:
+    """Return start index of the trailing bibliography/references section, or -1 if absent."""
+    m = _BIBLIOGRAPHY_HEADER_RE.search(text)
+    return m.start() if m else -1
 
 
 def _now_iso() -> str:
@@ -98,27 +142,16 @@ class CitationEngine:
         return f"[{idx}] {title}{pub_str}. URL: {url} (Published: {pub_date}, Retrieved: {ret_date})"
 
     def extract_citation_indices(self, text: str, max_valid_index: Optional[int] = None) -> List[int]:
-        """Extract all cited numbers from markdown body text (e.g., [1], [2, 3] -> [1, 2, 3])."""
-        ref_pos = text.find("## References")
-        if ref_pos == -1:
-            ref_pos = text.find("# References")
+        """Extract all cited numbers from markdown body text (e.g., [1], [2, 3], [1-3] -> [1, 2, 3])."""
+        ref_pos = _find_bibliography_pos(text)
         body_text = text[:ref_pos] if ref_pos != -1 else text
 
-        # Strip markdown links [label](url) so bracketed link text is not confused for citations
-        body_no_links = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", body_text)
+        body_no_links = _mask_markdown_links_preserving_offsets(body_text)
 
         indices: Set[int] = set()
         for match in CITATION_REGEX.finditer(body_no_links):
-            inner = match.group(1)
-            for part in inner.split(","):
-                try:
-                    num = int(part.strip())
-                    # Disambiguate 4-digit years (e.g. [2026], [2024]) from footnote citations
-                    if 1900 <= num <= 2099 and (max_valid_index is None or num > max_valid_index):
-                        continue
-                    indices.add(num)
-                except ValueError:
-                    pass
+            for num in _expand_citation_inner(match.group(1), max_valid_index=max_valid_index):
+                indices.add(num)
         return sorted(indices)
 
     def validate_citations(
@@ -165,13 +198,19 @@ class CitationEngine:
         unverified: List[str] = []
         errors: List[str] = []
 
-        # Scope body text before references section
-        ref_header_pos = report_markdown.find("## References")
-        if ref_header_pos == -1:
-            ref_header_pos = report_markdown.find("# References")
+        # Scope body text before references/sources bibliography section
+        ref_header_pos = _find_bibliography_pos(report_markdown)
         body_markdown = report_markdown[:ref_header_pos] if ref_header_pos != -1 else report_markdown
+        body_masked = _mask_markdown_links_preserving_offsets(body_markdown)
 
-        # Find paragraphs and sentences containing each citation marker
+        occurrences_by_idx: Dict[int, List[Tuple[int, int, str]]] = {}
+        for match in CITATION_REGEX.finditer(body_masked):
+            for num in _expand_citation_inner(match.group(1), max_valid_index=len(source_by_idx)):
+                occurrences_by_idx.setdefault(num, []).append(
+                    (match.start(), match.end(), body_markdown[match.start():match.end()])
+                )
+
+        # Find paragraphs and sentences containing EVERY occurrence of each citation marker
         for idx in citation_indices:
             src = source_by_idx.get(idx)
             if not src:
@@ -207,10 +246,10 @@ class CitationEngine:
                 errors.append(f"Citation [{idx}] ({src.get('canonical_url')}) has failed/unretrieved status.")
                 continue
 
-            # Verify claim-level entailment (Finding F-07 and Stage 4 Review Correction)
-            marker = f"[{idx}]"
-            m_pos = body_markdown.find(marker)
-            if m_pos != -1:
+            # Verify claim-level entailment across EVERY occurrence of [idx] (including [1, 2] / [1-3])
+            occ_list = occurrences_by_idx.get(idx) or []
+            idx_all_supported = bool(occ_list)
+            for m_pos, m_end, raw_marker in occ_list:
                 line_start = max(0, body_markdown.rfind("\n", 0, m_pos) + 1)
                 line_end = body_markdown.find("\n", m_pos)
                 if line_end == -1:
@@ -224,38 +263,54 @@ class CitationEngine:
                         if part.strip()
                         and not part.strip().startswith("[")
                         and not part.strip().startswith(":")
-                        and part.strip() not in ("Fact", "Assumption", "Analysis", "Finding", "Category")
+                        and part.strip() not in (
+                            "Fact", "Assumption", "Analysis", "Finding", "Category",
+                            "Verified Fact", "SUPPORTED", "CORROBORATED", "UNVERIFIED", "CONTRADICTED",
+                        )
                         and not re.match(r"^C\d+$", part.strip())
                         and not (part.strip().startswith("**") and part.strip().endswith("**"))
                     ]
                     claim_sentence = max(parts, key=len) if parts else current_line.strip()
                 else:
-                    # Extract sentence containing the marker, preserving decimals like 99.8%
-                    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", current_line) if s.strip()]
+                    # Extract the exact sentence spanning the marker position, preserving decimals like 99.8%
+                    rel_pos = m_pos - line_start
                     claim_sentence = ""
-                    for s in sentences:
-                        if marker in s:
-                            claim_sentence = s
-                            break
+                    cursor = 0
+                    for s_chunk in re.split(r"(?<=[.!?])\s+", current_line):
+                        chunk_pos = current_line.find(s_chunk, cursor)
+                        if chunk_pos == -1:
+                            chunk_pos = cursor
+                        chunk_end = chunk_pos + len(s_chunk)
+                        if chunk_pos <= rel_pos <= chunk_end or raw_marker in s_chunk:
+                            claim_sentence = s_chunk.strip()
+                            if chunk_pos <= rel_pos <= chunk_end:
+                                break
+                        cursor = chunk_end
                     if not claim_sentence or len(claim_sentence) < 15:
                         claim_sentence = current_line.strip()
 
-                # Deterministic factual entailment check
                 entailment = verify_claim_against_source(claim_sentence, src_text)
+                marker_label = f"[{idx}]"
                 if entailment.status == "SUPPORTED":
-                    supported.append(f"[{idx}]")
-                elif entailment.status == "CONTRADICTED":
-                    contradicted.append(f"[{idx}]")
-                    unsupported.append(f"[{idx}]")
+                    continue
+                idx_all_supported = False
+                if marker_label not in unsupported:
+                    unsupported.append(marker_label)
+                if entailment.status == "CONTRADICTED":
+                    if marker_label not in contradicted:
+                        contradicted.append(marker_label)
                     errors.append(f"CLAIM_CONTRADICTED: Citation [{idx}] is contradicted by referenced source '{src.get('canonical_url')}': {entailment.reason}")
                 elif entailment.status == "INSUFFICIENT_EVIDENCE":
-                    insufficient.append(f"[{idx}]")
-                    unsupported.append(f"[{idx}]")
+                    if marker_label not in insufficient:
+                        insufficient.append(marker_label)
                     errors.append(f"INSUFFICIENT_EVIDENCE: Citation [{idx}] lacks verifiable evidence in source '{src.get('canonical_url')}': {entailment.reason}")
                 elif entailment.status == "UNVERIFIED":
-                    unverified.append(f"[{idx}]")
-                    unsupported.append(f"[{idx}]")
+                    if marker_label not in unverified:
+                        unverified.append(marker_label)
                     errors.append(f"UNVERIFIED: Citation [{idx}] cannot be verified against source '{src.get('canonical_url')}': {entailment.reason}")
+
+            if idx_all_supported:
+                supported.append(f"[{idx}]")
 
         is_valid = len(unresolved) == 0 and len(unretrieved) == 0 and len(unsupported) == 0 and len(errors) == 0
         return CitationValidationReport(
@@ -300,38 +355,72 @@ class CitationEngine:
         task_id: str,
         audit: Dict[str, Any],
         sources: Optional[List[Dict[str, Any]]] = None,
+        research_run_id: Optional[str] = None,
     ) -> None:
-        """Records citation audit outcome into the database."""
+        """Records citation audit outcome into the database per actually cited source index."""
         conn = get_db_connection()
         try:
             if not sources:
                 from app.services.research.sources import SourceLibrary
-                sources = SourceLibrary().list_sources(project_id, limit=200)
+                sources = SourceLibrary().list_sources(project_id, limit=200, research_run_id=research_run_id)
 
             source_by_idx = {i + 1: s for i, s in enumerate(sources)}
             now = datetime.now(timezone.utc).isoformat()
-            total_citations = audit.get("total_citations") or len(source_by_idx)
-            for idx in range(1, total_citations + 1):
+
+            valid_run_id: Optional[str] = None
+            if research_run_id:
+                rr_row = conn.execute("SELECT id FROM research_runs WHERE id = ?", (research_run_id,)).fetchone()
+                if rr_row:
+                    valid_run_id = rr_row[0]
+
+            supported_set = set(audit.get("supported") or audit.get("supported_citations") or [])
+            unsupported_set = (
+                set(audit.get("missing_evidence_claims") or [])
+                | set(audit.get("contradicted") or audit.get("contradicted_citations") or [])
+                | set(audit.get("insufficient_evidence") or audit.get("insufficient_evidence_citations") or [])
+                | set(audit.get("unverified") or audit.get("unverified_citations") or [])
+            )
+
+            cited_indices: Set[int] = set()
+            for label in (supported_set | unsupported_set):
+                m = re.fullmatch(r"\[(\d+)\]", str(label).strip())
+                if m:
+                    cited_indices.add(int(m.group(1)))
+
+            if not cited_indices:
+                total_citations = int(audit.get("total_citations") or audit.get("total_markers_found") or 0)
+                if total_citations > 0:
+                    cited_indices = set(range(1, min(total_citations, len(source_by_idx)) + 1))
+
+            for idx in sorted(cited_indices):
                 src = source_by_idx.get(idx)
                 if not src:
                     continue
+                marker = f"[{idx}]"
+                if supported_set or unsupported_set:
+                    is_verified = 1 if (marker in supported_set and marker not in unsupported_set) else 0
+                else:
+                    is_verified = 1 if audit.get("valid") or audit.get("is_valid") else 0
                 cit_id = f"cit-{uuid.uuid4().hex[:12]}"
                 formatted = self.format_single_citation(idx, src)
                 conn.execute(
                     """
                     INSERT INTO research_citations (
-                        id, project_id, citation_num, source_id,
+                        id, project_id, research_run_id, citation_num, source_id,
                         formatted_citation, is_verified, validation_notes, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         cit_id,
                         project_id,
+                        valid_run_id,
                         idx,
                         src.get("id"),
                         formatted,
-                        1 if audit.get("valid") else 0,
-                        "Deterministically validated against source library",
+                        is_verified,
+                        "Deterministically validated against source library"
+                        if is_verified
+                        else "Citation failed deterministic entailment or verification check",
                         now,
                     ),
                 )

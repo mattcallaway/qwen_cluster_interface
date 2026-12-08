@@ -150,16 +150,41 @@ class EvidenceRepairEngine:
                 src_text = src.get("extracted_text") or src.get("clean_text") or ""
                 src_url = src.get("canonical_url") or src.get("original_url") or "N/A"
 
-                # Find statement containing [idx] in current markdown
-                marker = f"[{idx}]"
-                marker_pos = current_md.find(marker)
-                if marker_pos == -1:
+                # Scope search strictly to body before References/Sources section, matching standalone [idx] and grouped [1, 2] / [1-3]
+                from app.services.research.citations import (
+                    CITATION_REGEX,
+                    _expand_citation_inner,
+                    _find_bibliography_pos,
+                    _mask_markdown_links_preserving_offsets,
+                )
+
+                ref_pos = _find_bibliography_pos(current_md)
+                body_md = current_md[:ref_pos] if ref_pos != -1 else current_md
+
+                masked_body = _mask_markdown_links_preserving_offsets(body_md)
+                candidate_positions: List[int] = []
+                for cm in CITATION_REGEX.finditer(masked_body):
+                    if idx in _expand_citation_inner(cm.group(1), max_valid_index=len(source_by_idx)):
+                        candidate_positions.append(cm.start())
+
+                if not candidate_positions:
                     continue
 
-                line_start = max(0, current_md.rfind("\n", 0, marker_pos) + 1)
-                line_end = current_md.find("\n", marker_pos)
+                marker_pos = candidate_positions[0]
+                for cand_pos in candidate_positions:
+                    l_s = max(0, body_md.rfind("\n", 0, cand_pos) + 1)
+                    l_e = body_md.find("\n", cand_pos)
+                    if l_e == -1:
+                        l_e = len(body_md)
+                    cand_line = body_md[l_s:l_e]
+                    if verify_claim_against_source(cand_line, src_text).status != "SUPPORTED":
+                        marker_pos = cand_pos
+                        break
+
+                line_start = max(0, body_md.rfind("\n", 0, marker_pos) + 1)
+                line_end = body_md.find("\n", marker_pos)
                 if line_end == -1:
-                    line_end = len(current_md)
+                    line_end = len(body_md)
                 original_line = current_md[line_start:line_end]
 
                 # Check entailment to get exact conflicting or grounded passage

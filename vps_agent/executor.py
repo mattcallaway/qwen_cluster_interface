@@ -725,6 +725,8 @@ def _build_isolation_command(
             "-p", "ProtectSystem=strict",
             "-p", "ProtectHome=yes",
             "-p", "PrivateTmp=yes",
+            "-p", "InaccessiblePaths=-/etc/qwen-collective",
+            "-p", "InaccessiblePaths=-/etc/qwen-sandbox",
             "-p", f"WorkingDirectory={work_dir}",
             "-p", f"MemoryMax={memory_limit_mb}M",
             "-p", f"TasksMax={tasks_max}",
@@ -734,20 +736,27 @@ def _build_isolation_command(
             str(script_path),
         ]
     elif isolation_mech == "bubblewrap":
-        return [
+        bwrap_cmd = [
             "bwrap",
             "--ro-bind", "/usr", "/usr",
             "--ro-bind", "/lib", "/lib",
             "--ro-bind", "/lib64", "/lib64",
             "--ro-bind", "/bin", "/bin",
             "--ro-bind", "/etc", "/etc",
+        ]
+        # Mask worker/sandbox credential directories inside read-only /etc
+        for secret_etc_dir in ("/etc/qwen-collective", "/etc/qwen-sandbox"):
+            if os.name == "nt" or os.path.exists(secret_etc_dir):
+                bwrap_cmd.extend(["--tmpfs", secret_etc_dir])
+        bwrap_cmd.extend([
             "--dir", "/tmp",
             "--bind", work_dir, work_dir,
             "--unshare-all",
             "--die-with-parent",
             sys.executable,
             str(script_path),
-        ]
+        ])
+        return bwrap_cmd
     else:
         return [sys.executable, str(script_path)]
 

@@ -68,7 +68,10 @@ def evaluate_research_need(
             continue
 
         # Check topical relevance: must share at least 2 key tokens with objective
-        rec_text = f"{rec.get('title', '')} {rec.get('subject', '')} {rec.get('content', '')}".lower()
+        rec_text = (
+            f"{rec.get('subject', '')} {rec.get('statement', '')} "
+            f"{rec.get('summary', '')} {rec.get('title', '')} {rec.get('content', '')}"
+        ).lower()
         overlap = sum(1 for tok in key_obj_tokens if tok in rec_text)
         if key_obj_tokens and overlap < min(2, len(key_obj_tokens)):
             # Discard topically irrelevant record
@@ -259,44 +262,105 @@ def execute_research_checkpoint(
     budget_used = {}
     is_degraded = False
     degraded_error_msg = ""
+    effective_run_id = run["id"] if run else None
 
     if assessment["research_needed"]:
         _record_event("research_required", assessment["decision_reason"])
         _record_event("external_search_started", f"Executing queries: {assessment['external_queries']}")
 
+        rr_id = f"rrun-{chk_id}"
+        rr_created = False
         try:
+            with db_transaction() as c:
+                c.execute(
+                    """INSERT INTO research_runs (
+                        id, project_id, orchestration_run_id, status, objective,
+                        strategy_json, budget_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, 'active', ?, ?, '{}', ?, ?)""",
+                    (
+                        rr_id,
+                        project_id,
+                        effective_run_id,
+                        (objective or "")[:500],
+                        json.dumps({"stage_phase": stage_phase, "queries": assessment["external_queries"]}),
+                        now,
+                        now,
+                    ),
+                )
+            rr_created = True
+
             rm = ResearchManager()
-            ext_results = rm.execute_search_step(project_id, chk_id, assessment["external_queries"], research_run_id=run_id)
+            ext_results = rm.execute_search_step(
+                project_id, chk_id, assessment["external_queries"], research_run_id=rr_id
+            )
             sources_retrieved_count = ext_results.get("results_count", 0)
 
             _record_event("external_search_completed", f"Retrieved {sources_retrieved_count} candidate search results")
 
-            # Fetch and extract sources
-            conn = get_db_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(
-                    "SELECT url, title, snippet, provider FROM research_search_results WHERE project_id = ? ORDER BY rank LIMIT 5",
-                    (project_id,)
-                )
-                items = [dict(r) for r in cursor.fetchall()]
-            finally:
-                conn.close()
+            # Fetch and extract sources scoped to this research run
+            items: List[Dict[str, Any]] = []
+            if isinstance(ext_results, dict) and isinstance(ext_results.get("results"), list) and ext_results["results"]:
+                items = [dict(r) for r in ext_results["results"][:5]]
+            else:
+                conn = get_db_connection()
+                try:
+                    cursor = conn.cursor()
+                    cursor.execute(
+                        """SELECT rsr.url, rsr.title, rsr.snippet, rsr.provider, rq.query AS search_query
+                           FROM research_search_results rsr
+                           JOIN research_queries rq ON rq.id = rsr.query_id
+                           WHERE rsr.project_id = ? AND rq.research_run_id = ?
+                           ORDER BY rsr.rank LIMIT 5""",
+                        (project_id, rr_id),
+                    )
+                    items = [dict(r) for r in cursor.fetchall()]
+                    if not items:
+                        cursor.execute(
+                            "SELECT url, title, snippet, provider FROM research_search_results WHERE project_id = ? ORDER BY rank LIMIT 5",
+                            (project_id,),
+                        )
+                        items = [dict(r) for r in cursor.fetchall()]
+                finally:
+                    conn.close()
 
             if items:
-                fetch_res = rm.execute_fetch_and_extract_step(project_id, chk_id, items, research_run_id=run_id, session_id=chk_id)
+                fetch_res = rm.execute_fetch_and_extract_step(
+                    project_id, chk_id, items, research_run_id=rr_id, session_id=chk_id
+                )
                 sources_retrieved_count = fetch_res.get("sources_count", 0)
                 _record_event("source_retrieved", f"Retrieved and extracted {sources_retrieved_count} authorized web sources")
 
+                from app.services.research.entailment import verify_claim_against_source
+                from app.services.research.security import scan_content_for_injections
+
                 # Extract claims and create structured knowledge records
-                extracted_sources = rm.source_library.list_sources(project_id, research_run_id=run_id)
+                extracted_sources = rm.source_library.list_sources(project_id, research_run_id=rr_id)
                 for src in extracted_sources[:5]:
                     clean_text = src.get("extracted_text", "")
-                    title = src.get("title") or src.get("url")
+                    title = src.get("title") or src.get("url") or "Untitled Source"
+                    src_quality = float(src.get("quality_score") or 0.0)
+                    src_has_injection = bool(scan_content_for_injections(clean_text))
                     paras = [p.strip() for p in clean_text.split("\n\n") if len(p.strip()) > 60]
                     for p in paras[:2]:
+                        if scan_content_for_injections(p):
+                            continue
                         stmt = p.split(".")[0].strip() + "."
                         try:
+                            entail = verify_claim_against_source(stmt, clean_text)
+                            is_grounded = (
+                                not src_has_injection
+                                and entail.status == "SUPPORTED"
+                                and src_quality >= 0.45
+                            )
+                            # Uncorroborated single-source scrapes never receive 'high'/'verified' confidence
+                            verif_status = "supported" if is_grounded else "unverified"
+                            conf_assess = "moderate" if is_grounded else "low"
+                            conf_score = (
+                                min(0.75, max(0.35, round(src_quality * 0.85, 2)))
+                                if is_grounded
+                                else 0.25
+                            )
+
                             # Stage 5 / Stage 7 Trust Tier Governance:
                             # Discoveries are recorded as candidate project knowledge records.
                             kn = create_knowledge_record(
@@ -307,30 +371,31 @@ def execute_research_checkpoint(
                                 project_id=project_id,
                                 summary=p[:300],
                                 source_ids=[src["id"]],
-                                verification_status="supported",
-                                confidence_assessment="high",
+                                verification_status=verif_status,
+                                confidence_assessment=conf_assess,
                                 topics=[stage_phase, "web_research"],
                                 keywords=[w.lower() for w in title.split() if len(w) > 3][:6],
                             )
                             new_knowledge_ids.append(kn["id"])
                             records_created_count += 1
-                            claims_verified_count += 1
+                            if is_grounded:
+                                claims_verified_count += 1
 
                             # Link claim in EvidenceLedger with full Stage 5 Section 4 structured metadata
                             claim_obj = rm.evidence_ledger.add_claim(
                                 project_id=project_id,
                                 claim_text=stmt,
                                 claim_type="fact",
-                                research_run_id=run_id,
-                                confidence_score=0.85,
+                                research_run_id=rr_id,
+                                confidence_score=conf_score,
                             )
                             rm.evidence_ledger.attach_evidence(
                                 project_id=project_id,
                                 claim_id=claim_obj.claim_id,
                                 source_id=src["id"],
                                 supporting_excerpt=p[:400],
-                                evidence_strength="strong",
-                                orchestration_run_id=run_id,
+                                evidence_strength="moderate" if is_grounded else "weak",
+                                orchestration_run_id=effective_run_id,
                                 research_session_id=chk_id,
                                 source_version_id=src.get("latest_version_id"),
                                 is_heuristic=True,
@@ -339,15 +404,16 @@ def execute_research_checkpoint(
                             )
 
                             # Propose candidate for collective promotion without auto-promotion
-                            elig = evaluate_promotion_eligibility(kn)
-                            if elig["eligible"]:
-                                propose_promotion(
-                                    kn["id"],
-                                    project_id,
-                                    "public_technical",
-                                    "Candidate finding from research checkpoint awaiting Stage 7 review",
-                                    allow_auto_promote=False,
-                                )
+                            if is_grounded:
+                                elig = evaluate_promotion_eligibility(kn)
+                                if elig["eligible"]:
+                                    propose_promotion(
+                                        kn["id"],
+                                        project_id,
+                                        "public_technical",
+                                        "Candidate finding from research checkpoint awaiting Stage 7 review",
+                                        allow_auto_promote=False,
+                                    )
                         except Exception as e:
                             logger.debug("Failed saving knowledge record: %s", e)
 
@@ -356,10 +422,44 @@ def execute_research_checkpoint(
                     f"Integrated {records_created_count} candidate knowledge record(s) into project knowledge base"
                 )
 
+            if rr_created:
+                done_ts = now_iso()
+                with db_transaction() as c:
+                    c.execute(
+                        """UPDATE research_runs
+                           SET status = 'completed',
+                               queries_count = ?,
+                               sources_count = ?,
+                               claims_count = ?,
+                               updated_at = ?,
+                               completed_at = ?
+                           WHERE id = ?""",
+                        (
+                            len(assessment["external_queries"]),
+                            sources_retrieved_count,
+                            claims_verified_count,
+                            done_ts,
+                            done_ts,
+                            rr_id,
+                        ),
+                    )
+
         except Exception as ex:
             logger.exception("Error executing research step in checkpoint: %s", ex)
             is_degraded = True
             degraded_error_msg = str(ex)[:150]
+            if rr_created:
+                try:
+                    fail_ts = now_iso()
+                    with db_transaction() as c:
+                        c.execute(
+                            """UPDATE research_runs
+                               SET status = 'failed', error_message = ?, updated_at = ?, completed_at = ?
+                               WHERE id = ?""",
+                            (degraded_error_msg, fail_ts, fail_ts, rr_id),
+                        )
+                except Exception:
+                    pass
             _record_event("research_degraded", f"External research provider error: {degraded_error_msg}; continuing degraded with existing knowledge")
     else:
         _record_event("research_not_required", assessment["decision_reason"])
@@ -372,7 +472,7 @@ def execute_research_checkpoint(
                         project_id=project_id,
                         research_session_id=chk_id,
                         source_id=sid,
-                        orchestration_run_id=run_id,
+                        orchestration_run_id=effective_run_id,
                         target_stage_phase=stage_phase,
                         reuse_reason=f"Reused fresh verified source for stage phase '{stage_phase}'",
                         verified_fresh=True,

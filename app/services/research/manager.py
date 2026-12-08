@@ -353,6 +353,20 @@ class ResearchManager:
                 logger.warning("Failed to obtain sufficient body content from %s", url)
                 continue
 
+            # Screen retrieved web text for prompt-injection directives before storing
+            meta = dict(meta or {})
+            injection_indicators = self.scanner.scan_text(text_content)
+            if injection_indicators:
+                logger.warning(
+                    "Prompt injection indicators detected in retrieved source %s: %s",
+                    url,
+                    injection_indicators[:5],
+                )
+                meta["prompt_injection_detected"] = True
+                meta["prompt_injection_indicators"] = injection_indicators[:10]
+            else:
+                meta["prompt_injection_detected"] = False
+
             # Ingest into persistent project source library with run and session scope
             source_rec = self.source_library.add_source(
                 project_id=project_id,

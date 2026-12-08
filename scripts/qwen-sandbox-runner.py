@@ -133,11 +133,14 @@ def main():
             sys.stderr.write(f"Security Alert: Launcher {self_path} must not be group/world writable (mode={oct(stat_self.st_mode)}).\n")
             sys.exit(126)
 
-    # Sanitize root environment before invoking systemd-run
-    for var in ["PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE", "LD_PRELOAD", "LD_LIBRARY_PATH"]:
-        if var in os.environ:
-            del os.environ[var]
-    os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    # Sanitize root environment before invoking systemd-run so worker secrets
+    # (QC_*, tokens, keys) are never inherited through --pipe.
+    clean_env = {
+        "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONUNBUFFERED": "1",
+    }
 
     # Security validation of inputs
     workspace = validate_workspace(args.workspace)
@@ -162,6 +165,8 @@ def main():
         "-p", "ProtectHome=yes",
         "-p", "PrivateTmp=yes",
         "-p", "IPAddressDeny=any",
+        "-p", "InaccessiblePaths=-/etc/qwen-collective",
+        "-p", "InaccessiblePaths=-/etc/qwen-sandbox",
         "-p", f"WorkingDirectory={workspace}",
         "-p", f"MemoryMax={mem_mb}M",
         "-p", f"TasksMax={tasks_max}",
@@ -174,6 +179,7 @@ def main():
         proc = subprocess.run(
             cmd,
             cwd=str(workspace),
+            env=clean_env,
             timeout=timeout_sec,
         )
         sys.exit(proc.returncode)
