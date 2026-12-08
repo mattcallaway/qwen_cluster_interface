@@ -303,7 +303,19 @@ def enforce_retention_policy(raw_days: int = 7, minute_days: int = 30, hour_days
         cursor.execute("DELETE FROM telemetry_rollups_hour WHERE bucket_time < ?", (hour_cutoff,))
         stats["pruned_hour"] = cursor.rowcount
 
+        # 4. Prune aged resolved alerts while keeping active/recent incident history
+        alert_cutoff = (datetime.now(timezone.utc) - timedelta(days=minute_days)).isoformat()
+        cursor.execute(
+            "DELETE FROM observatory_alerts WHERE state = 'resolved' AND resolved_at IS NOT NULL AND resolved_at < ?",
+            (alert_cutoff,),
+        )
+        stats["pruned_resolved_alerts"] = cursor.rowcount
+
         conn.commit()
+        try:
+            conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+        except Exception:
+            pass
         return stats
     finally:
         conn.close()
@@ -485,6 +497,9 @@ def seed_default_alert_rules() -> int:
         ("node_heartbeat_timeout", "worker", "heartbeat_age_s", 45.0, ">=", 45, "critical"),
         ("inference_latency_high", "model", "latency_ms", 60000.0, ">=", 1, "warning"),
         ("task_failure_spike", "worker", "consecutive_task_failures", 3.0, ">=", 1, "critical"),
+        ("controller_db_bloat_warning", "storage", "db_size_mb", 500.0, ">=", 30, "warning"),
+        ("controller_db_bloat_critical", "storage", "db_size_mb", 1500.0, ">=", 30, "critical"),
+        ("orchestrator_error_storm", "controller", "engine_errors_5m", 5.0, ">=", 0, "critical"),
     ]
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -525,6 +540,17 @@ def create_alert(
     now_dt = datetime.now(timezone.utc)
     now_iso = now_dt.isoformat()
     try:
+        effective_node_id = node_id
+        if effective_node_id is not None:
+            exists_node = cursor.execute(
+                "SELECT 1 FROM infrastructure_nodes WHERE id = ? LIMIT 1",
+                (effective_node_id,),
+            ).fetchone()
+            if not exists_node:
+                metrics = {**(metrics or {}), "reported_node_id": effective_node_id}
+                effective_node_id = None
+        node_id = effective_node_id
+
         # Check if an active alert for this rule and node already exists
         cursor.execute(
             """

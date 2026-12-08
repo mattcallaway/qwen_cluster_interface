@@ -298,6 +298,82 @@ def submit_clarification(run_id: str, answers: Dict[str, str], actor: str) -> Di
 
 # --- tick ---------------------------------------------------------------------------------------------------
 
+MAX_CONSECUTIVE_TICK_ERRORS = 3
+
+
+def _handle_unhandled_tick_error(run_id: str, exc: Exception) -> None:
+    """Record a bounded engine_error and trip a circuit breaker after MAX_CONSECUTIVE_TICK_ERRORS.
+
+    Prevents a deterministic exception inside tick() from spinning forever and flooding
+    append-only orchestration_events / checkpoint tables.
+    """
+    err_msg = f"{type(exc).__name__}: {exc}"[:500]
+    consecutive = 1
+    current_state = None
+    project_id = None
+
+    c = get_db_connection()
+    try:
+        r_row = c.execute("SELECT state, project_id FROM orchestration_runs WHERE id=?", (run_id,)).fetchone()
+        if r_row:
+            current_state = r_row["state"]
+            project_id = r_row["project_id"]
+        recent = c.execute(
+            "SELECT event_type, reason FROM orchestration_events WHERE run_id=? ORDER BY id DESC LIMIT ?",
+            (run_id, MAX_CONSECUTIVE_TICK_ERRORS),
+        ).fetchall()
+        for ev in recent:
+            if ev["event_type"] == "engine_error":
+                consecutive += 1
+            else:
+                break
+    finally:
+        c.close()
+
+    try:
+        record_event(run_id, "engine_error", "system", err_msg)
+    except Exception:
+        pass
+
+    if current_state in ACTIVE_STATES and consecutive >= MAX_CONSECUTIVE_TICK_ERRORS:
+        cb_reason = (
+            f"ENGINE_TICK_CIRCUIT_BREAKER: Halted run in state '{current_state}' after "
+            f"{consecutive} consecutive unhandled scheduler tick errors. Latest error: {err_msg}"
+        )[:500]
+        try:
+            with db_transaction() as tx:
+                fresh = get_run(run_id, tx)
+                if fresh["state"] in ACTIVE_STATES:
+                    states.transition(
+                        run_id,
+                        "BLOCKED",
+                        "run_blocked_circuit_breaker",
+                        "orchestrator-circuit-breaker",
+                        cb_reason,
+                        expected_state=fresh["state"],
+                        conn=tx,
+                        set_fields={"block_reason": cb_reason},
+                        detail={"consecutive_tick_errors": consecutive, "last_error": err_msg},
+                    )
+        except Exception:
+            logger.exception("Circuit breaker state transition failed for %s", run_id)
+
+        try:
+            from app.services.observatory import storage as obs_storage
+            obs_storage.create_alert(
+                rule_name="orchestrator_tick_circuit_breaker",
+                category="controller",
+                node_id=None,
+                severity="critical",
+                title=f"Orchestrator Circuit Breaker Tripped ({run_id})",
+                description=cb_reason,
+                metrics={"run_id": run_id, "project_id": project_id, "consecutive_errors": consecutive},
+                cooldown_seconds=60,
+            )
+        except Exception:
+            logger.debug("Could not emit Observatory alert for circuit breaker on %s", run_id)
+
+
 def tick_all() -> int:
     try:
         from app.services.worker import reconcile_expired_leases
@@ -314,12 +390,9 @@ def tick_all() -> int:
     for rid in ids:
         try:
             tick(rid)
-        except Exception as e:  # failure isolation: one run must never stop the others
+        except Exception as e:  # failure isolation + bounded circuit breaker
             logger.exception("tick failed for %s", rid)
-            try:
-                record_event(rid, "engine_error", "system", f"{type(e).__name__}: {e}"[:500])
-            except Exception:
-                pass
+            _handle_unhandled_tick_error(rid, e)
     return len(ids)
 
 
@@ -1406,6 +1479,44 @@ def _block_deliverable_evaluation(run, deliverable_key, reason, reason_code, eva
 def _evaluate_deliverables(run: Dict[str, Any]) -> None:
     meta = jload(run["analysis_json"])
     dmap = meta.get("deliverable_map", {})
+
+    c = get_db_connection()
+    try:
+        rev = c.execute("SELECT plan_json FROM orchestration_plan_revisions WHERE run_id=? AND status='approved' ORDER BY revision_number DESC LIMIT 1", (run["id"],)).fetchone()
+    finally:
+        c.close()
+    plan = jload(rev["plan_json"]) if rev else {}
+    raw_deliverables = plan.get("deliverables", [])
+    if not isinstance(raw_deliverables, list):
+        _block_deliverable_evaluation(
+            run,
+            "unknown",
+            "Approved plan 'deliverables' field is not a list; structured deliverable contracts are required.",
+            "MALFORMED_PLAN_DELIVERABLE_SPEC",
+        )
+        return
+
+    normalized_deliverables: List[Dict[str, Any]] = []
+    for idx, d in enumerate(raw_deliverables):
+        if not isinstance(d, dict) or not isinstance(d.get("key"), str) or not d.get("key").strip():
+            bad_label = d[:80] if isinstance(d, str) else f"deliverables[{idx}]"
+            _block_deliverable_evaluation(
+                run,
+                str(bad_label),
+                f"Approved plan deliverable entry '{bad_label}' is malformed (expected dict with 'key' and 'produced_by'). Edit the plan or replan.",
+                "MALFORMED_PLAN_DELIVERABLE_SPEC",
+            )
+            return
+        if not isinstance(d.get("produced_by"), str) or not d.get("produced_by").strip():
+            _block_deliverable_evaluation(
+                run,
+                d["key"],
+                f"Approved plan deliverable '{d['key']}' is missing required 'produced_by' task reference. Edit the plan or replan.",
+                "MALFORMED_PLAN_DELIVERABLE_SPEC",
+            )
+            return
+        normalized_deliverables.append(d)
+
     from app.services.orchestration.research_checkpoint import execute_research_checkpoint
     try:
         execute_research_checkpoint(
@@ -1418,17 +1529,11 @@ def _evaluate_deliverables(run: Dict[str, Any]) -> None:
     except Exception as ex:
         logger.warning("Evaluation research checkpoint failed: %s", ex)
 
-    c = get_db_connection()
-    try:
-        rev = c.execute("SELECT plan_json FROM orchestration_plan_revisions WHERE run_id=? AND status='approved' ORDER BY revision_number DESC LIMIT 1", (run["id"],)).fetchone()
-    finally:
-        c.close()
-    plan = jload(rev["plan_json"]) if rev else {}
     rows = {r["plan_key"]: r for r in _orch_tasks(run["id"])}
     arts = artifact_manager.list_artifacts(run["project_id"])
     all_accepted = True
 
-    for d in plan.get("deliverables", []):
+    for d in normalized_deliverables:
         did = dmap.get(d["key"])
         dd = D.get_deliverable(did) if did else None
         if not dd:

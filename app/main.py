@@ -146,17 +146,9 @@ def health_check():
         "app": settings.app_name,
         "app_name": settings.app_name,
         "version": settings.app_version,
-        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-    }
-
-
-def _legacy_health_check_unused():
-    return {
-        "status": "healthy",
-        "app_name": settings.app_name,
-        "version": settings.app_version,
         "git_revision": get_runtime_revision(),
         "process_started_at": _PROCESS_STARTED_AT,
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
 

@@ -169,18 +169,68 @@ def execute_research_checkpoint(
     context_input: Optional[Dict[str, Any]] = None,
     context_summary: str = "",
     actor: str = "orchestrator-checkpoint",
+    force: bool = False,
 ) -> Dict[str, Any]:
-    """Execute the mandatory research checkpoint, recording durable events, evidence, and knowledge."""
-    chk_id = new_id("chk")
-    now = now_iso()
+    """Execute the mandatory research checkpoint, recording durable events, evidence, and knowledge.
 
-    # Log checkpoint start event if active run exists
+    Idempotency invariant: When `run_id` is supplied and `force=False`, repeated scheduler ticks
+    in the same `(project_id, run_id, stage_phase, stage_id)` scope reuse the existing completed
+    checkpoint created at or after the latest approved plan revision rather than writing unbounded
+    duplicate checkpoints, events, and source-reuse rows.
+    """
     conn = get_db_connection()
     try:
         run_row = conn.execute("SELECT * FROM orchestration_runs WHERE id = ?", (run_id,)).fetchone() if run_id else None
         run = dict(run_row) if run_row else None
+        if run_id and not force:
+            min_created_at = ""
+            try:
+                rev_row = conn.execute(
+                    "SELECT created_at FROM orchestration_plan_revisions WHERE run_id = ? AND status = 'approved' ORDER BY revision_number DESC LIMIT 1",
+                    (run_id,),
+                ).fetchone()
+                if rev_row and rev_row["created_at"]:
+                    min_created_at = rev_row["created_at"]
+            except Exception:
+                min_created_at = ""
+
+            existing_chk = conn.execute(
+                """SELECT * FROM stage_research_checkpoints
+                   WHERE project_id = ? AND run_id = ? AND stage_phase = ?
+                     AND COALESCE(stage_id, '') = COALESCE(?, '')
+                     AND status IN ('completed', 'degraded')
+                     AND (? = '' OR created_at >= ?)
+                   ORDER BY created_at DESC LIMIT 1""",
+                (project_id, run_id, stage_phase, stage_id, min_created_at, min_created_at),
+            ).fetchone()
+            if existing_chk:
+                ed = dict(existing_chk)
+                try:
+                    kq = json.loads(ed.get("knowledge_queries_json") or "[]")
+                except Exception:
+                    kq = []
+                return {
+                    "id": ed["id"],
+                    "project_id": ed["project_id"],
+                    "run_id": ed["run_id"],
+                    "stage_phase": ed["stage_phase"],
+                    "status": ed["status"],
+                    "search_decision": "search_executed" if ed.get("research_needed") else "search_skipped",
+                    "research_needed": bool(ed.get("research_needed")),
+                    "decision_reason": ed.get("decision_reason") or "",
+                    "knowledge_queries": kq,
+                    "records_created_count": int(ed.get("knowledge_records_created_count") or 0),
+                    "sources_retrieved_count": int(ed.get("sources_retrieved_count") or 0),
+                    "new_knowledge_ids": [],
+                    "findings_summary": ed.get("findings_summary") or "",
+                    "evidence_gaps": ed.get("evidence_gaps") or "None",
+                    "reused_existing_checkpoint": True,
+                }
     finally:
         conn.close()
+
+    chk_id = new_id("chk")
+    now = now_iso()
 
     def _record_event(event_type: str, reason: str = ""):
         if run:

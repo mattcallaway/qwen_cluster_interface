@@ -269,6 +269,35 @@ def collect_controller_telemetry() -> Dict[str, Any]:
         except Exception:
             pass
 
+    # 8. Controller SQLite Database Size, WAL Size & Recent Orchestrator Error Rate
+    db_size_mb: Optional[float] = None
+    db_wal_size_mb: Optional[float] = None
+    engine_errors_5m: Optional[int] = None
+    try:
+        db_file = Path(settings.database_path)
+        if db_file.exists():
+            db_size_mb = round(db_file.stat().st_size / (1024 * 1024), 2)
+            wal_file = Path(str(db_file) + "-wal")
+            db_wal_size_mb = round(wal_file.stat().st_size / (1024 * 1024), 2) if wal_file.exists() else 0.0
+    except Exception:
+        pass
+
+    try:
+        from datetime import timedelta
+        from app.database import get_db_connection
+        cutoff_5m = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        conn = get_db_connection()
+        try:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM orchestration_events WHERE event_type = 'engine_error' AND ts >= ?",
+                (cutoff_5m,),
+            ).fetchone()
+            engine_errors_5m = int(row[0]) if row else 0
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
     _PREV_STATE["ts"] = now_ts
 
     return {
@@ -307,6 +336,9 @@ def collect_controller_telemetry() -> Dict[str, Any]:
         "os_uptime_s": uptime_s,
         "worker_service_status": "running",
         "ollama_service_status": "unknown",
+        "db_size_mb": db_size_mb,
+        "db_wal_size_mb": db_wal_size_mb,
+        "engine_errors_5m": engine_errors_5m,
     }
 
 

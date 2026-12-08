@@ -174,7 +174,8 @@ def run_daemon(config: AgentConfig, once: bool = False, stop_event: Optional[thr
             return 1
 
     consecutive_failures = 0
-    max_backoff = 60.0
+    max_transient_backoff = 60.0
+    max_auth_backoff = max(60.0, float(os.getenv("QC_MAX_AUTH_BACKOFF_SECONDS", "900.0")))
     initial_backoff = max(5.0, float(config.poll_interval))
 
     try:
@@ -192,14 +193,18 @@ def run_daemon(config: AgentConfig, once: bool = False, stop_event: Optional[thr
                 sleep_seconds = float(config.poll_interval)
             else:
                 consecutive_failures += 1
-                # Bounded exponential backoff: 5s, 10s, 20s, 40s, max 60s
-                sleep_seconds = min(max_backoff, initial_backoff * (2 ** (consecutive_failures - 1)))
+                is_sustained_auth_failure = (
+                    (agent.enrollment_failed and not agent.token)
+                    or (status in ("registration_failed", "unregistered") and consecutive_failures > 4)
+                )
+                cap = max_auth_backoff if is_sustained_auth_failure else max_transient_backoff
+                sleep_seconds = min(cap, initial_backoff * (2 ** min(consecutive_failures - 1, 10)))
                 if agent.enrollment_failed and not agent.token:
-                    sleep_seconds = max_backoff
                     logger.warning(
                         "Registration paused: enrollment token rejected. "
-                        "Waiting %.1fs for operator to configure fresh credentials...",
+                        "Waiting %.1fs for operator to configure fresh credentials (retry #%d)...",
                         sleep_seconds,
+                        consecutive_failures,
                     )
                 else:
                     logger.warning(
