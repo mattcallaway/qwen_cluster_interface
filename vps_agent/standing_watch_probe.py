@@ -15,6 +15,7 @@ from vps_agent.research_runtime.retrieval import SecureFetcher
 
 MAX_WATCH_BYTES = 1_500_000
 MAX_EXCERPT_CHARS = 16_384
+MAX_PROSE_TRANSPORT_CHARS = 131_072
 
 ALLOWED_WATCH_MIMES = {
     "text/html",
@@ -61,7 +62,10 @@ def execute_standing_watch_probe(
     if cancel_event is not None and cancel_event.is_set():
         return _fail("Standing watch probe cancelled before dispatch.", category="lease_cancelled")
     if not allow_web_fetch:
-        return _fail("Web retrieval is disabled on this worker node (QC_ALLOW_WEB_FETCH!=1).", category="web_fetch_disabled")
+        return _fail(
+            "Web retrieval is disabled on this worker node (set QC_WORKER_ALLOW_WEB_FETCH=1).",
+            category="web_fetch_disabled",
+        )
 
     inputs = task.get("input_data") or {}
     url = str(inputs.get("url") or "").strip()
@@ -91,10 +95,16 @@ def execute_standing_watch_probe(
     raw_sha = hashlib.sha256(raw_bytes).hexdigest()
     base_mime = (fetched.content_type or "").split(";")[0].strip().lower()
 
-    if "json" in base_mime or "xml" in base_mime:
+    is_structured = (
+        "json" in base_mime
+        or "xml" in base_mime
+        or fetched.final_url.lower().endswith((".json", ".xml", ".rss", ".atom"))
+    )
+    if is_structured:
         raw_text = raw_bytes.decode("utf-8", errors="replace")
         title = url
         clean_text = raw_text
+        transport_limit = MAX_WATCH_BYTES
     else:
         doc = DocumentExtractor().extract(raw_bytes, fetched.content_type, fetched.final_url)
         raw_html = raw_bytes.decode("utf-8", errors="replace") if "html" in base_mime else ""
@@ -103,6 +113,7 @@ def execute_standing_watch_probe(
             return _fail(f"Source gated by anti-bot challenge ({challenge}); halting per policy.", category="challenge_gated")
         title = doc.title or url
         clean_text = doc.clean_text
+        transport_limit = MAX_PROSE_TRANSPORT_CHARS
 
     extracted_sha = hashlib.sha256(clean_text.encode("utf-8")).hexdigest()
     runtime = round(time.monotonic() - t0, 4)
@@ -122,6 +133,6 @@ def execute_standing_watch_probe(
             "title": title[:240],
             "raw_sha256": raw_sha,
             "extracted_sha256": extracted_sha,
-            "extracted_text": clean_text[:MAX_EXCERPT_CHARS],
+            "extracted_text": clean_text[:transport_limit],
         },
     }

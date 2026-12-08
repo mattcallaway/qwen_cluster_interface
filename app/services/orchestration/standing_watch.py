@@ -658,7 +658,10 @@ def list_available_linux_sentinels(heartbeat_window_seconds: int = 180) -> List[
     c = get_db_connection()
     try:
         rows = c.execute(
-            "SELECT * FROM infrastructure_nodes WHERE LOWER(os_name) = 'linux' ORDER BY id ASC"
+            """SELECT * FROM infrastructure_nodes
+                WHERE LOWER(os_name) = 'linux'
+                  AND COALESCE(notes, '') NOT LIKE '[RETIRED%'
+                ORDER BY CASE WHEN id = 'qwen-vps' THEN 0 WHEN id = 'qwen-laptop' THEN 1 ELSE 2 END, id ASC"""
         ).fetchall()
         active_token_nodes = {
             r["node_id"]
@@ -728,9 +731,11 @@ def _local_ssrf_fetch(url: str, timeout_seconds: float = 10.0) -> Dict[str, Any]
     raw_sha = hashlib.sha256(raw_bytes).hexdigest()
     base_mime = (res.content_type or "").split(";")[0].strip().lower()
 
-    if "json" in base_mime or "xml" in base_mime or url.endswith((".xml", ".rss", ".atom", ".json")):
+    is_structured = "json" in base_mime or "xml" in base_mime or url.lower().endswith((".xml", ".rss", ".atom", ".json"))
+    if is_structured:
         clean_text = raw_bytes.decode("utf-8", errors="replace")
         title = url
+        transport_limit = 1_500_000
     else:
         doc = DocumentExtractor().extract(raw_bytes, res.content_type, res.final_url)
         raw_html = raw_bytes.decode("utf-8", errors="replace") if "html" in base_mime else ""
@@ -739,6 +744,7 @@ def _local_ssrf_fetch(url: str, timeout_seconds: float = 10.0) -> Dict[str, Any]
             raise StandingWatchError(f"Source '{url}' gated by anti-bot challenge ({challenge}); halting per policy.")
         clean_text = doc.clean_text
         title = doc.title or url
+        transport_limit = 250_000
 
     return {
         "sentinel_node_id": "controller-local",
@@ -746,7 +752,7 @@ def _local_ssrf_fetch(url: str, timeout_seconds: float = 10.0) -> Dict[str, Any]
         "final_url": res.final_url,
         "title": title,
         "raw_sha256": raw_sha,
-        "raw_text": clean_text[:250_000],
+        "raw_text": clean_text[:transport_limit],
     }
 
 
@@ -872,7 +878,7 @@ def check_standing_watch(
     web_fetch_fn: Optional[Callable[[str, float], Dict[str, Any]]] = None,
     gpu_summarize_fn: Optional[Callable[[str, str, str, str], str]] = None,
     worker_poll_fn: Optional[Callable[[str], None]] = None,
-    sentinel_wait_seconds: float = 6.0,
+    sentinel_wait_seconds: float = 15.0,
 ) -> Dict[str, Any]:
     """Execute one Standing Watch check cycle with hash-level zero-GPU filtering, diffing, and Work triggers."""
     watch = get_standing_watch(watch_id)

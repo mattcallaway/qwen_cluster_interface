@@ -468,3 +468,63 @@ def test_standing_watch_http_api_ui_and_dashboard_cards(tmp_path: Path):
     assert "Autonomous Work Mode" in dash_html
     active_cnt = len(sw_svc.list_standing_watches(enabled_only=True))
     assert f"Standing Watch ({active_cnt} active)" in dash_html
+
+
+def test_large_json_probe_no_16kb_truncation_and_retired_sentinel_filter(monkeypatch):
+    """Regression test: >16 KiB structured JSON API payloads (e.g. GitHub releases/latest) must not be truncated by standing_watch_probe."""
+    from types import SimpleNamespace
+    from vps_agent.standing_watch_probe import execute_standing_watch_probe
+
+    # Construct an 80 KB valid JSON release document where `tag_name` sits after >40 KB of release body & assets
+    huge_payload = {
+        "body": "Release notes line\n" * 2400,
+        "assets": [{"name": f"binary-{i}.tar.gz", "size": 1024 * i} for i in range(40)],
+        "tag_name": "v0.19.4",
+    }
+    raw_json_bytes = json.dumps(huge_payload).encode("utf-8")
+    assert len(raw_json_bytes) > 45_000
+
+    class FakeFetcher:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def fetch(self, url: str, timeout_seconds: float = 10.0, max_bytes: int = 1_500_000):
+            return SimpleNamespace(
+                is_success=True,
+                status_code=200,
+                content_type="application/json; charset=utf-8",
+                content_bytes=raw_json_bytes,
+                final_url=url,
+                error_message="",
+            )
+
+    monkeypatch.setattr("vps_agent.standing_watch_probe.SecureFetcher", FakeFetcher)
+    probe_res = execute_standing_watch_probe(
+        {"task_id": "t-huge-json", "input_data": {"url": "https://api.github.com/repos/ollama/ollama/releases/latest"}},
+        allow_web_fetch=True,
+    )
+    assert probe_res["status"] == "success"
+    extracted_payload_text = probe_res["result_payload"]["extracted_text"]
+    assert len(extracted_payload_text) == len(raw_json_bytes)
+
+    digest, excerpt, structured = sw_svc.normalize_watch_observation(
+        diff_strategy="json_path",
+        selector_expr="tag_name",
+        raw_text=extracted_payload_text,
+    )
+    assert structured["value"] == "v0.19.4"
+    assert '"v0.19.4"' in excerpt
+    assert len(digest) == 64
+
+    # Verify retired `[RETIRED ...]` fixture nodes are excluded from `list_available_linux_sentinels()`
+    now_str = datetime.now(timezone.utc).isoformat()
+    with db_transaction() as c:
+        c.execute(
+            """INSERT OR REPLACE INTO infrastructure_nodes
+               (id, name, role, os_name, health_status, is_enabled, last_contact_at, notes, created_at, updated_at)
+               VALUES ('phase3-demo-retired', 'Retired Fixture', 'vps_worker', 'Linux', 'offline', 0, ?, '[RETIRED TEST FIXTURE]', ?, ?)""",
+            (now_str, now_str, now_str),
+        )
+    sentinel_ids = [s["node_id"] for s in sw_svc.list_available_linux_sentinels()]
+    assert "phase3-demo-retired" not in sentinel_ids
+
