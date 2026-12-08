@@ -285,9 +285,10 @@ def _has_verified_metric_evidence(conn: sqlite3.Connection, evidence_ref: str) -
             (art_id,),
         ).fetchone()
         return row_orch is not None
-    p = Path(ref)
-    if p.exists() and p.is_file():
-        return True
+    # A bare filesystem path or free-text reference is NOT verification: only artifact/execution
+    # records resolved above count (AUD-04). Previously this branch referenced an unimported `Path`
+    # and raised NameError (audit AUD-0001); treating an existing local file as "verified" would also
+    # have weakened the control, so unresolvable references are reported as unverified.
     return False
 
 

@@ -102,7 +102,9 @@ def test_metric_observations_immutability(sample_project):
         created_by="admin"
     )
     assert obs["value"] == 4200.5
-    assert obs["verification_status"] == "verified"
+    # AUD-04: a free-text evidence reference ('task_run_123') does not resolve to a verified
+    # artifact/execution, so a caller-supplied 'verified' is downgraded (audit AUD-0001).
+    assert obs["verification_status"] == "unverified"
 
     # Verify database trigger prevents direct UPDATE
     with get_db_connection() as conn:
