@@ -78,7 +78,9 @@
     </div>
 
     <script>
-    async function openContextPreview() {
+    // HTML-escape helper for values interpolated into innerHTML templates (audit AUD-0038).
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+async function openContextPreview() {
       const modal = document.getElementById('contextModal');
       const content = document.getElementById('contextModalContent');
       modal.style.display = 'flex';
@@ -91,8 +93,8 @@
         }
         const data = await resp.json();
         let html = `<div style="margin-bottom: 14px;">
-          <strong>Mode:</strong> ${data.mode.toUpperCase()} | 
-          <strong>Project:</strong> ${data.project_name || 'None'} | 
+          <strong>Mode:</strong> ${esc(String(data.mode).toUpperCase())} | 
+          <strong>Project:</strong> ${esc(data.project_name || 'None')} | 
           <strong>Total Est. Tokens:</strong> ~${data.total_estimated_tokens}
         </div>`;
         
@@ -102,10 +104,10 @@
           data.project_context.sections.forEach(s => {
             html += `<div style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; background: #f8fafc;">
               <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 0.8rem; margin-bottom: 4px;">
-                <span>Priority ${s.priority}: ${s.name}</span>
-                <span class="badge" style="background: #e2e8f0; color: #334155;">${s.trust_level} (~${s.tokens} tok)</span>
+                <span>Priority ${s.priority}: ${esc(s.name)}</span>
+                <span class="badge" style="background: #e2e8f0; color: #334155;">${esc(s.trust_level)} (~${s.tokens} tok)</span>
               </div>
-              <pre style="white-space: pre-wrap; font-size: 0.75rem; margin: 0; color: #475569;">${s.preview}</pre>
+              <pre style="white-space: pre-wrap; font-size: 0.75rem; margin: 0; color: #475569;">${esc(s.preview)}</pre>
             </div>`;
           });
           html += '</div>';
@@ -117,13 +119,13 @@
             <div style="font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
               Nodes: ${data.architecture_context.node_count} | Verified Capabilities: ${data.architecture_context.verified_capability_count} | Tokens: ~${data.architecture_context.estimated_tokens}
             </div>
-            ${data.architecture_context.rendered_prompt_preview ? `<pre style="white-space: pre-wrap; font-size: 0.75rem; margin: 0; color: #475569;">${data.architecture_context.rendered_prompt_preview}</pre>` : ''}
+            ${data.architecture_context.rendered_prompt_preview ? `<pre style="white-space: pre-wrap; font-size: 0.75rem; margin: 0; color: #475569;">${esc(data.architecture_context.rendered_prompt_preview)}</pre>` : ''}
           </div>`;
         }
         
         content.innerHTML = html;
       } catch (err) {
-        content.innerHTML = '<p style="color: red;">Error: ' + err + '</p>';
+        content.innerHTML = '<p style="color: red;">Error: ' + esc(err) + '</p>';
       }
     }
     function closeContextPreview() {

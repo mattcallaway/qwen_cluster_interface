@@ -623,6 +623,9 @@
 
 <!-- Inline JavaScript for System Observatory -->
 <script>
+// HTML-escape helper for values interpolated into innerHTML templates (audit AUD-0038).
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
 let currentTab = '{{ active_tab }}';
 let refreshInterval = null;
 let liveChartData = [];
@@ -811,7 +814,7 @@ async function loadModelsData() {
     if (cmpContainer) {
       cmpContainer.innerHTML = `
         <div class="card" style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:8px; padding:16px;">
-          <h4 style="margin:0 0 10px 0; color:var(--accent);">🤖 Qwen (${qwen.model || 'qwen2.5:1.5b'})</h4>
+          <h4 style="margin:0 0 10px 0; color:var(--accent);">🤖 Qwen (${esc(qwen.model || 'qwen2.5:1.5b')})</h4>
           <div style="font-size:0.85rem; line-height:1.7;">
             Throughput: <strong>${qwen.avg_tps || 0} tok/s</strong><br>
             Avg Latency: <strong>${qwen.avg_latency_ms || 0} ms</strong><br>
@@ -821,7 +824,7 @@ async function loadModelsData() {
           </div>
         </div>
         <div class="card" style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:8px; padding:16px;">
-          <h4 style="margin:0 0 10px 0; color:#3b82f6;">🦙 Llama (${llama.model || 'llama3.2:1b'})</h4>
+          <h4 style="margin:0 0 10px 0; color:#3b82f6;">🦙 Llama (${esc(llama.model || 'llama3.2:1b')})</h4>
           <div style="font-size:0.85rem; line-height:1.7;">
             Throughput: <strong>${llama.avg_tps || 0} tok/s</strong><br>
             Avg Latency: <strong>${llama.avg_latency_ms || 0} ms</strong><br>
@@ -841,7 +844,7 @@ async function loadModelsData() {
       } else {
         tbody.innerHTML = data.models.map(m => `
           <tr>
-            <td><strong>${m.model}</strong></td>
+            <td><strong>${esc(m.model)}</strong></td>
             <td>${m.total_requests || 0}</td>
             <td>${(m.total_prompt_tokens || 0).toLocaleString()}</td>
             <td>${(m.total_gen_tokens || 0).toLocaleString()}</td>
@@ -897,7 +900,7 @@ async function loadTasksData() {
       } else {
         tbody.innerHTML = data.workers.map(w => `
           <tr>
-            <td><strong>${w.worker_id}</strong></td>
+            <td><strong>${esc(w.worker_id)}</strong></td>
             <td>${w.total_executions}</td>
             <td style="color:#22c55e;">${w.success_count}</td>
             <td style="color:#ef4444;">${w.error_count}</td>
@@ -973,10 +976,10 @@ async function loadAlertsData() {
         alertsList.innerHTML = activeAlerts.map(a => `
           <div style="padding:14px; background:rgba(239, 68, 68, 0.08); border:1px solid rgba(239, 68, 68, 0.3); border-radius:6px; display:flex; justify-content:space-between; align-items:center;">
             <div>
-              <div style="font-weight:600; color:#ef4444; margin-bottom:4px;">🚨 ${a.title}</div>
-              <div style="font-size:0.8rem; color:var(--text-muted);">${a.description}</div>
+              <div style="font-weight:600; color:#ef4444; margin-bottom:4px;">🚨 ${esc(a.title)}</div>
+              <div style="font-size:0.8rem; color:var(--text-muted);">${esc(a.description)}</div>
             </div>
-            <button class="btn btn-sm btn-secondary" onclick="acknowledgeAlert('${a.id}')">Acknowledge</button>
+            <button class="btn btn-sm btn-secondary" data-alert-id="${esc(a.id)}" onclick="acknowledgeAlert(this.dataset.alertId)">Acknowledge</button>
           </div>
         `).join('');
       }
@@ -995,9 +998,9 @@ async function loadAlertsData() {
       } else {
         insightsList.innerHTML = insights.map(i => `
           <div style="padding:14px; background:var(--bg-surface); border:1px solid var(--border-color); border-left:4px solid var(--accent); border-radius:6px;">
-            <div style="font-weight:600; font-size:0.9rem; margin-bottom:4px;">💡 ${i.observation}</div>
-            <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">${i.likely_explanation}</div>
-            <div style="font-size:0.8rem; color:var(--accent);"><strong>Recommendation:</strong> ${i.recommended_action}</div>
+            <div style="font-weight:600; font-size:0.9rem; margin-bottom:4px;">💡 ${esc(i.observation)}</div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">${esc(i.likely_explanation)}</div>
+            <div style="font-size:0.8rem; color:var(--accent);"><strong>Recommendation:</strong> ${esc(i.recommended_action)}</div>
           </div>
         `).join('');
       }
@@ -1008,12 +1011,12 @@ async function loadAlertsData() {
     if (rulesTbody && data.rules) {
       rulesTbody.innerHTML = data.rules.map(r => `
         <tr>
-          <td><strong>${r.name}</strong></td>
-          <td><span class="badge badge-secondary">${r.category}</span></td>
-          <td><code>${r.metric_name}</code></td>
-          <td>${r.operator} ${r.threshold}</td>
+          <td><strong>${esc(r.name)}</strong></td>
+          <td><span class="badge badge-secondary">${esc(r.category)}</span></td>
+          <td><code>${esc(r.metric_name)}</code></td>
+          <td>${esc(r.operator)} ${esc(r.threshold)}</td>
           <td>${r.duration_seconds}s</td>
-          <td><span class="badge ${r.severity === 'critical' ? 'badge-danger' : 'badge-warning'}">${r.severity}</span></td>
+          <td><span class="badge ${r.severity === 'critical' ? 'badge-danger' : 'badge-warning'}">${esc(r.severity)}</span></td>
           <td><span class="badge badge-accepted">Active</span></td>
         </tr>
       `).join('');
