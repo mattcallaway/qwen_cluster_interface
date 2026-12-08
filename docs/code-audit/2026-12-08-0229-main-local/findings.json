@@ -32,8 +32,10 @@
    "effort": "S",
    "priority": "P2",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0001"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0001",
+   "resolved_in_commit": "a58fa40",
+   "resolution_note": "Removed undefined Path() call in _has_verified_metric_evidence; path-form/free-text evidence refs safely return unverified without raising NameError."
   },
   {
    "id": "AUD-0002",
@@ -98,8 +100,10 @@
    "effort": "S",
    "priority": "P1",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0003"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0003",
+   "resolved_in_commit": "eb918b2",
+   "resolution_note": "Added pytest.importorskip(\"torch\") / (\"transformers\") to the two optional-ML test modules and added requirements-ml.txt + pytest.ini."
   },
   {
    "id": "AUD-0004",
@@ -192,7 +196,7 @@
     "Check denylist in verify_session_token.",
     "Replace literal 72*3600 with settings.session_expire_hours*3600."
    ],
-   "prereqs": "Schema change (new migration) \u2014 treat as high-risk per policy; get approval.",
+   "prereqs": "Schema change (new migration) — treat as high-risk per policy; get approval.",
    "regression_risk": "Medium (auth change). Test login/logout/CSRF flows.",
    "verification": "Test: token rejected after logout; cookie Max-Age equals configured hours.",
    "effort": "M",
@@ -494,8 +498,10 @@
    "effort": "S",
    "priority": "P3",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0015"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0015",
+   "resolved_in_commit": "d499e31",
+   "resolution_note": "Replaced stdlib xml.etree + 4 KiB prefix scan in standing_watch._parse_feed_entries_safe with defusedxml.ElementTree.fromstring."
   },
   {
    "id": "AUD-0016",
@@ -588,8 +594,10 @@
    "effort": "S",
    "priority": "P3",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0018"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0018",
+   "resolved_in_commit": "92796b6",
+   "resolution_note": "Scoped ingested_files_fts BM25 MATCH queries with AND file_id IN (...) in SQL and windowed excerpts around query-term clusters."
   },
   {
    "id": "AUD-0019",
@@ -617,8 +625,10 @@
    "effort": "S",
    "priority": "P2",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0019"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0019",
+   "resolved_in_commit": "92796b6",
+   "resolution_note": "Surfaced /work/create multipart read/upload failures via /work?error=... instead of silently ignoring exceptions."
   },
   {
    "id": "AUD-0020",
@@ -647,8 +657,10 @@
    "effort": "S",
    "priority": "P4",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0020"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0020",
+   "resolved_in_commit": "92796b6",
+   "resolution_note": "Made /work/create roll back and delete newly ingested files when a subsequent upload or create_work_session fails."
   },
   {
    "id": "AUD-0021",
@@ -746,7 +758,7 @@
   },
   {
    "id": "AUD-0024",
-   "title": "Large unversioned working tree (\u2248187 untracked/modified entries) including one-off scripts, deliverables and source documents",
+   "title": "Large unversioned working tree (≈187 untracked/modified entries) including one-off scripts, deliverables and source documents",
    "severity": "INFO",
    "category": "Documentation",
    "confidence": "Confirmed",
@@ -754,7 +766,7 @@
    "files": [
     "repository root (git status)"
    ],
-   "what": "At the audited commit the working tree held \u2248187 untracked/modified paths (prior Sonoma/Russian River deliverables, ~60 run_*/verify_* scripts, scratch/, tmp_* staging dirs) plus this audit\u2019s own docs.",
+   "what": "At the audited commit the working tree held ≈187 untracked/modified paths (prior Sonoma/Russian River deliverables, ~60 run_*/verify_* scripts, scratch/, tmp_* staging dirs) plus this audit’s own docs.",
    "evidence": "`git status --porcelain` counts at audit start (187) and `git ls-files --others` (778 before gitignore filtering variant).",
    "expected": "Deliverables/evidence stored deliberately; temp dirs ignored.",
    "actual": "Risk of accidental commit/loss; confusing signal for future agents.",
@@ -942,7 +954,7 @@
    "steps": [
     "Add `from app.services.orchestration import acceptance_harness` to the increment19 test.",
     "Investigate (c): backup test may be polluted by a shared session DB (see AUD-0035).",
-    "Investigate (d): diagnostics endpoint auth \u2014 confirm intended auth and update fixture."
+    "Investigate (d): diagnostics endpoint auth — confirm intended auth and update fixture."
    ],
    "prereqs": "None",
    "regression_risk": "Low",
@@ -980,7 +992,7 @@
    ],
    "prereqs": "None",
    "regression_risk": "Low (slower tests).",
-   "verification": "Run suite with `-p no:randomly` and with random order (pytest-randomly) \u2014 same results.",
+   "verification": "Run suite with `-p no:randomly` and with random order (pytest-randomly) — same results.",
    "effort": "M",
    "priority": "P2",
    "decision_required": null,
@@ -1086,8 +1098,10 @@
    "effort": "S",
    "priority": "P1",
    "decision_required": null,
-   "status": "open",
-   "doc": "03_COMPLETE_FINDINGS.md#aud-0038"
+   "status": "resolved",
+   "doc": "03_COMPLETE_FINDINGS.md#aud-0038",
+   "resolved_in_commit": "72bd6c6",
+   "resolution_note": "Added esc() HTML escaping across all dynamic innerHTML interpolations in chat.html and observatory.html and replaced inline JS ID handlers with data-alert-id."
   },
   {
    "id": "AUD-0039",

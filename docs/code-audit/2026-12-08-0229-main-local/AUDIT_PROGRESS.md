@@ -31,7 +31,12 @@ None outstanding. Interim issues: first baseline run invalid (redone); scanner O
 
 ## Next actions
 
-Owner reviews findings and decisions in 03; then begin RT-F1.
+- **Batch 1 Repairs Completed & Verified (`2026-12-08` on branch `repair/audit-2026-12-08`):**
+  - Rollback anchor: `main` and tag `pre-repair-2026-12-08` preserved untouched at `05ad9883b4ba3008405515fb2c95a69af6fc15b4`.
+  - Commits landed: `da432b9` (audit baseline), `eb918b2` (`RT-F1` partial / `AUD-0003`), `a58fa40` (`RT-B1` / `AUD-0001`), `92796b6` (`RT-B3` + `RT-E3` / `AUD-0019`, `AUD-0020`, `AUD-0018`), `d499e31` (`RT-D5` / `AUD-0015`), `72bd6c6` (`RT-A4` / `AUD-0038`).
+  - Full-suite verification (`raw/junit_after_batch1.xml`): `1,441 passed, 69 failed, 12 skipped` in `31m 52s` with zero `--ignore` workarounds (`+20` passing tests, deterministic standing failures reduced from `68` -> `66`, `0` new regressions).
+  - Tracked-file test side effects (`AUD-0040`) restored cleanly via `git checkout --`.
+- **Paused per owner instruction after Batch 1 suite completion.** See [REPAIR_STATUS.md](REPAIR_STATUS.md) for the complete ledger of completed work and remaining repairs (`Batch 2`: `RT-A3`, `RT-B2`, `RT-A1`, `RT-A2`; `Batch 3`: green test baseline; `Batch 4`: CI, lint, hardening & decomposition).
 
 ## Resume notes
 

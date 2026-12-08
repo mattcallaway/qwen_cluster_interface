@@ -2,13 +2,14 @@
 
 > Run `2026-12-08-0229-main-local` · Repo `qwen_cluster_interface` · Branch audited: **`main` (local checkout)** — no branch named `working-` exists in this repository; the user chose the local version · Commit `05ad9883b4ba3008405515fb2c95a69af6fc15b4`
 
-**Status:** PARTIAL audit complete · **Findings:** 35 (CRITICAL 0, HIGH 3, MEDIUM 12, LOW 18, INFO 2) · **Repair tasks:** 29
+**Status:** PARTIAL audit complete · **Batch 1 Repairs Complete & Verified on `repair/audit-2026-12-08`** (`7/35` findings resolved, `28` open; `5/29` tasks completed + `1` partial) · See [REPAIR_STATUS.md](REPAIR_STATUS.md)
 
 > Prior audit material exists in `docs/verified-work/` (IDs `AUD-01..AUD-12`). This audit uses four-digit IDs (`AUD-0001..`) and does not replace it.
 
 ## Start here
 
-Recommended first repair batch: **RT-F1** (make the suite collect) → **RT-A2, RT-A4, RT-B1, RT-B3, RT-D5, RT-E3** (quick wins) → **RT-A1** (SSH host keys). Then see `09_PRIORITIZED_REPAIR_PLAN.md`.
+- **Live repair checkpoint:** [REPAIR_STATUS.md](REPAIR_STATUS.md) (Batch 1 completed & verified across the full 1,522-record suite; next up: Batch 2 `RT-A3`, `RT-B2`, `RT-A1`, `RT-A2`).
+- Original recommended first repair batch: **RT-F1** (make the suite collect — *collection fixed*) → **RT-A2, RT-A4, RT-B1, RT-B3, RT-D5, RT-E3** (quick wins — *RT-A4, RT-B1, RT-B3, RT-D5, RT-E3 done; RT-A2 pending*) → **RT-A1** (SSH host keys — *pending*). Then see `09_PRIORITIZED_REPAIR_PLAN.md`.
 
 ## Documents
 
@@ -26,7 +27,8 @@ Recommended first repair batch: **RT-F1** (make the suite collect) → **RT-A2, 
 | [10_AGENT_HANDOFF.md](10_AGENT_HANDOFF.md) | Instructions for the implementing agent |
 | [11_AUDIT_COVERAGE_AND_LIMITATIONS.md](11_AUDIT_COVERAGE_AND_LIMITATIONS.md) | What was and wasn't covered |
 | [AUDIT_PROGRESS.md](AUDIT_PROGRESS.md) | Resumable ledger |
-| [findings.json](findings.json) / [repair_tasks.json](repair_tasks.json) | Machine-readable |
+| [REPAIR_STATUS.md](REPAIR_STATUS.md) | **Completed repairs, full-suite before/after verification, and remaining repair roadmap** |
+| [findings.json](findings.json) / [repair_tasks.json](repair_tasks.json) | Machine-readable (live status updated after Batch 1) |
 | `raw/` | Tool outputs, scanners, repro scripts and their outputs |
 
 ## Highest-priority issues

@@ -131,7 +131,9 @@
    "priority": "P1",
    "quick_win": true,
    "decision": null,
-   "status": "not_started"
+   "status": "completed",
+   "commit": "72bd6c6",
+   "completed_note": "Fixed AUD-0038 in app/templates/chat.html and app/templates/observatory.html with HTML escaping helper esc() and dataset attributes."
   },
   {
    "id": "RT-B1",
@@ -161,7 +163,9 @@
    "priority": "P2",
    "quick_win": true,
    "decision": null,
-   "status": "not_started"
+   "status": "completed",
+   "commit": "a58fa40",
+   "completed_note": "Fixed AUD-0001 in app/services/metrics.py; path/free-text refs never raise NameError and never launder verified status. Verified with 34 passing metric tests."
   },
   {
    "id": "RT-B2",
@@ -226,7 +230,9 @@
    "priority": "P2",
    "quick_win": true,
    "decision": null,
-   "status": "not_started"
+   "status": "completed",
+   "commit": "92796b6",
+   "completed_note": "Fixed AUD-0019 and AUD-0020 in app/routes/work.py; multipart errors surface cleanly and newly ingested files roll back on failure."
   },
   {
    "id": "RT-B4",
@@ -495,7 +501,9 @@
    "priority": "P3",
    "quick_win": true,
    "decision": null,
-   "status": "not_started"
+   "status": "completed",
+   "commit": "d499e31",
+   "completed_note": "Fixed AUD-0015 in app/services/orchestration/standing_watch.py using defusedxml.ElementTree.fromstring."
   },
   {
    "id": "RT-D1",
@@ -655,7 +663,9 @@
    "priority": "P3",
    "quick_win": true,
    "decision": null,
-   "status": "not_started"
+   "status": "completed",
+   "commit": "92796b6",
+   "completed_note": "Fixed AUD-0018 in app/services/orchestration/file_ingestion.py; SQL FTS MATCH scoped by file_id IN (...) and excerpt windowed around query match."
   },
   {
    "id": "RT-E4",
@@ -724,7 +734,9 @@
    "priority": "P1",
    "quick_win": true,
    "decision": null,
-   "status": "not_started"
+   "status": "partially_completed",
+   "commit": "eb918b2",
+   "completed_note": "Completed torch/transformers pytest.importorskip (AUD-0003), requirements-ml.txt, and pytest.ini marker registration. Remaining: mark live GPU/network/SSH tests and opt-in deselect by default (AUD-0036)."
   },
   {
    "id": "RT-F2",
@@ -852,10 +864,10 @@
    ],
    "side_effects": "Low (slower tests).",
    "acceptance": [
-    "Run suite with `-p no:randomly` and with random order (pytest-randomly) \u2014 same results."
+    "Run suite with `-p no:randomly` and with random order (pytest-randomly) — same results."
    ],
    "tests": [
-    "Run suite with `-p no:randomly` and with random order (pytest-randomly) \u2014 same results."
+    "Run suite with `-p no:randomly` and with random order (pytest-randomly) — same results."
    ],
    "effort": "M",
    "priority": "P2",
@@ -919,7 +931,7 @@
    "steps": [
     "Add `from app.services.orchestration import acceptance_harness` to the increment19 test.",
     "Investigate (c): backup test may be polluted by a shared session DB (see AUD-0035).",
-    "Investigate (d): diagnostics endpoint auth \u2014 confirm intended auth and update fixture."
+    "Investigate (d): diagnostics endpoint auth — confirm intended auth and update fixture."
    ],
    "side_effects": "Low",
    "acceptance": [
