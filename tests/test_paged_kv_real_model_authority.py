@@ -25,8 +25,12 @@ from pathlib import Path
 from typing import Dict
 
 import pytest
-import torch
-from transformers import AutoModelForCausalLM
+
+# Optional ML stack (see requirements-ml.txt): skip the whole module when absent
+# instead of aborting collection of the entire suite (audit AUD-0003).
+torch = pytest.importorskip("torch")
+_transformers = pytest.importorskip("transformers")
+AutoModelForCausalLM = _transformers.AutoModelForCausalLM
 
 from app.services.paged_kv.hasher import ExecutionNamespace, ModelIdentityManifest
 from app.services.paged_kv.identity import (

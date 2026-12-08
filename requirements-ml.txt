@@ -1,0 +1,5 @@
+# Optional ML stack for the Paged-KV / pipeline-parallel experiments and their tests.
+# Not required to run the control server. Install into the project venv only:
+#   .\.venv\Scripts\pip.exe install -r requirements-ml.txt
+torch
+transformers
