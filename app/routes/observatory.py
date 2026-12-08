@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
-from app.auth import get_current_user, verify_csrf, verify_session_token
+from app.auth import get_csrf_token, get_current_user, verify_csrf, verify_session_token
 from app.config import settings
 from app.services import operational_health
 from app.services.observatory import alerting, analytics, models, storage
@@ -78,10 +78,14 @@ def get_system_diagnostics(request: Request):
 # HTML Views
 # ---------------------------------------------------------------------------
 
+VALID_OBSERVATORY_TABS = {"overview", "machines", "models", "tasks", "alerts", "history"}
+
+
 @router.get("/observatory", response_class=HTMLResponse)
 def observatory_page(request: Request, tab: str = "overview"):
     """Render the primary System Observatory control-room dashboard."""
     current_user = _require_observatory_auth(request)
+    safe_tab = tab if tab in VALID_OBSERVATORY_TABS else "overview"
     overview_data = analytics.get_cluster_overview()
 
     return templates.TemplateResponse(
@@ -89,8 +93,9 @@ def observatory_page(request: Request, tab: str = "overview"):
         name="observatory.html",
         context={
             "current_user": current_user,
+            "csrf_token": get_csrf_token(request),
             "active_nav": "observatory",
-            "active_tab": tab,
+            "active_tab": safe_tab,
             "overview": overview_data,
         },
     )

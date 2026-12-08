@@ -724,13 +724,22 @@ def list_available_linux_sentinels(heartbeat_window_seconds: int = 180) -> List[
 
 def _local_ssrf_fetch(url: str, timeout_seconds: float = 10.0) -> Dict[str, Any]:
     """Execute SSRF-pinned HTTPS fetch locally when no remote Linux sentinel is required/available."""
+    from urllib.parse import urlparse
     from app.services.research.extraction import DocumentExtractor, detect_challenge_page
+    from app.services.research.policy import ResearchSecurityPolicy
     from app.services.research.retrieval import SecureFetcher
 
-    fetcher = SecureFetcher()
+    parsed_u = urlparse(str(url or "").strip())
+    if parsed_u.scheme.lower() != "https" or not parsed_u.hostname:
+        raise StandingWatchError(f"Standing Watch fetch requires an https:// URL (got '{url}').")
+
+    https_policy = ResearchSecurityPolicy(allowed_schemes={"https"}, allowed_ports={443})
+    fetcher = SecureFetcher(policy=https_policy)
     res = fetcher.fetch(url, timeout_seconds=min(15.0, max(2.0, float(timeout_seconds))), max_bytes=1_500_000)
     if not res.is_success or res.status_code != 200:
         raise StandingWatchError(f"HTTP {res.status_code} fetching '{url}': {res.error_message}")
+    if not str(res.final_url or "").lower().startswith("https://"):
+        raise StandingWatchError(f"Rejected HTTPS-to-HTTP redirect downgrade on '{url}' -> '{res.final_url}'.")
 
     raw_bytes = res.content_bytes
     raw_sha = hashlib.sha256(raw_bytes).hexdigest()
@@ -1100,6 +1109,7 @@ def check_standing_watch(
         if watch["on_change_action"] == "trigger_work_session":
             if watch["linked_work_session_id"]:
                 triggered_ws_id = watch["linked_work_session_id"]
+                linked_ws = wm_work.get_work_session(triggered_ws_id)
                 with db_transaction() as c:
                     c.execute(
                         """INSERT INTO work_change_events (
@@ -1118,7 +1128,22 @@ def check_standing_watch(
                             now_str,
                         ),
                     )
-                wm_work.scan_work_session_changes(triggered_ws_id, auto_invalidate_downstream=True)
+                scan_res = wm_work.scan_work_session_changes(triggered_ws_id, auto_invalidate_downstream=True)
+                # Ensure a completed/blocked linked session actually re-queues and re-executes on Standing Watch deltas
+                if not scan_res.get("invalidated_task_keys"):
+                    with db_transaction() as c:
+                        c.execute(
+                            """UPDATE project_task_contracts
+                               SET status = 'stale',
+                                   stale_reason = ?,
+                                   updated_at = ?
+                             WHERE project_id = ?""",
+                            (f"Triggered by Standing Watch '{watch['name']}' ({watch_id}) delta", now_str, linked_ws["project_id"]),
+                        )
+                        c.execute(
+                            "UPDATE work_sessions SET status = 'active', updated_at = ? WHERE id = ?",
+                            (now_str, triggered_ws_id),
+                        )
                 wm_work.advance_work_session(triggered_ws_id, max_steps=8, actor=f"standing_watch:{watch_id}")
             else:
                 wt = watch["work_template"] or {}

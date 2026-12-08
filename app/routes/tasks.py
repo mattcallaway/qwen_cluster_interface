@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, Request, Form, status
+from fastapi import APIRouter, Query, Request, Form, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from app.auth import get_current_user, get_csrf_token, verify_csrf
@@ -19,12 +19,17 @@ router = APIRouter(tags=["tasks"])
 templates = Jinja2Templates(directory="app/templates")
 
 @router.get("/tasks", response_class=HTMLResponse)
-def tasks_index(request: Request, status_filter: Optional[str] = None):
+def tasks_index(
+    request: Request,
+    status_filter: Optional[str] = None,
+    status_q: Optional[str] = Query(None, alias="status"),
+):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/auth/login", status_code=status.HTTP_302_FOUND)
 
-    tasks = get_all_tasks(limit=100, status_filter=status_filter)
+    effective_status = status_filter or status_q
+    tasks = get_all_tasks(limit=100, status_filter=effective_status)
     counts = get_task_counts()
 
     return templates.TemplateResponse(request=request, name="tasks/index.html", context={
@@ -33,7 +38,7 @@ def tasks_index(request: Request, status_filter: Optional[str] = None):
         "csrf_token": get_csrf_token(request),
         "tasks": tasks,
         "task_counts": counts,
-        "current_status": status_filter
+        "current_status": effective_status
     })
 
 @router.post("/tasks/create")

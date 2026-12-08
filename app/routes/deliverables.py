@@ -244,6 +244,8 @@ def deliverables_library(
         request=request,
         name="deliverables/index.html",
         context={
+            "active_nav": "deliverables",
+            "current_user": user,
             "user": user,
             "csrf_token": get_csrf_token(request),
             "artifacts": artifacts,
@@ -316,6 +318,8 @@ def deliverable_detail(
         request=request,
         name="deliverables/detail.html",
         context={
+            "active_nav": "deliverables",
+            "current_user": user,
             "user": user,
             "csrf_token": get_csrf_token(request),
             "artifact": art,
@@ -324,6 +328,8 @@ def deliverable_detail(
             "preview": preview,
             "knowledge_links": knowledge_links,
             "projects": projects_list,
+            "flash_msg": request.query_params.get("msg", ""),
+            "flash_error": request.query_params.get("error", ""),
         },
     )
 

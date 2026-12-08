@@ -81,10 +81,11 @@ def knowledge_index(
     promotions = list_promotions()
     pending_promotions = [p for p in promotions if p["status"] == "proposed"]
 
-    # Freshness policies
+    # Freshness policies & projects list for record creation modal
     conn = get_db_connection()
     try:
         policies = [dict(p) for p in conn.execute("SELECT * FROM knowledge_freshness_policies ORDER BY max_age_days").fetchall()]
+        projects_list = [dict(p) for p in conn.execute("SELECT id, name FROM projects ORDER BY updated_at DESC, name ASC LIMIT 200").fetchall()]
         affected_impacts_all = [dict(r) for r in conn.execute(
             """SELECT i.*, k.subject, k.statement, p.name as project_name
                FROM knowledge_impacts i
@@ -121,6 +122,9 @@ def knowledge_index(
         "knowledge_types": VALID_KNOWLEDGE_TYPES,
         "verification_statuses": VALID_VERIFICATION_STATUSES,
         "scopes": VALID_SCOPES,
+        "projects": projects_list,
+        "flash_msg": request.query_params.get("msg", ""),
+        "flash_error": request.query_params.get("error", ""),
     })
 
 
@@ -142,25 +146,79 @@ def create_record_submit(
         return RedirectResponse(url="/knowledge", status_code=status.HTTP_302_FOUND)
 
     top_list = [t.strip() for t in topics.split(",") if t.strip()] if topics else []
+    clean_pid = (project_id or "").strip() or None
+    if not clean_pid:
+        return RedirectResponse(
+            url="/knowledge?view=records&error=Select+a+source+project+to+record+candidate+knowledge+(collective+promotion+requires+Stage+7+review).",
+            status_code=status.HTTP_302_FOUND,
+        )
     # AUD-04: Direct form creation cannot bypass promotion governance or self-certify without linked evidence.
-    safe_scope = "project" if project_id else "project"
+    safe_scope = "project"
     safe_verif = "unverified"
     try:
-        if project_id:
-            create_knowledge_record(
-                subject=subject,
-                statement=statement,
-                summary=summary,
-                knowledge_type=knowledge_type,
-                scope=safe_scope,
-                project_id=project_id,
-                verification_status=safe_verif,
-                topics=top_list,
-                promoted_by=None,
-            )
+        rec = create_knowledge_record(
+            subject=subject,
+            statement=statement,
+            summary=summary,
+            knowledge_type=knowledge_type,
+            scope=safe_scope,
+            project_id=clean_pid,
+            verification_status=safe_verif,
+            topics=top_list,
+            promoted_by=None,
+        )
+        if scope == "collective":
+            from app.services.knowledge_store import propose_promotion
+            try:
+                propose_promotion(
+                    rec["id"],
+                    project_id=clean_pid,
+                    reason="Submitted via Knowledge Base UI for collective review",
+                    allow_auto_promote=False,
+                )
+            except Exception:
+                pass
+    except Exception:
+        return RedirectResponse(
+            url="/knowledge?view=records&error=Failed+to+create+knowledge+record.",
+            status_code=status.HTTP_302_FOUND,
+        )
+    return RedirectResponse(url="/knowledge?view=records&msg=Knowledge+record+created.", status_code=status.HTTP_302_FOUND)
+
+
+@router.post("/knowledge/promote/{record_id}")
+@router.post("/projects/{project_id}/knowledge-records/{record_id}/promote")
+def propose_record_promotion_submit(
+    request: Request,
+    record_id: str,
+    project_id: Optional[str] = None,
+    form_project_id: Optional[str] = Form(None, alias="project_id"),
+    csrf_token: str = Form(...),
+    rationale: str = Form("Direct project promotion request"),
+):
+    user = get_current_user(request)
+    if not user or not verify_csrf(request, csrf_token):
+        return RedirectResponse(url="/knowledge?view=promotions", status_code=status.HTTP_302_FOUND)
+
+    from app.services.knowledge_store import propose_promotion
+    rec = get_knowledge_record(record_id)
+    target_pid = (project_id or form_project_id or (rec.get("project_id") if rec else "") or "").strip()
+    if not rec or not target_pid:
+        return RedirectResponse(url="/knowledge?view=promotions&error=Knowledge+record+not+found.", status_code=status.HTTP_302_FOUND)
+
+    try:
+        propose_promotion(
+            record_id,
+            project_id=target_pid,
+            reason=rationale or "Direct project promotion request",
+            allow_auto_promote=False,
+        )
     except Exception:
         pass
-    return RedirectResponse(url="/knowledge?view=records", status_code=status.HTTP_302_FOUND)
+
+    if project_id or form_project_id:
+        return RedirectResponse(url=f"/projects/{target_pid}?tab=knowledge", status_code=status.HTTP_302_FOUND)
+    return RedirectResponse(url="/knowledge?view=promotions", status_code=status.HTTP_302_FOUND)
 
 
 @router.post("/knowledge/promotions/{promotion_id}/approve")

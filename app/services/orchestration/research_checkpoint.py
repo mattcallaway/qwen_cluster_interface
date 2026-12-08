@@ -306,7 +306,7 @@ def execute_research_checkpoint(
                 try:
                     cursor = conn.cursor()
                     cursor.execute(
-                        """SELECT rsr.url, rsr.title, rsr.snippet, rsr.provider, rq.query AS search_query
+                        """SELECT rsr.url, rsr.title, rsr.snippet, rsr.provider, rq.query_text AS search_query
                            FROM research_search_results rsr
                            JOIN research_queries rq ON rq.id = rsr.query_id
                            WHERE rsr.project_id = ? AND rq.research_run_id = ?

@@ -1532,6 +1532,7 @@ def _evaluate_deliverables(run: Dict[str, Any]) -> None:
     rows = {r["plan_key"]: r for r in _orch_tasks(run["id"])}
     arts = artifact_manager.list_artifacts(run["project_id"])
     all_accepted = True
+    unproduced_deliverables: List[str] = []
 
     for d in normalized_deliverables:
         did = dmap.get(d["key"])
@@ -1559,6 +1560,8 @@ def _evaluate_deliverables(run: Dict[str, Any]) -> None:
         producer = rows.get(d["produced_by"])
         if not dd or not producer or producer["state"] != "accepted":
             all_accepted = False
+            p_state = producer["state"] if producer else "missing_producer_task"
+            unproduced_deliverables.append(f"{d['key']} (producer={d['produced_by']}, state={p_state})")
             continue
 
         pres = jload(producer.get("accepted_result_json")) if producer.get("accepted_result_json") else {}
@@ -1681,6 +1684,7 @@ def _evaluate_deliverables(run: Dict[str, Any]) -> None:
             all_accepted = False
 
     # Stale/superseded attempt verification on all required tasks (Finding F-13 & Stage 3 Safety)
+    stale_attempt_deliverables: List[str] = []
     for d in plan.get("deliverables", []):
         producer = rows.get(d["produced_by"])
         if producer:
@@ -1696,6 +1700,7 @@ def _evaluate_deliverables(run: Dict[str, Any]) -> None:
                 logger.warning("Deliverable %s producer %s latest attempt is not accepted (attempt=%s vs task_attempts=%s, outcome=%s)",
                                d["key"], producer["id"], (latest_att or {}).get("attempt_number"), producer["attempts"], (latest_att or {}).get("outcome"))
                 all_accepted = False
+                stale_attempt_deliverables.append(d["key"])
 
     # Terminal deliverables enforcement (Finding F-12, Stage 2/3 contract)
     terminal_deliverables = [d for d in plan.get("deliverables", []) if d.get("terminal")]
@@ -1706,6 +1711,49 @@ def _evaluate_deliverables(run: Dict[str, Any]) -> None:
         (D.get_deliverable(dmap.get(d["key"])) or {}).get("status") == "accepted"
         for d in terminal_deliverables
     )
+
+    if not (all_accepted and all_terminal_accepted and plan.get("deliverables")):
+        # Remain in EVALUATING only while a pending human deliverable-review approval exists;
+        # otherwise transition deterministically to BLOCKED so the 3s scheduler never loops forever.
+        c = get_db_connection()
+        try:
+            pending_deliv_apr = c.execute(
+                "SELECT id FROM orchestration_approvals WHERE run_id=? AND kind='deliverable' AND status='pending' LIMIT 1",
+                (run["id"],),
+            ).fetchone()
+        finally:
+            c.close()
+        if pending_deliv_apr:
+            return
+        if not plan.get("deliverables"):
+            _block_deliverable_evaluation(
+                run,
+                "none",
+                "Approved plan defines zero deliverables; run cannot complete evaluation without deliverables.",
+                "NO_PLAN_DELIVERABLES",
+            )
+        elif unproduced_deliverables:
+            _block_deliverable_evaluation(
+                run,
+                unproduced_deliverables[0].split(" ", 1)[0],
+                f"Deliverable evaluation halted: producer tasks not accepted ({'; '.join(unproduced_deliverables[:4])}).",
+                "UNPRODUCED_OR_UNACCEPTED_DELIVERABLE",
+            )
+        elif stale_attempt_deliverables:
+            _block_deliverable_evaluation(
+                run,
+                stale_attempt_deliverables[0],
+                f"Deliverable producer latest attempt is not accepted for: {', '.join(stale_attempt_deliverables[:4])}.",
+                "STALE_PRODUCER_ATTEMPT",
+            )
+        else:
+            _block_deliverable_evaluation(
+                run,
+                terminal_deliverables[0]["key"] if terminal_deliverables else "unknown",
+                "Deliverables were not accepted and no pending human approval remains; human review or replan required.",
+                "DELIVERABLE_EVALUATION_UNRESOLVED",
+            )
+        return
 
     if all_accepted and all_terminal_accepted and plan.get("deliverables"):
         try:

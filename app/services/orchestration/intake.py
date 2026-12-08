@@ -504,16 +504,28 @@ class RequirementLedger:
         plan_deliv_names = {str(d.get("name", "")).lower() for d in deliverables if isinstance(d, dict)}
         plan_deliv_keys = {str(d.get("key", "")).lower() for d in deliverables if isinstance(d, dict)}
 
+        plan_deliv_texts = [
+            f"{str(d.get('name', '')).lower()} {str(d.get('key', '')).lower()} {str(d.get('description', '')).lower()}"
+            for d in deliverables if isinstance(d, dict)
+        ]
+
         for rd in req_deliverables:
             match = False
-            rd_lower = rd.text.lower()
+            rd_lower = rd.text.lower().strip()
+            rd_tokens = {w for w in re.findall(r"[a-z0-9]{3,}", rd_lower) if w not in {"the", "and", "for", "with"}}
             for pd in plan_deliv_names.union(plan_deliv_keys):
-                if rd_lower in pd or pd in rd_lower:
+                if pd and (rd_lower in pd or pd in rd_lower):
                     match = True
                     break
-            if not match and not deliverables:
+            if not match and rd_tokens:
+                for pd_full in plan_deliv_texts:
+                    pd_tokens = set(re.findall(r"[a-z0-9]{3,}", pd_full))
+                    if len(rd_tokens & pd_tokens) >= max(1, (len(rd_tokens) + 1) // 2):
+                        match = True
+                        break
+            if not match:
                 errors.append(f"Missing mandatory deliverable: '{rd.text}' (MISSING_INTAKE_REQUIREMENT)")
-            elif match:
+            else:
                 rd.included_in_plan = True
 
         # Check scope exclusions

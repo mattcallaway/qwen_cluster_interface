@@ -7,6 +7,12 @@
 <div class="content-container" style="max-width: 1400px; margin: 0 auto; padding: 20px;">
 
   <!-- Breadcrumbs & Navigation -->
+  {% if flash_msg %}
+  <div class="alert alert-info" style="margin-bottom: 14px;">{{ flash_msg }}</div>
+  {% endif %}
+  {% if flash_error %}
+  <div class="alert alert-danger" style="margin-bottom: 14px; color: #b91c1c;">{{ flash_error }}</div>
+  {% endif %}
   <div style="margin-bottom: 16px; font-size: 0.85rem;">
     <a href="/deliverables" style="color: var(--color-primary, #4f46e5); text-decoration: none; font-weight: 500;">
       &larr; Back to Deliverables Hub

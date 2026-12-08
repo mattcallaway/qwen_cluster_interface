@@ -461,26 +461,33 @@
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Scope</label>
-          <select class="form-control" name="scope">
-            <option value="collective">Collective (Global)</option>
-            <option value="project">Project-Specific</option>
+          <label class="form-label">Source Project *</label>
+          <select class="form-control" name="project_id" required>
+            <option value="">— Select project —</option>
+            {% for p in (projects or []) %}
+              <option value="{{ p.id }}">{{ p.name }} ({{ p.id[:10] }})</option>
+            {% endfor %}
           </select>
         </div>
       </div>
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
         <div class="form-group">
-          <label class="form-label">Verification Status</label>
-          <select class="form-control" name="verification_status">
-            <option value="supported">Supported</option>
-            <option value="corroborated">Corroborated</option>
-            <option value="unverified">Unverified</option>
+          <label class="form-label">Scope</label>
+          <select class="form-control" name="scope">
+            <option value="project" selected>Project-Specific</option>
+            <option value="collective">Propose for Collective Review</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Topics (comma-separated)</label>
-          <input class="form-control" name="topics" placeholder="e.g. web_scraping, browser">
+          <label class="form-label">Initial Verification</label>
+          <select class="form-control" name="verification_status">
+            <option value="unverified" selected>Unverified (Candidate)</option>
+          </select>
         </div>
+      </div>
+      <div class="form-group" style="margin-bottom: 16px;">
+        <label class="form-label">Topics (comma-separated)</label>
+        <input class="form-control" name="topics" placeholder="e.g. web_scraping, browser">
       </div>
       <div style="display: flex; justify-content: flex-end; gap: 8px;">
         <button type="button" class="btn btn-secondary" onclick="document.getElementById('new-record-modal').style.display='none'">Cancel</button>

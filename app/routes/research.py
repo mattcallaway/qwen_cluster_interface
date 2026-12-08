@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Dict, Optional
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -64,7 +64,7 @@ async def project_research_page(project_id: str, request: Request):
         return _err(401, "Authentication required.")
     project = ps.get_project(project_id)
     if not project:
-        raise NotFound("Project not found.")
+        raise HTTPException(status_code=404, detail="Project not found.")
 
     mgr = ResearchManager()
     stats = mgr.telemetry.get_project_stats(project_id)
@@ -76,6 +76,8 @@ async def project_research_page(project_id: str, request: Request):
         request=request,
         name="research/index.html",
         context={
+            "active_nav": "projects",
+            "current_user": user,
             "user": user,
             "csrf_token": get_csrf_token(request),
             "project": project,

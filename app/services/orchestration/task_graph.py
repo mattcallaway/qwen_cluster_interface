@@ -447,7 +447,7 @@ def validate_plan(plan: Dict[str, Any], nodes: Optional[List[Dict[str, Any]]] = 
     obj_str = str(ov.get("objective", "")).strip().lower()
     if obj_str in _schema_placeholders or "high-level goal description" in obj_str:
         errors.append("Plan overview.objective is an unadapted schema placeholder literal.")
-    for s in main.get("stages", []):
+    for s in (paths[0].get("stages", []) if paths else []):
         if str(s.get("name", "")).strip().lower() in _schema_placeholders:
             errors.append(f"Stage '{s.get('key')}' uses schema placeholder literal: '{s.get('name')}'.")
     for t in tasks:

@@ -494,6 +494,8 @@ def _check_workspace_lease_for_write(
     rel_path_raw = str(inputs.get("rel_path") or "").strip()
     if not rel_path_raw:
         return 2, "Missing rel_path for workspace write."
+    if extract_ref_dependencies(inputs.get("rel_path")) or extract_ref_dependencies(inputs.get("workspace_path")):
+        return 2, "Dynamic '$ref:' target path cannot be statically verified against sensitive-path policy; Tier-2 approval required."
     rel_p = Path(rel_path_raw)
     if rel_p.is_absolute() or ".." in rel_p.parts:
         return 2, f"Target path '{rel_path_raw}' is absolute or contains parent traversal ('..'); Tier-2 approval required."
@@ -803,12 +805,16 @@ def compile_compositional_dag(
                 tier_reason = "Multi-file workspace apply has no active read_write workspace lease; Tier-2 human approval required."
         elif spec.block_id == "run_bounded_command":
             argv_in = inputs.get("argv")
-            cmd_tier, cmd_reason = classify_command_autonomy_tier(argv_in if isinstance(argv_in, list) else [])
-            if cmd_tier == 1 and not any(int(l.get("active", 1)) == 1 for l in leases):
+            if extract_ref_dependencies(argv_in):
                 eff_tier = 2
-                tier_reason = "Bounded command has no active workspace lease directory; Tier-2 approval required."
+                tier_reason = "Dynamic '$ref:' command argv cannot be statically allowlisted; Tier-2 approval required."
             else:
-                eff_tier, tier_reason = cmd_tier, cmd_reason
+                cmd_tier, cmd_reason = classify_command_autonomy_tier(argv_in if isinstance(argv_in, list) else [])
+                if cmd_tier == 1 and not any(int(l.get("active", 1)) == 1 for l in leases):
+                    eff_tier = 2
+                    tier_reason = "Bounded command has no active workspace lease directory; Tier-2 approval required."
+                else:
+                    eff_tier, tier_reason = cmd_tier, cmd_reason
 
         if node["require_approval"]:
             eff_tier = 2

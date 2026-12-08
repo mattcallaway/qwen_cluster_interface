@@ -44,23 +44,23 @@
 
   <!-- Primary Observatory Tabs -->
   <div class="nav-tabs" style="display:flex; gap:6px; border-bottom:1px solid var(--border-color); padding-bottom:8px; overflow-x:auto;">
-    <button class="btn btn-sm tab-btn {% if active_tab == 'overview' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchTab('overview')">
+    <button class="btn btn-sm tab-btn {% if active_tab == 'overview' %}btn-primary{% else %}btn-secondary{% endif %}" data-tab="overview" onclick="switchTab('overview', this)">
       📊 1. Overview
     </button>
-    <button class="btn btn-sm tab-btn {% if active_tab == 'machines' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchTab('machines')">
+    <button class="btn btn-sm tab-btn {% if active_tab == 'machines' %}btn-primary{% else %}btn-secondary{% endif %}" data-tab="machines" onclick="switchTab('machines', this)">
       💻 2. Machines
     </button>
-    <button class="btn btn-sm tab-btn {% if active_tab == 'models' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchTab('models')">
+    <button class="btn btn-sm tab-btn {% if active_tab == 'models' %}btn-primary{% else %}btn-secondary{% endif %}" data-tab="models" onclick="switchTab('models', this)">
       🧠 3. Models & Tokens
     </button>
-    <button class="btn btn-sm tab-btn {% if active_tab == 'tasks' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchTab('tasks')">
+    <button class="btn btn-sm tab-btn {% if active_tab == 'tasks' %}btn-primary{% else %}btn-secondary{% endif %}" data-tab="tasks" onclick="switchTab('tasks', this)">
       ⚡ 4. Tasks & Projects
     </button>
-    <button class="btn btn-sm tab-btn {% if active_tab == 'alerts' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchTab('alerts')">
+    <button class="btn btn-sm tab-btn {% if active_tab == 'alerts' %}btn-primary{% else %}btn-secondary{% endif %}" data-tab="alerts" onclick="switchTab('alerts', this)">
       🚨 5. Errors & Alerts
       <span id="alerts-badge" class="badge badge-warning" style="margin-left:4px; font-size:0.7rem; display:none;">0</span>
     </button>
-    <button class="btn btn-sm tab-btn {% if active_tab == 'history' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchTab('history')">
+    <button class="btn btn-sm tab-btn {% if active_tab == 'history' %}btn-primary{% else %}btn-secondary{% endif %}" data-tab="history" onclick="switchTab('history', this)">
       📈 6. History & Analytics
     </button>
   </div>
@@ -626,12 +626,21 @@
 // HTML-escape helper for values interpolated into innerHTML templates (audit AUD-0038).
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 
-let currentTab = '{{ active_tab }}';
+let currentTab = {{ (active_tab or 'overview') | tojson }};
+const OBSERVATORY_CSRF_TOKEN = {{ (csrf_token or '') | tojson }};
 let refreshInterval = null;
 let liveChartData = [];
 let historicalChartData = [];
 
-function switchTab(tabName) {
+function loadTabSpecificData(tabName) {
+  if (tabName === 'machines') loadSelectedMachine();
+  if (tabName === 'models') loadModelsData();
+  if (tabName === 'tasks') loadTasksData();
+  if (tabName === 'alerts') loadAlertsData();
+  if (tabName === 'history') loadHistoricalAnalytics();
+}
+
+function switchTab(tabName, btnEl) {
   currentTab = tabName;
   document.querySelectorAll('.observatory-tab-content').forEach(el => el.style.display = 'none');
   const target = document.getElementById('tab-' + tabName);
@@ -641,15 +650,13 @@ function switchTab(tabName) {
     btn.classList.remove('btn-primary');
     btn.classList.add('btn-secondary');
   });
-  event.target.classList.remove('btn-secondary');
-  event.target.classList.add('btn-primary');
+  const activeBtn = btnEl || document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+  if (activeBtn) {
+    activeBtn.classList.remove('btn-secondary');
+    activeBtn.classList.add('btn-primary');
+  }
 
-  // Trigger specific tab loading
-  if (tabName === 'machines') loadSelectedMachine();
-  if (tabName === 'models') loadModelsData();
-  if (tabName === 'tasks') loadTasksData();
-  if (tabName === 'alerts') loadAlertsData();
-  if (tabName === 'history') loadHistoricalAnalytics();
+  loadTabSpecificData(tabName);
 }
 
 async function fetchObservatoryData() {
@@ -1028,7 +1035,12 @@ async function loadAlertsData() {
 
 async function acknowledgeAlert(alertId) {
   try {
-    const res = await fetch(`/api/v1/observatory/alerts/${alertId}/acknowledge`, { method: 'POST' });
+    const metaCsrf = document.querySelector('meta[name="csrf-token"]');
+    const csrfHdr = OBSERVATORY_CSRF_TOKEN || (metaCsrf ? metaCsrf.getAttribute('content') : '');
+    const res = await fetch(`/api/v1/observatory/alerts/${encodeURIComponent(alertId)}/acknowledge`, {
+      method: 'POST',
+      headers: csrfHdr ? { 'X-CSRF-Token': csrfHdr } : {},
+    });
     if (res.ok) {
       loadAlertsData();
     }
@@ -1070,7 +1082,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (toggle) toggle.addEventListener('change', setupAutoRefresh);
   setupAutoRefresh();
   fetchObservatoryData();
-  if (currentTab === 'machines') loadSelectedMachine();
+  loadTabSpecificData(currentTab);
 });
 </script>
 

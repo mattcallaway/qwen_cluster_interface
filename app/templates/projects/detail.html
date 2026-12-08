@@ -1008,8 +1008,9 @@
         </td>
         <td>
           {% if k.scope == 'project' and k.verification_status in ('verified', 'corroborated', 'supported') %}
-            <form action="/knowledge/promote/{{ k.id }}" method="post" style="display:inline;">
+            <form action="/projects/{{ project.id }}/knowledge-records/{{ k.id }}/promote" method="post" style="display:inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="project_id" value="{{ project.id }}">
               <input type="hidden" name="rationale" value="Direct project promotion request">
               <button class="btn btn-secondary btn-sm" type="submit" style="font-size:0.75rem; padding:2px 8px;" title="Submit to Collective Knowledge Promotion Queue">Promote</button>
             </form>

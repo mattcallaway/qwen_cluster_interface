@@ -961,13 +961,22 @@ def _select_active_lease(
 
 def _default_web_fetch(url: str, timeout_seconds: float = 8.0, max_chars: int = 12000) -> Dict[str, Any]:
     """Fetch a public HTTPS URL via socket-pinned `SecureFetcher` + `DocumentExtractor` + directive stripping."""
+    from urllib.parse import urlparse
     from app.services.research.extraction import DocumentExtractor, detect_challenge_page
+    from app.services.research.policy import ResearchSecurityPolicy
     from app.services.research.retrieval import SecureFetcher
 
-    fetcher = SecureFetcher()
+    parsed_req = urlparse(str(url or "").strip())
+    if parsed_req.scheme.lower() != "https" or not parsed_req.hostname:
+        raise WorkModeError(f"Work Mode web fetch requires an explicit https:// URL (got '{url}').")
+
+    https_policy = ResearchSecurityPolicy(allowed_schemes={"https"}, allowed_ports={443})
+    fetcher = SecureFetcher(policy=https_policy)
     res = fetcher.fetch(url, timeout_seconds=min(15.0, max(1.0, float(timeout_seconds))), max_bytes=2_000_000)
     if not res.is_success or res.status_code != 200:
         raise WorkModeError(f"Web fetch failed for '{url}' (HTTP {res.status_code}): {res.error_message}")
+    if not str(res.final_url or "").lower().startswith("https://"):
+        raise WorkModeError(f"Rejected HTTPS-to-HTTP redirect downgrade on '{url}' -> '{res.final_url}'.")
     doc = DocumentExtractor().extract(res.content_bytes, res.content_type, res.final_url)
     raw_html = res.content_bytes.decode("utf-8", errors="replace") if "html" in (res.content_type or "").lower() else ""
     challenge = detect_challenge_page(doc.title, doc.clean_text, raw_html)
@@ -1084,6 +1093,12 @@ def _execute_bounded_command_step(
 # 5. Autonomous Step Execution, Approval Parking & Snapshot Rollback
 # ---------------------------------------------------------------------------
 
+def _work_action_approval_subject(task_key: str, block_id: str, resolved_inputs: Any) -> str:
+    """Bind Work Mode human approval to exact SHA-256 digest of (block_id, resolved_inputs)."""
+    canonical = json.dumps({"block_id": block_id, "inputs": resolved_inputs}, sort_keys=True, default=str)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+    return f"{task_key}:{digest}"
+
 def advance_work_session(
     session_id: str,
     *,
@@ -1170,18 +1185,24 @@ def advance_work_session(
             steps_executed.append({"task_key": next_key, "block_id": block_id, "status": "blocked", "reason": str(ref_err)})
             break
 
-        # Tiered Autonomy & Human Approval Gate Check
+        # Tiered Autonomy & Human Approval Gate Check (bound to SHA-256 of resolved inputs)
         if node.get("requires_human_approval") and run_id:
+            approval_subject = _work_action_approval_subject(next_key, block_id, resolved_inputs)
             with db_transaction() as c:
                 run_obj = get_run(run_id, c)
-                approved = approval_manager.has_approval(c, run_id, "action", next_key)
+                approved = approval_manager.has_approval(c, run_id, "action", approval_subject)
                 if not approved:
+                    # Supersede any stale pending approval for this task_key whose resolved inputs changed
+                    c.execute(
+                        "UPDATE orchestration_approvals SET status='superseded' WHERE run_id=? AND kind='action' AND status='pending' AND (subject_id=? OR subject_id LIKE ?)",
+                        (run_id, next_key, f"{next_key}:%"),
+                    )
                     preview = json.dumps(resolved_inputs, default=str)[:260]
                     apr_id = approval_manager.request_approval(
                         c,
                         run_obj,
                         kind="action",
-                        subject_id=next_key,
+                        subject_id=approval_subject,
                         requested_action=f"[Work {session_id}] {next_key} ({block_id}): {node.get('autonomy_reason')} | inputs={preview}",
                         risk="high" if int(node.get("effective_autonomy_tier", 2)) >= 2 else "medium",
                     )
@@ -1366,12 +1387,29 @@ def _run_single_dag_block(
     if block_id == "web_retrieve_snapshot":
         if not session["allow_web_access"]:
             raise WorkModeError("Web access is disabled for this Work session.")
+        from urllib.parse import urlparse
+
         url = str(inputs["url"]).strip()
+        parsed_u = urlparse(url)
+        if parsed_u.scheme.lower() != "https" or not parsed_u.hostname:
+            raise WorkModeError(f"Runtime web_retrieve_snapshot URL '{url}' must use https://.")
+        domain_allowlist = [str(d).strip().lower() for d in (session.get("allowed_domains") or []) if str(d).strip()]
+        req_host = (parsed_u.hostname or "").lower()
+        if domain_allowlist and not any(req_host == d or req_host.endswith("." + d) for d in domain_allowlist):
+            raise WorkModeError(f"Host '{req_host}' is not in session allowed_domains {domain_allowlist}.")
+
         snap = web_fetch_fn(
             url,
             float(inputs.get("timeout_seconds") or 8.0),
             int(inputs.get("max_chars") or 12000),
         )
+        final_u = str(snap.get("final_url") or url).strip()
+        parsed_final = urlparse(final_u)
+        if parsed_final.scheme.lower() != "https":
+            raise WorkModeError(f"Rejected non-HTTPS final URL '{final_u}' for '{url}'.")
+        final_host = (parsed_final.hostname or "").lower()
+        if domain_allowlist and not any(final_host == d or final_host.endswith("." + d) for d in domain_allowlist):
+            raise WorkModeError(f"Redirected host '{final_host}' is not in session allowed_domains {domain_allowlist}.")
         # Update watched URL hash if this URL is tracked on the session
         with db_transaction() as c:
             c.execute(
@@ -1559,8 +1597,8 @@ def _run_single_dag_block(
         # Refresh lease latest manifest so our own verified write isn't misreported as an unexpected external edit
         updated_manifest = compute_workspace_manifest(
             lease_root,
-            include_globs=lease.get("include_globs"),
-            exclude_globs=lease.get("exclude_globs"),
+            include_globs=lease.get("include_globs") or jload(lease.get("include_globs_json"), ["**/*"]),
+            exclude_globs=lease.get("exclude_globs") or jload(lease.get("exclude_globs_json"), DEFAULT_EXCLUDE_GLOBS),
         )
         with db_transaction() as c:
             c.execute(
@@ -1875,8 +1913,8 @@ def _run_single_dag_block(
         )
         updated_manifest = compute_workspace_manifest(
             lease_root,
-            include_globs=lease.get("include_globs"),
-            exclude_globs=lease.get("exclude_globs"),
+            include_globs=lease.get("include_globs") or jload(lease.get("include_globs_json"), ["**/*"]),
+            exclude_globs=lease.get("exclude_globs") or jload(lease.get("exclude_globs_json"), DEFAULT_EXCLUDE_GLOBS),
         )
         with db_transaction() as c:
             c.execute(
@@ -1992,7 +2030,7 @@ def decide_work_approval(
     if not apr_row:
         raise NotFound(f"Approval '{approval_id}' not found for Work session '{session_id}'.")
 
-    subject_task_key = apr_row["subject_id"]
+    subject_task_key = str(apr_row["subject_id"] or "").split(":", 1)[0]
     res = approval_manager.decide(run_id, approval_id, approve=bool(approve), actor=actor, rationale=rationale)
 
     now = now_iso()

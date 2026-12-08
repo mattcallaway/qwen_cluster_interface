@@ -556,8 +556,14 @@ def template_software_with_research_plan(intake: Dict[str, Any], nodes: List[Dic
         impl_req_caps = ["python_execution"]
         allowed_nodes = [exec_workers[0]["id"]]
     else:
-        impl_action = {"type": "library_script", "script_id": "software_builder"}
-        impl_req_caps = ["python_execution"]
+        impl_action = {
+            "type": "inference",
+            "instruction": f"Implement the requested software deliverable for '{obj}'. Integrate verified technical specifications from research evidence.",
+            "inputs": ["verify_spec"],
+            "max_tokens": 1000,
+        }
+        impl_req_caps = ["inference"]
+        allowed_nodes = []
 
     tasks = [
         {
@@ -1152,16 +1158,17 @@ def store_revision(run_id: str, plan: Dict[str, Any], source: str, actor: str, m
         minfo["semantic_diff"] = sem_diff
         minfo["plan_digest"] = plan_digest
 
-        c.execute("UPDATE orchestration_plan_revisions SET status='superseded' WHERE run_id=? AND status IN ('proposed', 'approved')",
-                  (run_id,))
-        c.execute("UPDATE orchestration_approvals SET status='superseded' WHERE run_id=? AND kind='plan' AND status='approved'",
-                  (run_id,))
+        if validation["valid"]:
+            c.execute("UPDATE orchestration_plan_revisions SET status='superseded' WHERE run_id=? AND status='proposed'",
+                      (run_id,))
+        rev_status = "proposed" if validation["valid"] else "rejected"
         rid = new_id("rev")
         c.execute("""INSERT INTO orchestration_plan_revisions (id, run_id, revision_number, status, source, plan_json,
                      validation_json, model_info_json, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                  (rid, run_id, n, "proposed", source, jdump(plan), jdump(validation), jdump(minfo),
+                  (rid, run_id, n, rev_status, source, jdump(plan), jdump(validation), jdump(minfo),
                    actor, now_iso()))
-        c.execute("UPDATE orchestration_runs SET current_revision_id=?, updated_at=? WHERE id=?", (rid, now_iso(), run_id))
+        if validation["valid"] or not run.get("current_revision_id"):
+            c.execute("UPDATE orchestration_runs SET current_revision_id=?, updated_at=? WHERE id=?", (rid, now_iso(), run_id))
         log_event(c, run, "plan_revision_created", actor,
                   f"revision {n} ({source}); valid={validation['valid']}", detail={"revision_id": rid, "plan_digest": plan_digest, "errors": validation["errors"][:10], "is_semantic_change": sem_diff["is_semantic_change"]})
         return rid, n, sem_diff, plan_digest
@@ -1397,19 +1404,28 @@ def edit_plan(run_id: str, plan: Dict[str, Any], actor: str, base_revision_id: O
     v = task_graph.validate_plan(norm, nodes)
     if not v["valid"]:
         raise OrchestrationError("Edited plan is invalid: " + "; ".join(v["errors"][:6]))
-    rev = store_revision(run_id, norm, "manual_edit", actor)
-    if run["state"] in ("READY", "BLOCKED", "PAUSED"):
-        # Editing an approved/running plan is a significant change -> goes through replanning + re-approval.
-        if run["state"] == "PAUSED":
-            states.transition(run_id, "RUNNING", "resume_for_edit", actor, "edit requires replanning")
-        elif run["state"] == "READY":
-            states.transition(run_id, "PLANNING", "plan_edit_requested", actor, "edit before start")
-            states.transition(run_id, "AWAITING_PLAN_APPROVAL", "plan_proposed", actor, "edited plan awaiting approval")
-            return {"revision": rev["id"], "revision_number": rev["revision_number"], "validation": rev["validation"], "plan_digest": rev.get("plan_digest")}
-        states.transition(run_id, "REPLANNING", "plan_edit_requested", actor, "edit during execution")
-        states.transition(run_id, "AWAITING_PLAN_APPROVAL", "plan_proposed", actor, "edited plan awaiting approval")
-    elif run["state"] == "REPLANNING":
-        states.transition(run_id, "AWAITING_PLAN_APPROVAL", "plan_proposed", actor, "edited plan awaiting approval")
+    with db_transaction() as c:
+        fresh_run = get_run(run_id, c)
+        if fresh_run["state"] not in ("AWAITING_PLAN_APPROVAL", "READY", "BLOCKED", "PAUSED", "REPLANNING"):
+            raise OrchestrationError(f"Plans cannot be edited while the run is {fresh_run['state']}.")
+        if base_revision_id and fresh_run["current_revision_id"] != base_revision_id:
+            raise OrchestrationError(
+                f"Concurrent revision conflict: active revision is {fresh_run['current_revision_id']}, not base revision {base_revision_id}."
+            )
+        rev = store_revision(run_id, norm, "manual_edit", actor, conn=c)
+        c.execute("UPDATE orchestration_plan_revisions SET status='superseded' WHERE run_id=? AND status='approved'", (run_id,))
+        c.execute("UPDATE orchestration_approvals SET status='superseded' WHERE run_id=? AND kind='plan' AND status='approved'", (run_id,))
+        if fresh_run["state"] in ("READY", "BLOCKED", "PAUSED"):
+            if fresh_run["state"] == "PAUSED":
+                states.transition(run_id, "RUNNING", "resume_for_edit", actor, "edit requires replanning", conn=c)
+            elif fresh_run["state"] == "READY":
+                states.transition(run_id, "PLANNING", "plan_edit_requested", actor, "edit before start", conn=c)
+                states.transition(run_id, "AWAITING_PLAN_APPROVAL", "plan_proposed", actor, "edited plan awaiting approval", conn=c)
+                return {"revision": rev["id"], "revision_number": rev["revision_number"], "validation": rev["validation"], "plan_digest": rev.get("plan_digest")}
+            states.transition(run_id, "REPLANNING", "plan_edit_requested", actor, "edit during execution", conn=c)
+            states.transition(run_id, "AWAITING_PLAN_APPROVAL", "plan_proposed", actor, "edited plan awaiting approval", conn=c)
+        elif fresh_run["state"] == "REPLANNING":
+            states.transition(run_id, "AWAITING_PLAN_APPROVAL", "plan_proposed", actor, "edited plan awaiting approval", conn=c)
     return {"revision": rev["id"], "revision_number": rev["revision_number"], "validation": rev["validation"], "plan_digest": rev.get("plan_digest")}
 
 
