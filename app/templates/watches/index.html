@@ -53,7 +53,7 @@
 </div>
 
 <!-- Configurable Watch Builder -->
-<details class="card" id="configure-new-watch" style="margin-bottom:20px;" {% if not watches %}open{% endif %}>
+<details class="card" id="configure-new-watch" style="margin-bottom:20px;" {% if not watches or preselected_work_id %}open{% endif %}>
   <summary style="cursor:pointer; font-weight:600;">Configure New Standing Watch (Any Topic)</summary>
 
   <div style="margin-top:12px; margin-bottom:14px;">
@@ -147,9 +147,9 @@
       <div class="form-group">
         <label class="form-label" for="sw_action">When SHA-256 Changes</label>
         <select class="form-control" id="sw_action" name="on_change_action">
-          <option value="publish_verified_alert" selected>Publish Diffed Citation Alert (0 GPU)</option>
+          <option value="publish_verified_alert" {% if not preselected_work_id %}selected{% endif %}>Publish Diffed Citation Alert (0 GPU)</option>
           <option value="summarize_with_local_gpu">Wake Local GPU to Summarize Diff</option>
-          <option value="trigger_work_session">Trigger / Wake Work Mode Project DAG</option>
+          <option value="trigger_work_session" {% if preselected_work_id %}selected{% endif %}>Trigger / Wake Work Mode Project DAG</option>
           <option value="record_only">Silent Snapshot Record Only</option>
         </select>
       </div>
@@ -158,7 +158,7 @@
         <select class="form-control" id="sw_work" name="linked_work_session_id">
           <option value="">— Auto-create new Work session if triggered —</option>
           {% for ws in work_sessions %}
-            <option value="{{ ws.id }}">{{ ws.title }} ({{ ws.id }})</option>
+            <option value="{{ ws.id }}" {% if preselected_work_id == ws.id %}selected{% endif %}>{{ ws.title }} ({{ ws.id }})</option>
           {% endfor %}
         </select>
       </div>

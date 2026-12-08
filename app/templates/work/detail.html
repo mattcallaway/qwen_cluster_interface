@@ -189,7 +189,24 @@
   </div>
 
   <div class="card">
-    <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:10px;">Local &amp; Web Change Monitor</h3>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+      <h3 style="font-size:0.95rem; font-weight:600; margin:0;">Local &amp; Web Change Monitor</h3>
+      <a href="/watches?link_work={{ sess.id }}#configure-new-watch" class="btn btn-secondary btn-sm">+ Attach Standing Watch</a>
+    </div>
+    {% if sess.linked_standing_watches %}
+    <div style="margin-bottom:10px; font-size:0.8rem;">
+      <strong>Linked Standing Watches ({{ sess.linked_standing_watches|length }}):</strong>
+      {% for sw in sess.linked_standing_watches %}
+      <div style="margin-top:4px; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <span class="badge badge-primary">{{ sw.topic_category }}</span>
+          <a href="/watches/{{ sw.id }}" style="font-weight:600; margin-left:4px;">{{ sw.name }}</a>
+        </div>
+        {{ status_badge(sw.status if sw.enabled else 'paused') }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% if sess.watched_urls %}
     <div style="margin-bottom:10px; font-size:0.8rem;">
       <strong>Watched HTTPS Sources:</strong>

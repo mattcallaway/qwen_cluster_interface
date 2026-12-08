@@ -192,7 +192,7 @@ async def api_tick_due_watches(request: Request):
 # ---------------------------------------------------------------------------
 
 @router.get("/watches", response_class=HTMLResponse)
-async def watches_index_page(request: Request, topic: str = "", msg: str = "", error: str = ""):
+async def watches_index_page(request: Request, topic: str = "", link_work: str = "", msg: str = "", error: str = ""):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/auth/login", status_code=303)
@@ -218,6 +218,7 @@ async def watches_index_page(request: Request, topic: str = "", msg: str = "", e
             "csrf_token": get_csrf_token(request),
             "active_nav": "watches",
             "selected_topic": topic,
+            "preselected_work_id": link_work.strip(),
             "alert": alert_banner,
             **data,
         },

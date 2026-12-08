@@ -645,6 +645,17 @@ def get_work_session(session_id: str) -> Dict[str, Any]:
                 (session_id,),
             ).fetchall()
         ]
+        linked_watches = []
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='standing_watches'").fetchone():
+            linked_watches = [
+                dict(r) for r in c.execute(
+                    """SELECT id, name, topic_category, target_kind, target_ref, status, enabled, last_checked_at
+                         FROM standing_watches
+                        WHERE linked_work_session_id = ?
+                        ORDER BY updated_at DESC""",
+                    (session_id,),
+                ).fetchall()
+            ]
     finally:
         c.close()
 
@@ -716,6 +727,7 @@ def get_work_session(session_id: str) -> Dict[str, Any]:
         },
         "workspace_leases": leases_out,
         "watched_urls": url_rows,
+        "linked_standing_watches": linked_watches,
         "file_snapshots": snap_rows,
         "change_events": changes_out,
         "pending_approvals": pending_approvals,
