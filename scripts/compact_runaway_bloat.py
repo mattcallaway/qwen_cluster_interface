@@ -122,13 +122,24 @@ def execute_compaction(
         bdir.mkdir(parents=True, exist_ok=True)
         ts = time.strftime("%Y%m%d_%H%M%S")
         bpath = bdir / f"qwen_collective_pre_compaction_{ts}.db"
-        src = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
-        dst = sqlite3.connect(str(bpath))
+        if bpath.exists():
+            bpath.unlink()
+        # Use single-shot sqlite3.backup(pages=-1) (matching app/services/backup.py) so external
+        # writers cannot reset the backup cursor mid-copy, with VACUUM INTO fallback.
+        src = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True, timeout=60.0)
         try:
-            with dst:
-                src.backup(dst, pages=2000, sleep=0.002)
+            try:
+                dst = sqlite3.connect(str(bpath))
+                try:
+                    src.backup(dst)
+                finally:
+                    dst.close()
+            except Exception:
+                if bpath.exists():
+                    bpath.unlink()
+                escaped_bpath = str(bpath).replace("'", "''")
+                src.execute(f"VACUUM INTO '{escaped_bpath}'")
         finally:
-            dst.close()
             src.close()
         chk = sqlite3.connect(str(bpath))
         try:
