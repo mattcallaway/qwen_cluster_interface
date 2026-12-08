@@ -498,11 +498,15 @@ async def chat_deliberate_api(request: Request):
     is_bearer = False
     auth_hdr = request.headers.get("Authorization", "")
     if auth_hdr.startswith("Bearer "):
-        from app.auth import verify_session_token
-        from app.config import settings
+        from app.auth import verify_bearer_token
         tok = auth_hdr[7:].strip()
-        user = verify_session_token(tok) or ("admin" if tok == settings.admin_password else None)
-        if user:
+        b_user, rate_limited = verify_bearer_token(request, tok, recognize_worker_tokens=True)
+        if rate_limited:
+            raise HTTPException(status_code=429, detail="Too many failed Bearer authentication attempts.")
+        if b_user and (b_user.startswith("node:") or b_user.startswith("worker:")):
+            raise HTTPException(status_code=403, detail="Worker automation tokens cannot access deliberate chat API.")
+        if b_user:
+            user = b_user
             is_bearer = True
     if not user:
         user = get_current_user(request)

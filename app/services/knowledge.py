@@ -47,11 +47,34 @@ def render_markdown_safe(text: str) -> str:
     )
 
 
-def _iter_vault_markdown(cat_dir: Path):
-    """Yield Markdown files under a category directory, including nested project folders."""
+def _iter_vault_markdown(cat_dir: Path, base_resolved: Optional[Path] = None):
+    """Yield non-symlink Markdown files confined strictly under base_resolved / cat_dir."""
+    root_res = (base_resolved or settings.knowledge_dir).resolve()
     for file in cat_dir.rglob("*.md"):
-        if file.is_file():
-            yield file
+        try:
+            if file.is_symlink() or not file.is_file():
+                continue
+            resolved = file.resolve()
+            if not resolved.is_relative_to(root_res):
+                continue
+            yield resolved
+        except Exception:
+            continue
+
+
+def _resolve_confined_category_dir(base_dir: Path, category: str) -> Path:
+    """Validate and resolve a vault category subdirectory without allowing traversal outside base_dir."""
+    base_res = base_dir.resolve()
+    cat_clean = (category or "").strip().replace("\\", "/").strip("/")
+    if not cat_clean or ".." in Path(cat_clean).parts or ":" in cat_clean or "\x00" in cat_clean:
+        raise ValueError(f"Invalid knowledge category: '{category}'")
+    candidate = base_dir / cat_clean
+    if candidate.exists() and candidate.is_symlink():
+        raise ValueError(f"Symlink category directories are prohibited: '{category}'")
+    resolved = candidate.resolve()
+    if resolved == base_res or not resolved.is_relative_to(base_res):
+        raise ValueError(f"Category '{category}' escapes knowledge directory.")
+    return resolved
 
 def parse_frontmatter(content: str) -> Dict[str, Any]:
     """Parse YAML-like frontmatter if present between --- delimiters."""
@@ -72,16 +95,16 @@ def get_knowledge_categories() -> List[str]:
     return ["system", "projects", "research", "sources", "decisions", "journal", "inbox"]
 
 def list_all_notes(category: Optional[str] = None) -> List[Dict[str, Any]]:
-    """List all markdown notes across categories or within a specific category."""
-    base_dir = settings.knowledge_dir
+    """List all markdown notes across categories or within a specific confined category."""
+    base_dir = settings.knowledge_dir.resolve()
     notes = []
-    
+
     cats = [category] if category else get_knowledge_categories()
     for cat in cats:
-        cat_dir = base_dir / cat
+        cat_dir = _resolve_confined_category_dir(base_dir, cat)
         if not cat_dir.exists():
             continue
-        for file in _iter_vault_markdown(cat_dir):
+        for file in _iter_vault_markdown(cat_dir, base_resolved=base_dir):
             try:
                 stat = file.stat()
                 with open(file, "r", encoding="utf-8", errors="replace") as f:
@@ -103,12 +126,24 @@ def list_all_notes(category: Optional[str] = None) -> List[Dict[str, Any]]:
 
 def read_note(rel_path: str) -> Optional[Dict[str, Any]]:
     """Read a markdown note securely, rendering both raw markdown and HTML."""
-    safe_path = Path(rel_path).as_posix().lstrip("/\\")
-    full_path = (settings.knowledge_dir / safe_path).resolve()
-    
-    # Boundary check to avoid path traversal
-    if not full_path.is_relative_to(settings.knowledge_dir) or not full_path.exists():
+    base_res = settings.knowledge_dir.resolve()
+    raw_clean = (rel_path or "").replace("\\", "/").lstrip("/")
+    if not raw_clean or ".." in Path(raw_clean).parts:
         return None
+    candidate = settings.knowledge_dir / raw_clean
+    if candidate.is_symlink():
+        return None
+    full_path = candidate.resolve()
+
+    # Boundary check to avoid path traversal and enforce .md files only
+    if (
+        full_path == base_res
+        or not full_path.is_relative_to(base_res)
+        or full_path.suffix.lower() != ".md"
+        or not full_path.is_file()
+    ):
+        return None
+    safe_path = full_path.relative_to(base_res).as_posix()
         
     try:
         with open(full_path, "r", encoding="utf-8", errors="replace") as f:
@@ -135,12 +170,21 @@ def read_note(rel_path: str) -> Optional[Dict[str, Any]]:
         return None
 
 def write_note_atomic(rel_path: str, content: str) -> bool:
-    """Safely write a note using an atomic rename operation and index it into FTS5."""
-    safe_path = Path(rel_path).as_posix().lstrip("/\\")
-    full_path = (settings.knowledge_dir / safe_path).resolve()
-    
-    if not full_path.is_relative_to(settings.knowledge_dir):
+    """Safely write a .md note using an atomic rename operation and index it into FTS5."""
+    base_res = settings.knowledge_dir.resolve()
+    raw_clean = (rel_path or "").replace("\\", "/").lstrip("/")
+    if not raw_clean or ".." in Path(raw_clean).parts or "\x00" in raw_clean:
         raise ValueError("Invalid target path outside knowledge repository.")
+    candidate = settings.knowledge_dir / raw_clean
+    if candidate.exists() and candidate.is_symlink():
+        raise ValueError("Refusing to write through symbolic link inside knowledge vault.")
+    full_path = candidate.resolve()
+
+    if full_path == base_res or not full_path.is_relative_to(base_res):
+        raise ValueError("Invalid target path outside knowledge repository.")
+    if full_path.suffix.lower() != ".md":
+        raise ValueError("Knowledge vault notes must use the .md extension.")
+    safe_path = full_path.relative_to(base_res).as_posix()
         
     full_path.parent.mkdir(parents=True, exist_ok=True)
     
@@ -191,13 +235,14 @@ def rebuild_knowledge_index() -> int:
     
     count = 0
     now = datetime.now(timezone.utc).isoformat()
+    base_res = settings.knowledge_dir.resolve()
     for cat in get_knowledge_categories():
-        cat_dir = settings.knowledge_dir / cat
-        if not cat_dir.exists():
+        cat_dir = base_res / cat
+        if not cat_dir.exists() or cat_dir.is_symlink():
             continue
-        for file in _iter_vault_markdown(cat_dir):
+        for file in _iter_vault_markdown(cat_dir, base_resolved=base_res):
             try:
-                rel_path = file.relative_to(settings.knowledge_dir).as_posix()
+                rel_path = file.relative_to(base_res).as_posix()
                 with open(file, "r", encoding="utf-8", errors="replace") as f:
                     content = f.read()
                 parsed = parse_frontmatter(content)

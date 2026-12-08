@@ -4,10 +4,90 @@ import os
 import secrets
 import time
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Dict, List, Optional, Tuple
+import threading
 from fastapi import Request, HTTPException, status
 from app.config import settings
 from app.database import get_db_connection
+
+_BEARER_FAIL_LOCK = threading.Lock()
+_BEARER_FAILURES: Dict[str, List[float]] = {}
+BEARER_RATE_LIMIT_WINDOW_SEC: float = 300.0
+BEARER_RATE_LIMIT_MAX_FAILURES: int = 15
+
+
+def reset_bearer_rate_limits() -> None:
+    """Clear in-memory failed Bearer authentication counters (used in tests)."""
+    with _BEARER_FAIL_LOCK:
+        _BEARER_FAILURES.clear()
+
+
+def _client_rate_key(request: Optional[Request]) -> str:
+    if request is not None and getattr(request, "client", None) and request.client.host:
+        return str(request.client.host)
+    return "local"
+
+
+def verify_bearer_token(
+    request: Optional[Request],
+    raw_token: str,
+    *,
+    recognize_worker_tokens: bool = True,
+) -> Tuple[Optional[str], bool]:
+    """Verify a Bearer token in constant time with per-IP brute-force throttling.
+
+    Returns `(principal, is_rate_limited)`:
+    - `(username_or_node_principal, False)` on valid session, admin, or active worker token
+    - `(None, True)` when the caller IP has exceeded BEARER_RATE_LIMIT_MAX_FAILURES
+    - `(None, False)` on invalid/disabled token
+    """
+    tok = (raw_token or "").strip()
+    if not tok:
+        return None, False
+
+    now = time.monotonic()
+    ip_key = _client_rate_key(request)
+    with _BEARER_FAIL_LOCK:
+        recent = [t for t in _BEARER_FAILURES.get(ip_key, []) if now - t < BEARER_RATE_LIMIT_WINDOW_SEC]
+        _BEARER_FAILURES[ip_key] = recent
+        if len(recent) >= BEARER_RATE_LIMIT_MAX_FAILURES:
+            return None, True
+
+    # 1. Signed session token
+    session_u = verify_session_token(tok)
+    if session_u:
+        return session_u, False
+
+    # 2. Constant-time admin credential check (configured env secret or rotated DB hash)
+    cfg_pw = settings.admin_password or ""
+    if cfg_pw and hmac.compare_digest(tok.encode("utf-8"), cfg_pw.encode("utf-8")):
+        return "admin", False
+
+    # 3. Active, enabled worker token recognition (returned as 'node:<id>' so callers enforce 403 scope)
+    if recognize_worker_tokens:
+        tok_hash = hashlib.sha256(tok.encode("utf-8")).hexdigest()
+        conn = get_db_connection()
+        try:
+            row = conn.execute(
+                """SELECT t.node_id
+                   FROM worker_auth_tokens t
+                   LEFT JOIN infrastructure_nodes n ON n.id = t.node_id
+                   WHERE t.token_hash = ? AND t.revoked = 0
+                     AND COALESCE(n.is_enabled, 1) != 0
+                     AND t.node_id != 'node-d35568f5'""",
+                (tok_hash,),
+            ).fetchone()
+            if row:
+                return f"node:{row['node_id']}", False
+        finally:
+            conn.close()
+
+    with _BEARER_FAIL_LOCK:
+        bucket = [t for t in _BEARER_FAILURES.get(ip_key, []) if now - t < BEARER_RATE_LIMIT_WINDOW_SEC]
+        bucket.append(now)
+        _BEARER_FAILURES[ip_key] = bucket
+
+    return None, False
 
 def hash_password(password: str) -> str:
     """Hash a password using PBKDF2 with SHA-256 and a random salt."""

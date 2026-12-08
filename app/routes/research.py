@@ -34,8 +34,12 @@ async def _auth(request: Request, mutating: bool = False):
 
 
 async def _body(request: Request) -> Dict[str, Any]:
+    from app.services.upload_security import PayloadTooLargeError
+
     try:
         data = await request.json()
+    except PayloadTooLargeError:
+        raise
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}

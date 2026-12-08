@@ -77,21 +77,25 @@
         </thead>
         <tbody>
           {% for c in claims %}
+          {% set c_status = (c.verification_status or '')|upper %}
+          {% set c_id = c.claim_id or c.id or '' %}
+          {% set c_type = c.claim_type or c.category or '' %}
+          {% set c_contra = c.contradictory_evidence or c.contradiction_details or '' %}
           <tr style="border-bottom:1px solid var(--border-color); vertical-align:top;">
             <td style="padding:10px 12px;">
-              {% if c.verification_status in ['SUPPORTED', 'CORROBORATED'] %}
-                <span class="badge" style="background:#10b981; color:#fff; font-size:0.75rem;">{{ c.verification_status }}</span>
-              {% elif c.verification_status == 'CONTRADICTED' %}
+              {% if c_status in ['SUPPORTED', 'CORROBORATED'] %}
+                <span class="badge" style="background:#10b981; color:#fff; font-size:0.75rem;">{{ c_status }}</span>
+              {% elif c_status == 'CONTRADICTED' %}
                 <span class="badge" style="background:#ef4444; color:#fff; font-size:0.75rem;">CONTRADICTED</span>
               {% else %}
-                <span class="badge" style="background:#f59e0b; color:#fff; font-size:0.75rem;">{{ c.verification_status }}</span>
+                <span class="badge" style="background:#f59e0b; color:#fff; font-size:0.75rem;">{{ c_status or 'UNVERIFIED' }}</span>
               {% endif %}
             </td>
-            <td style="padding:10px 12px; font-family:var(--font-mono); color:var(--text-muted); font-size:0.8rem;">{{ c.claim_type }}</td>
+            <td style="padding:10px 12px; font-family:var(--font-mono); color:var(--text-muted); font-size:0.8rem;">{{ c_type }}</td>
             <td style="padding:10px 12px; font-weight:500;">
               {{ c.claim_text }}
-              {% if c.contradictory_evidence %}
-              <div style="margin-top:4px; font-size:0.75rem; color:#ef4444;">⚠️ Contradiction noted: {{ c.contradictory_evidence }}</div>
+              {% if c_contra %}
+              <div style="margin-top:4px; font-size:0.75rem; color:#ef4444;">⚠️ Contradiction noted: {{ c_contra }}</div>
               {% endif %}
             </td>
             <td style="padding:10px 12px;">
@@ -100,7 +104,7 @@
               </span>
             </td>
             <td style="padding:10px 12px; text-align:right;">
-              <button class="btn btn-sm btn-secondary" onclick="viewClaimDetails('{{ c.claim_id }}', '{{ c.claim_text|escape }}')">Inspect</button>
+              <button class="btn btn-sm btn-secondary js-inspect-claim" type="button" data-claim-id="{{ c_id }}" data-claim-text="{{ c.claim_text }}">Inspect</button>
             </td>
           </tr>
           {% endfor %}
@@ -134,26 +138,33 @@
         </thead>
         <tbody>
           {% for s in sources %}
+          {% set s_id = s.source_id or s.id or '' %}
+          {% set s_url = (s.original_url or '')|trim %}
+          {% set s_score = s.quality_score if s.quality_score is not none else s.reliability_score %}
           <tr style="border-bottom:1px solid var(--border-color); vertical-align:middle;">
             <td style="padding:10px 12px;">
               <div style="font-weight:600; color:var(--text-primary);">{{ s.title or 'Untitled Document' }}</div>
               <div style="font-size:0.75rem; color:var(--text-muted);">{{ s.publisher or 'Independent Web Source' }}</div>
             </td>
             <td style="padding:10px 12px;">
-              <a href="{{ s.original_url }}" target="_blank" rel="noopener noreferrer" style="color:#6366f1; text-decoration:none; max-width:280px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                {{ s.original_url }}
+              {% if s_url.startswith('https://') or s_url.startswith('http://') %}
+              <a href="{{ s_url }}" target="_blank" rel="noopener noreferrer" style="color:#6366f1; text-decoration:none; max-width:280px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                {{ s_url }}
               </a>
+              {% else %}
+              <span style="color:var(--text-muted); max-width:280px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ s_url or '—' }}</span>
+              {% endif %}
             </td>
             <td style="padding:10px 12px;">
               <span class="badge" style="background:#e0e7ff; color:#3730a3; font-size:0.75rem; padding:2px 8px; border-radius:10px;">
-                Score: {{ (s.quality_score * 100)|round|int if s.quality_score else 80 }}/100
+                Score: {{ (s_score * 100)|round|int if s_score else 80 }}/100
               </span>
             </td>
             <td style="padding:10px 12px; font-size:0.8rem; color:var(--text-muted);">
               {{ s.retrieved_at[:16] if s.retrieved_at else '—' }}
             </td>
             <td style="padding:10px 12px; text-align:right;">
-              <button class="btn btn-sm btn-secondary" onclick="viewSourceContent('{{ s.source_id }}', '{{ s.title|escape }}')">View Extracted</button>
+              <button class="btn btn-sm btn-secondary js-view-source" type="button" data-source-id="{{ s_id }}" data-source-title="{{ s.title or 'Untitled Document' }}">View Extracted</button>
             </td>
           </tr>
           {% endfor %}
@@ -253,5 +264,17 @@ function triggerResearchCycle() {
 function exportCitations() {
   window.open(`/api/v1/projects/${PROJECT_ID}/research/export`, '_blank');
 }
+
+document.addEventListener('click', function (ev) {
+  const srcBtn = ev.target.closest('.js-view-source');
+  if (srcBtn) {
+    viewSourceContent(srcBtn.dataset.sourceId || '', srcBtn.dataset.sourceTitle || '');
+    return;
+  }
+  const claimBtn = ev.target.closest('.js-inspect-claim');
+  if (claimBtn) {
+    viewClaimDetails(claimBtn.dataset.claimId || '', claimBtn.dataset.claimText || '');
+  }
+});
 </script>
 {% endblock %}

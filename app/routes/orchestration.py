@@ -26,43 +26,41 @@ def _err(status: int, message: str) -> JSONResponse:
     return JSONResponse({"ok": False, "error": message}, status_code=status)
 
 
-async def _auth(request: Request, mutating: bool = False):
-    """Return (user, None) or (None, error response). Mutating cookie calls require the CSRF header."""
+async def _auth(
+    request: Request,
+    mutating: bool = False,
+    *,
+    worker_forbidden_message: Optional[str] = None,
+):
+    """Return (user, None) or (None, error response).
+
+    Worker automation tokens ('node:*' / 'worker:*') are strictly prohibited from accessing
+    operator/human orchestration, Work Mode, Studio, Watch, and File endpoints (HTTP 403).
+    """
+    from app.auth import verify_bearer_token
+
     user = get_current_user(request)
     is_bearer = False
     if not user:
         auth_hdr = request.headers.get("Authorization")
         if auth_hdr and auth_hdr.startswith("Bearer "):
             raw_token = auth_hdr[7:].strip()
-            session_u = verify_session_token(raw_token)
-            if session_u:
-                user = session_u
+            b_user, rate_limited = verify_bearer_token(request, raw_token, recognize_worker_tokens=True)
+            if rate_limited:
+                return None, _err(429, "Too many failed Bearer authentication attempts. Try again later.")
+            if b_user:
+                user = b_user
                 is_bearer = True
-            elif raw_token == settings.admin_password:
-                user = "admin"
-                is_bearer = True
-            else:
-                import hashlib
-                tok_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-                c = get_db_connection()
-                try:
-                    row = c.execute(
-                        """SELECT t.node_id
-                           FROM worker_auth_tokens t
-                           LEFT JOIN infrastructure_nodes n ON n.id = t.node_id
-                           WHERE t.token_hash = ? AND t.revoked = 0
-                             AND COALESCE(n.is_enabled, 1) != 0
-                             AND t.node_id != 'node-d35568f5'""",
-                        (tok_hash,),
-                    ).fetchone()
-                    if row:
-                        user = f"node:{row['node_id']}"
-                        is_bearer = True
-                finally:
-                    c.close()
 
     if not user:
         return None, _err(401, "Authentication required.")
+
+    if user.startswith("node:") or user.startswith("worker:"):
+        return None, _err(
+            403,
+            worker_forbidden_message
+            or "Worker automation tokens cannot access operator control endpoints; human authentication required.",
+        )
 
     # Mutating cookie requests require CSRF; Bearer token API requests do not
     if mutating and not is_bearer and not verify_csrf(request, request.headers.get("X-CSRF-Token")):
@@ -71,8 +69,12 @@ async def _auth(request: Request, mutating: bool = False):
 
 
 async def _body(request: Request) -> Dict[str, Any]:
+    from app.services.upload_security import PayloadTooLargeError
+
     try:
         data = await request.json()
+    except PayloadTooLargeError:
+        raise
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}
@@ -109,7 +111,11 @@ def _run(project_id: str) -> Dict[str, Any]:
 @router.post("/api/v1/orchestrator/runs", status_code=201)
 async def create_orchestrator_run_api(request: Request):
     """API Specification 2.1: Create Project Orchestration Run."""
-    user, bad = await _auth(request, True)
+    user, bad = await _auth(
+        request,
+        True,
+        worker_forbidden_message="Worker automation tokens cannot create projects or orchestration runs.",
+    )
     if bad:
         return bad
     b = await _body(request)
@@ -119,14 +125,12 @@ async def create_orchestrator_run_api(request: Request):
         objective = str(b.get("objective", "")).strip()
         if not project_id:
             raise ps.ValidationError("project_id is required.")
-        if user.startswith("node:") or user.startswith("worker:"):
-            raise Forbidden("Worker automation tokens cannot create projects or orchestration runs.")
         proj = ps.get_project(project_id)
         if not proj:
             proj = ps.create_project(name=project_id, owner=user, objective=objective or "Orchestrator Run")
             project_id = proj["id"]
         else:
-            if user != "admin" and not user.startswith("operator") and proj.get("owner") and proj["owner"] != user:
+            if user not in ("admin", "operator") and proj.get("owner") and proj["owner"] != user:
                 raise Forbidden(f"Principal '{user}' is not authorized to create runs for project '{project_id}'.")
 
         intake = {
@@ -161,19 +165,21 @@ async def create_orchestrator_run_api(request: Request):
 @router.post("/api/v1/orchestrator/runs/{run_id}/plan")
 async def trigger_plan_api(request: Request, run_id: str):
     """API Specification 2.2: Trigger Analysis & Plan Generation."""
-    user, bad = await _auth(request, True)
+    user, bad = await _auth(
+        request,
+        True,
+        worker_forbidden_message="Worker automation tokens cannot trigger plan generation.",
+    )
     if bad:
         return bad
     b = await _body(request)
 
     def go():
-        if user.startswith("node:") or user.startswith("worker:"):
-            raise Forbidden("Worker automation tokens cannot trigger plan generation.")
         run = engine.get_run(run_id)
         if not run:
             raise NotFound(f"Run '{run_id}' not found.")
         proj = ps.get_project(run["project_id"])
-        if proj and user != "admin" and not user.startswith("operator") and proj.get("owner") and proj["owner"] != user:
+        if proj and user not in ("admin", "operator") and proj.get("owner") and proj["owner"] != user:
             raise Forbidden(f"Principal '{user}' is not authorized for project '{run['project_id']}'.")
         plan_res = planner.generate_plan(
             run_id,
@@ -194,21 +200,23 @@ async def trigger_plan_api(request: Request, run_id: str):
 @router.post("/api/v1/orchestrator/runs/{run_id}/approve")
 async def approve_plan_api(request: Request, run_id: str):
     """API Specification 2.3: Approve Generated Plan."""
-    user, bad = await _auth(request, True)
+    user, bad = await _auth(
+        request,
+        True,
+        worker_forbidden_message="Human approval required: ordinary automation tokens cannot approve plans.",
+    )
     if bad:
         return bad
     b = await _body(request)
 
     def go():
-        if user.startswith("node:") or user.startswith("worker:"):
-            raise Forbidden("Human approval required: ordinary automation tokens cannot approve plans.")
         run = engine.get_run(run_id)
         if not run:
             raise NotFound(f"Run '{run_id}' not found.")
         proj = ps.get_project(run["project_id"])
-        if proj and user != "admin" and not user.startswith("operator") and proj.get("owner") and proj["owner"] != user:
+        if proj and user not in ("admin", "operator") and proj.get("owner") and proj["owner"] != user:
             raise Forbidden(f"Principal '{user}' is not authorized to approve plans for project '{run['project_id']}'.")
-        actor = user if (user != "admin" and not user.startswith("operator")) else (b.get("actor") or user)
+        actor = user if user not in ("admin", "operator") else (b.get("actor") or user)
         rev_id = b.get("revision_id") or run.get("current_revision_id")
         appr_run = approval_manager.approve_plan(
             run_id,
@@ -236,12 +244,14 @@ async def approve_plan_api(request: Request, run_id: str):
 @router.post("/api/v1/orchestrator/tick")
 async def trigger_tick_api(request: Request):
     """API Specification 2.4: Trigger Task Execution Tick."""
-    user, bad = await _auth(request, True)
+    user, bad = await _auth(
+        request,
+        True,
+        worker_forbidden_message="Worker nodes cannot trigger orchestrator ticks.",
+    )
     if bad:
         return bad
-    if user.startswith("node:") or user.startswith("worker:"):
-        return _err(403, "Worker nodes cannot trigger orchestrator ticks.")
-    if user != "admin" and not user.startswith("operator"):
+    if user not in ("admin", "operator"):
         return _err(403, "Only administrators or operators can trigger orchestrator ticks.")
 
     def go():

@@ -488,6 +488,7 @@ def list_knowledge_records(
     project_id: Optional[str] = None,
     scope: Optional[str] = None,
     include_collective: bool = True,
+    include_all_projects: bool = False,
     knowledge_type: Optional[str] = None,
     verification_status: Optional[str] = None,
     topic: Optional[str] = None,
@@ -499,7 +500,8 @@ def list_knowledge_records(
     If project_id is provided and include_collective is True, returns:
       - Records belonging to that specific project_id
       - Plus collective records (scope='collective')
-    Never leaks private knowledge from unrelated projects.
+    When project_id is None and include_all_projects is False, restricts strictly to
+    scope='collective' so unpromoted private project records never leak globally.
     """
     conditions: List[str] = []
     params: List[Any] = []
@@ -508,15 +510,22 @@ def list_knowledge_records(
         if scope == "project":
             conditions.append("project_id = ? AND scope = 'project'")
             params.append(project_id)
+        elif scope == "collective":
+            conditions.append("scope = 'collective'")
         elif include_collective:
             conditions.append("(project_id = ? OR scope = 'collective')")
             params.append(project_id)
         else:
             conditions.append("project_id = ?")
             params.append(project_id)
-    elif scope:
-        conditions.append("scope = ?")
-        params.append(scope)
+    elif include_all_projects:
+        if scope:
+            conditions.append("scope = ?")
+            params.append(scope)
+    else:
+        if scope == "project":
+            return []
+        conditions.append("scope = 'collective'")
 
     if knowledge_type:
         conditions.append("knowledge_type = ?")
@@ -549,12 +558,15 @@ def search_knowledge_records(
     project_id: Optional[str] = None,
     scope: Optional[str] = None,
     include_collective: bool = True,
+    include_all_projects: bool = False,
     verification_status: Optional[str] = None,
     limit: int = 25
 ) -> List[Dict[str, Any]]:
-    """Search knowledge records using SQLite FTS5 with relevance and freshness ranking."""
+    """Search knowledge records using SQLite FTS5 with SQL-level project/scope isolation."""
     q = query.strip()
     if not q:
+        return []
+    if not project_id and not include_all_projects and scope == "project":
         return []
 
     clean_terms = re.findall(r"\w+", q)
@@ -565,54 +577,66 @@ def search_knowledge_records(
     search_terms = meaningful if meaningful else clean_terms
     fts_query = " OR ".join([f'"{t}"*' for t in search_terms])
 
-    conn = get_db_connection()
-    try:
-        fts_rows = conn.execute(
-            """SELECT record_id, rank FROM knowledge_records_fts
-               WHERE knowledge_records_fts MATCH ?
-               ORDER BY rank LIMIT 100""",
-            (fts_query,)
-        ).fetchall()
-        matched_ids = [r["record_id"] for r in fts_rows]
-
-    except Exception:
-        # Fallback to LIKE if FTS query syntax error
-        matched_ids = []
-    finally:
-        conn.close()
-
-    if matched_ids:
-        placeholders = ",".join("?" for _ in matched_ids)
-        sql = f"SELECT * FROM knowledge_records WHERE id IN ({placeholders})"
-        params = list(matched_ids)
+    scope_conds: List[str] = []
+    scope_params: List[Any] = []
+    if project_id:
+        if scope == "project":
+            scope_conds.append("kr.project_id = ? AND kr.scope = 'project'")
+            scope_params.append(project_id)
+        elif scope == "collective":
+            scope_conds.append("kr.scope = 'collective'")
+        elif include_collective:
+            scope_conds.append("(kr.project_id = ? OR kr.scope = 'collective')")
+            scope_params.append(project_id)
+        else:
+            scope_conds.append("kr.project_id = ?")
+            scope_params.append(project_id)
+    elif include_all_projects:
+        if scope:
+            scope_conds.append("kr.scope = ?")
+            scope_params.append(scope)
     else:
-        like_term = f"%{q}%"
-        sql = "SELECT * FROM knowledge_records WHERE subject LIKE ? OR statement LIKE ? OR summary LIKE ?"
-        params = [like_term, like_term, like_term]
+        scope_conds.append("kr.scope = 'collective'")
 
-    # Add project scope / isolation filtering in Python or SQL
+    if verification_status:
+        scope_conds.append("kr.verification_status = ?")
+        scope_params.append(verification_status)
+
+    scope_sql = (" AND " + " AND ".join(scope_conds)) if scope_conds else ""
+    candidate_cap = max(100, int(limit) * 4)
+
     conn = get_db_connection()
+    records: List[Dict[str, Any]] = []
     try:
-        rows = conn.execute(sql, params).fetchall()
-        records = [_format_record(dict(r)) for r in rows]
+        try:
+            fts_rows = conn.execute(
+                f"""SELECT kr.*
+                    FROM knowledge_records_fts fts
+                    JOIN knowledge_records kr ON kr.id = fts.record_id
+                    WHERE knowledge_records_fts MATCH ?{scope_sql}
+                    ORDER BY fts.rank LIMIT ?""",
+                [fts_query, *scope_params, candidate_cap],
+            ).fetchall()
+            records = [_format_record(dict(r)) for r in fts_rows]
+        except Exception:
+            records = []
+
+        if not records:
+            like_term = f"%{q}%"
+            like_rows = conn.execute(
+                f"""SELECT kr.*
+                    FROM knowledge_records kr
+                    WHERE (kr.subject LIKE ? OR kr.statement LIKE ? OR kr.summary LIKE ?){scope_sql}
+                    LIMIT ?""",
+                [like_term, like_term, like_term, *scope_params, candidate_cap],
+            ).fetchall()
+            records = [_format_record(dict(r)) for r in like_rows]
     finally:
         conn.close()
 
-    # Enforce project isolation and score
+    # Score scoped records
     filtered: List[Dict[str, Any]] = []
     for r in records:
-        if project_id:
-            if scope == "project" and r["project_id"] != project_id:
-                continue
-            if not include_collective and r["project_id"] != project_id:
-                continue
-            if r["scope"] == "project" and r["project_id"] != project_id:
-                continue  # Never leak private knowledge from another project!
-        elif scope and r["scope"] != scope:
-            continue
-
-        if verification_status and r["verification_status"] != verification_status:
-            continue
 
         # Calculate rank score
         # Priority: Corroborated / Supported > Freshness > Direct Project Match
@@ -1457,6 +1481,7 @@ def get_governance_review_queue(project_id: Optional[str] = None) -> Dict[str, A
         project_id=project_id,
         scope=None,
         include_collective=True,
+        include_all_projects=(project_id is None),
         limit=100
     )
     unreviewed = [c for c in candidates if c.get("trust_tier") == "candidate" and not c.get("reviewed_by")]

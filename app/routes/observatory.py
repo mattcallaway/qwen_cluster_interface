@@ -34,9 +34,15 @@ def _require_observatory_auth(request: Request, mutating: bool = False) -> str:
     is_bearer = False
     auth_hdr = request.headers.get("Authorization", "")
     if auth_hdr.startswith("Bearer "):
+        from app.auth import verify_bearer_token
         tok = auth_hdr[7:].strip()
-        user = verify_session_token(tok) or ("admin" if tok == settings.admin_password else None)
-        if user:
+        b_user, rate_limited = verify_bearer_token(request, tok, recognize_worker_tokens=True)
+        if rate_limited:
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many failed Bearer authentication attempts.")
+        if b_user and (b_user.startswith("node:") or b_user.startswith("worker:")):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Worker automation tokens cannot access operator observatory endpoints.")
+        if b_user:
+            user = b_user
             is_bearer = True
     if not user:
         user = get_current_user(request)

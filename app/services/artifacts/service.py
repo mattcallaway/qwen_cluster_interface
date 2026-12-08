@@ -603,14 +603,20 @@ class ArtifactService:
                 params.append(visibility)
 
             if search_query and search_query.strip():
-                # Query FTS5
-                clean_terms = [t for t in search_query.strip().split() if len(t) > 1]
+                # Sanitize search_query into FTS5-safe double-quoted alphanumeric tokens
+                import re as _re
+                sq_raw = search_query.strip()
+                clean_terms = [t for t in _re.findall(r"[A-Za-z0-9_]+", sq_raw) if len(t) > 1]
                 if clean_terms:
-                    fts_clause = " OR ".join(f"{t}*" for t in clean_terms)
+                    fts_clause = " OR ".join(f'"{t}"*' for t in clean_terms)
                     conditions.append(
                         "artifacts.id IN (SELECT artifact_id FROM artifacts_fts WHERE artifacts_fts MATCH ?)"
                     )
                     params.append(fts_clause)
+                else:
+                    like_pat = f"%{sq_raw}%"
+                    conditions.append("(artifacts.display_name LIKE ? OR artifacts.description LIKE ?)")
+                    params.extend([like_pat, like_pat])
 
             where_sql = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
@@ -1345,6 +1351,7 @@ class ArtifactService:
         user_objective: str,
         title: Optional[str] = None,
         created_by: str = "admin",
+        enforce_access: bool = False,
     ) -> Dict[str, Any]:
         """
         Artifact-Aware Project Creation ('Create Project From This').
@@ -1355,6 +1362,29 @@ class ArtifactService:
         art = self.get_artifact(artifact_id)
         if not art:
             raise ValueError(f"Artifact '{artifact_id}' does not exist.")
+        if (
+            art.get("status") == "revoked"
+            or art.get("visibility") == "revoked"
+            or (art.get("status") == "archived" and art.get("validation_detail") == "revoked")
+        ):
+            raise PermissionError(f"Artifact '{artifact_id}' has been revoked and cannot initialize a project.")
+
+        if enforce_access and art.get("origin_project_id"):
+            conn = get_db_connection()
+            try:
+                prow = conn.execute("SELECT owner FROM projects WHERE id = ?", (art["origin_project_id"],)).fetchone()
+                owner = prow["owner"] if prow else ""
+            finally:
+                conn.close()
+            if (
+                art.get("visibility") == "private"
+                and created_by not in ("admin", "system", "operator")
+                and owner
+                and created_by != owner
+            ):
+                raise PermissionError(
+                    f"Actor '{created_by}' is not authorized to initialize a project from private artifact '{artifact_id}'."
+                )
 
         from app.services.projects import create_project
 

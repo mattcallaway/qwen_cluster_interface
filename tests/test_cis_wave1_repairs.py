@@ -230,3 +230,179 @@ def test_cis_aud_0022_cross_module_contracts_execute_without_signature_or_unpack
         description="Verified deliverable description",
     )
     assert d_row["name"] == "Wave 1 Report"
+
+
+def test_cis_aud_0002_and_0029_worker_tokens_blocked_across_control_routes_and_bearer_rate_limited():
+    from starlette.testclient import TestClient
+    from app.auth import BEARER_RATE_LIMIT_MAX_FAILURES, reset_bearer_rate_limits
+    from app.main import app
+    from app.services import projects, worker as worker_svc
+
+    reset_bearer_rate_limits()
+    proj = projects.create_project(name="Worker Esc Guard Proj", owner="admin")
+    worker_svc.register_worker_node(node_id="cis-wave1-worker", name="Wave1 Worker", hostname="127.0.0.1")
+    _tid, raw_worker_token = worker_svc.create_worker_token("cis-wave1-worker")
+
+    client = TestClient(app)
+    headers = {"Authorization": f"Bearer {raw_worker_token}"}
+
+    # Verify worker token is rejected (403) across orchestration, deliverables, files, work, studio, watches, chat, knowledge, observatory
+    blocked_endpoints = [
+        ("POST", f"/api/v1/projects/{proj['id']}/orchestration/approve", {}),
+        ("PUT", f"/api/v1/projects/{proj['id']}/orchestration/plan", {}),
+        ("POST", f"/api/v1/projects/{proj['id']}/orchestration/autonomy", {"level": 3}),
+        ("GET", "/api/v1/artifacts", None),
+        ("GET", "/api/v1/files", None),
+        ("GET", "/api/v1/work/sessions", None),
+        ("GET", "/api/v1/studio/runs", None),
+        ("GET", "/api/v1/watches", None),
+        ("POST", "/api/v1/chat/deliberate", {"message": "hi"}),
+        ("GET", "/api/knowledge/records", None),
+        ("GET", "/api/v1/observatory/overview", None),
+    ]
+    for method, path, body in blocked_endpoints:
+        resp = client.request(method, path, json=body, headers=headers) if body is not None else client.request(method, path, headers=headers)
+        assert resp.status_code == 403, f"Expected 403 for worker token on {method} {path}, got {resp.status_code}: {resp.text}"
+
+    # Verify prefix-spoofed username 'operator_evil' does NOT receive superuser bypass
+    from app.routes import deliverables as deliv_routes
+    assert deliv_routes._user_can_access_project("operator_evil", proj["id"]) is False
+
+    # Verify brute-force Bearer attempts trigger 429 rate limiting
+    reset_bearer_rate_limits()
+    try:
+        for _ in range(BEARER_RATE_LIMIT_MAX_FAILURES):
+            r = client.get("/api/v1/observatory/overview", headers={"Authorization": "Bearer wrong-password-guess"})
+            assert r.status_code == 401
+        r_limited = client.get("/api/v1/observatory/overview", headers={"Authorization": "Bearer wrong-password-guess"})
+        assert r_limited.status_code == 429
+    finally:
+        reset_bearer_rate_limits()
+
+
+def test_cis_aud_0004_and_0028_private_revoked_artifact_idor_closed_and_fts_punctuation_safe():
+    from starlette.testclient import TestClient
+    from app.auth import create_session_token
+    from app.main import app
+    from app.services import projects
+    from app.services.artifacts.service import ArtifactService
+
+    svc = ArtifactService()
+    alice_proj = projects.create_project(name="Alice Private Proj", owner="alice")
+    bob_proj = projects.create_project(name="Bob Proj", owner="bob")
+
+    art = svc.register_artifact(
+        name="confidential-report.pdf",
+        data=b"Alice confidential M&A model",
+        project_id=alice_proj["id"],
+        artifact_type="document",
+        visibility="private",
+        created_by="alice",
+    )
+    art_id = art["id"]
+
+    # CIS-AUD-0028: Punctuation / filename extension / operator FTS queries do not raise OperationalError
+    for sq in ("report.pdf", "confidential-report.pdf", '"unclosed', "AND OR NOT", "..."):
+        listed = svc.list_artifacts(search_query=sq)
+        assert isinstance(listed, list)
+
+    # CIS-AUD-0004: Bob cannot hijack Alice's private artifact via SSR form POSTs or service create_project_from_artifact
+    with pytest.raises(PermissionError):
+        svc.create_project_from_artifact(
+            artifact_id=art_id,
+            user_objective="Hijack private artifact",
+            created_by="bob",
+            enforce_access=True,
+        )
+
+    bob_cookie = create_session_token("bob")
+    client = TestClient(app)
+    client.cookies.set("qc_session", bob_cookie)
+    import hashlib, hmac
+    from app.config import settings
+    bob_csrf = hmac.new(settings.secret_key.encode("utf-8"), f"csrf:{bob_cookie}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+    for form_url, form_data in [
+        (f"/deliverables/{art_id}/create-project", {"user_objective": "Hijack", "csrf_token": bob_csrf}),
+        (f"/deliverables/{art_id}/reuse", {"target_project_id": bob_proj["id"], "csrf_token": bob_csrf}),
+        (f"/deliverables/{art_id}/knowledge", {"csrf_token": bob_csrf}),
+    ]:
+        r = client.post(form_url, data=form_data, follow_redirects=False)
+        assert r.status_code == 403, f"Expected 403 for Bob on {form_url}, got {r.status_code}"
+
+    # Revoking artifact also blocks create_project_from_artifact even for owner
+    svc.revoke_artifact(art_id, revoked_by="alice", reason="Compromised draft")
+    with pytest.raises(PermissionError):
+        svc.create_project_from_artifact(
+            artifact_id=art_id,
+            user_objective="Resurrect revoked artifact",
+            created_by="alice",
+        )
+
+
+def test_cis_aud_0011_0014_0016_research_xss_knowledge_traversal_and_private_scope_isolation(tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+    from app.auth import create_session_token
+    from app.main import app
+    from app.services import knowledge as knowledge_svc, knowledge_store, projects
+
+    # 1. CIS-AUD-0011: research/index.html renders apostrophes/XSS titles & javascript: URLs safely via data-* attributes
+    p = projects.create_project(name="Research XSS Guard", owner="admin")
+    from app.database import get_db_connection
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            """INSERT INTO research_sources (
+                id, project_id, canonical_url, original_url, title,
+                retrieved_at, content_hash, status, quality_score, created_at, updated_at
+            ) VALUES (?, ?, 'https://ex.test/1', 'javascript:alert(1)', ?, datetime('now'), 'sha-1', 'fetched', 0.91, datetime('now'), datetime('now'))""",
+            (f"src-xss-{p['id'][:8]}", p["id"], "Title'); alert('XSS');//"),
+        )
+        conn.execute(
+            """INSERT INTO research_claims (
+                id, project_id, claim_text, category, verification_status, contradiction_details, created_at, updated_at
+            ) VALUES (?, ?, ?, 'fact', 'supported', 'Minor variance noted', datetime('now'), datetime('now'))""",
+            (f"clm-xss-{p['id'][:8]}", p["id"], "Claim'); alert('XSS2');//"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    client = TestClient(app)
+    client.cookies.set("qc_session", create_session_token("admin"))
+    html_resp = client.get(f"/projects/{p['id']}/research")
+    assert html_resp.status_code == 200
+    body = html_resp.text
+    assert "onclick=\"viewSourceContent(" not in body
+    assert "onclick=\"viewClaimDetails(" not in body
+    assert 'href="javascript:alert(1)"' not in body
+    assert "SUPPORTED" in body
+    assert "Minor variance noted" in body
+
+    # 2. CIS-AUD-0014: knowledge.py blocks category traversal & non-.md writes
+    parent_dir = tmp_path / "vault_wrap"
+    (parent_dir / "knowledge" / "system").mkdir(parents=True)
+    (parent_dir / "outside").mkdir(parents=True)
+    (parent_dir / "outside" / "secret.md").write_text("# Secret\n", encoding="utf-8")
+    with monkeypatch.context() as m:
+        m.setattr(knowledge_svc.settings, "data_dir", parent_dir)
+        with pytest.raises(ValueError):
+            knowledge_svc.list_all_notes(category="../outside")
+        with pytest.raises(ValueError):
+            knowledge_svc.write_note_atomic("system/payload.html", "<h1>bad</h1>")
+
+    # 3. CIS-AUD-0016: Unscoped list/search_knowledge_records excludes unpromoted scope='project' records
+    priv_rec = knowledge_store.create_knowledge_record(
+        project_id=p["id"],
+        subject="UltraSecretCodewordZebra99",
+        statement="Private project-only fact about UltraSecretCodewordZebra99.",
+        scope="project",
+    )
+    unscoped_list = knowledge_store.list_knowledge_records(project_id=None, scope=None, limit=200)
+    assert all(r["id"] != priv_rec["id"] for r in unscoped_list)
+
+    unscoped_search = knowledge_store.search_knowledge_records("UltraSecretCodewordZebra99", project_id=None, scope=None)
+    assert all(r["id"] != priv_rec["id"] for r in unscoped_search)
+
+    scoped_search = knowledge_store.search_knowledge_records("UltraSecretCodewordZebra99", project_id=p["id"])
+    assert any(r["id"] == priv_rec["id"] for r in scoped_search)

@@ -25,49 +25,49 @@ from app.services.projects import list_projects
 logger = logging.getLogger("qwen_collective.routes.deliverables")
 
 
-def _authenticate_request(request: Request, mutating: bool = True) -> tuple[str, bool]:
+def _authenticate_request(
+    request: Request,
+    mutating: bool = True,
+    *,
+    worker_forbidden_message: Optional[str] = None,
+) -> tuple[str, bool]:
     """
     Authenticate request via cookie session or Bearer token.
     Returns (username, is_bearer).
-    Raises HTTPException(401) if unauthenticated, or HTTPException(403) if CSRF fails on mutating cookie requests.
+    Raises HTTPException(401/429) if unauthenticated/rate-limited, or HTTPException(403)
+    if a worker token attempts to access operator artifact routes or CSRF fails on cookie requests.
     """
+    from app.auth import verify_bearer_token
+
     user = None
     is_bearer = False
     auth_hdr = request.headers.get("Authorization")
     if auth_hdr and auth_hdr.startswith("Bearer "):
         raw_token = auth_hdr[7:].strip()
-        session_u = verify_session_token(raw_token)
-        if session_u:
-            user = session_u
+        b_user, rate_limited = verify_bearer_token(request, raw_token, recognize_worker_tokens=True)
+        if rate_limited:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed Bearer authentication attempts. Try again later.",
+            )
+        if b_user:
+            user = b_user
             is_bearer = True
-        elif raw_token == settings.admin_password:
-            user = "admin"
-            is_bearer = True
-        else:
-            import hashlib
-            tok_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-            c = get_db_connection()
-            try:
-                row = c.execute(
-                    """SELECT t.node_id
-                       FROM worker_auth_tokens t
-                       LEFT JOIN infrastructure_nodes n ON n.id = t.node_id
-                       WHERE t.token_hash = ? AND t.revoked = 0
-                         AND COALESCE(n.is_enabled, 1) != 0
-                         AND t.node_id != 'node-d35568f5'""",
-                    (tok_hash,),
-                ).fetchone()
-                if row:
-                    user = f"node:{row['node_id']}"
-                    is_bearer = True
-            finally:
-                c.close()
 
     if not user:
         user = get_current_user(request)
 
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
+
+    if user.startswith("node:") or user.startswith("worker:"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                worker_forbidden_message
+                or "Worker automation tokens cannot access operator artifact endpoints; use /api/v1/worker/tasks/{task_id}/artifacts."
+            ),
+        )
 
     if mutating and not is_bearer:
         csrf_tok = request.headers.get("X-CSRF-Token")
@@ -89,7 +89,7 @@ def _get_project_owner(project_id: str) -> Optional[str]:
 def _user_can_access_project(user: str, project_id: str) -> bool:
     if not project_id:
         return True
-    if user in ("admin", "operator") or user.startswith("operator") or user.startswith("node:") or user.startswith("worker:"):
+    if user in ("admin", "operator"):
         return True
     owner = _get_project_owner(project_id)
     if owner is None:
@@ -97,8 +97,23 @@ def _user_can_access_project(user: str, project_id: str) -> bool:
     return owner == user
 
 
+def _is_artifact_revoked(art: Dict[str, Any]) -> bool:
+    return bool(
+        art.get("status") == "revoked"
+        or art.get("visibility") == "revoked"
+        or (art.get("status") == "archived" and art.get("validation_detail") == "revoked")
+    )
+
+
 def _user_can_access_artifact(user: str, art: Dict[str, Any]) -> bool:
-    if user in ("admin", "operator") or user.startswith("operator") or user.startswith("node:") or user.startswith("worker:"):
+    if not isinstance(art, dict):
+        fetched = artifact_service.get_artifact(str(art))
+        if not fetched:
+            return False
+        art = fetched
+    if _is_artifact_revoked(art) and user not in ("admin", "operator"):
+        return False
+    if user in ("admin", "operator"):
         return True
     if art.get("visibility") in ("shared", "collective"):
         return True
@@ -129,6 +144,8 @@ def _verify_artifact_access_or_raise(user: str, artifact_id: str, project_id: Op
     art = artifact_service.get_artifact(artifact_id)
     if not art:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Artifact '{artifact_id}' not found.")
+    if _is_artifact_revoked(art) and user not in ("admin", "operator"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: artifact has been revoked.")
     if project_id:
         if not _user_can_access_project(user, project_id):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to requested project.")
@@ -331,13 +348,20 @@ def handle_artifact_reuse_form(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or missing CSRF token.")
 
+    actor = user if isinstance(user, str) else (user.get("username", "admin") if user else "admin")
+    art = _verify_artifact_access_or_raise(actor, artifact_id)
+    if _is_artifact_revoked(art):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot reuse a revoked artifact.")
+    if not _user_can_access_project(actor, target_project_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to target project.")
+
     try:
         res = artifact_service.reuse_artifact_in_project(
             artifact_id=artifact_id,
             project_id=target_project_id,
             action_type=action_type,
             instructions=instructions,
-            actor=user if isinstance(user, str) else (user.get("username", "admin") if user else "admin"),
+            actor=actor,
         )
         return RedirectResponse(
             url=f"/projects/{target_project_id}?tab=tasks",
@@ -366,12 +390,18 @@ def handle_create_project_from_artifact(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or missing CSRF token.")
 
+    actor = user if isinstance(user, str) else (user.get("username", "admin") if user else "admin")
+    art = _verify_artifact_access_or_raise(actor, artifact_id)
+    if _is_artifact_revoked(art):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot create project from a revoked artifact.")
+
     try:
         res = artifact_service.create_project_from_artifact(
             artifact_id=artifact_id,
             user_objective=user_objective,
             title=title,
-            created_by=user if isinstance(user, str) else (user.get("username", "admin") if user else "admin"),
+            created_by=actor,
+            enforce_access=True,
         )
         new_proj_id = res["project"]["id"]
         return RedirectResponse(
@@ -399,10 +429,15 @@ def handle_extract_knowledge_form(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or missing CSRF token.")
 
+    actor = user if isinstance(user, str) else (user.get("username", "admin") if user else "admin")
+    art = _verify_artifact_access_or_raise(actor, artifact_id)
+    if _is_artifact_revoked(art):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot extract knowledge from a revoked artifact.")
+
     try:
         artifact_service.extract_knowledge_from_artifact(
             artifact_id=artifact_id,
-            actor=user if isinstance(user, str) else (user.get("username", "admin") if user else "admin"),
+            actor=actor,
         )
         return RedirectResponse(
             url=f"/deliverables/{artifact_id}?msg=Knowledge+extracted+successfully",
@@ -661,14 +696,11 @@ def api_transfer_artifact(
     request: Request,
 ):
     """API Specification 4.3: Transfer Artifact Across Projects."""
-    user, is_bearer = _authenticate_request(request, mutating=True)
-
-    # Worker automation tokens cannot transfer artifacts across projects
-    if user.startswith("node:") or user.startswith("worker:"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Worker automation tokens cannot transfer artifacts across projects.",
-        )
+    user, is_bearer = _authenticate_request(
+        request,
+        mutating=True,
+        worker_forbidden_message="Worker automation tokens cannot transfer artifacts across projects.",
+    )
 
     # Verify source artifact exists
     art = artifact_service.get_artifact(artifact_id)
@@ -738,14 +770,11 @@ def api_promote_artifact(
     request: Request,
 ):
     """API Specification 4.4: Promote Deliverable to Obsidian Vault."""
-    user, is_bearer = _authenticate_request(request, mutating=True)
-
-    # Worker automation tokens cannot promote artifacts without human operator review
-    if user.startswith("node:") or user.startswith("worker:"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Worker automation tokens cannot promote artifacts to knowledge vault; human review required.",
-        )
+    user, is_bearer = _authenticate_request(
+        request,
+        mutating=True,
+        worker_forbidden_message="Worker automation tokens cannot promote artifacts to knowledge vault; human review required.",
+    )
 
     art = artifact_service.get_artifact(artifact_id)
     if not art:
@@ -798,6 +827,7 @@ def api_create_project_from_artifact(
             user_objective=req.user_objective,
             title=req.title,
             created_by=actor,
+            enforce_access=True,
         )
     except PermissionError as pe:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(pe))

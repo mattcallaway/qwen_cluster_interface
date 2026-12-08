@@ -228,17 +228,20 @@ def flag_obsolete_submit(
 # ---------------------------------------------------------------------------
 
 def _require_knowledge_api_auth(request: Request) -> str:
+    from fastapi import HTTPException
     auth_hdr = request.headers.get("Authorization", "")
     if auth_hdr.startswith("Bearer "):
-        from app.auth import verify_session_token
-        from app.config import settings
+        from app.auth import verify_bearer_token
         tok = auth_hdr[7:].strip()
-        user = verify_session_token(tok) or ("admin" if tok == settings.admin_password else None)
+        user, rate_limited = verify_bearer_token(request, tok, recognize_worker_tokens=True)
+        if rate_limited:
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many failed Bearer authentication attempts.")
+        if user and (user.startswith("node:") or user.startswith("worker:")):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Worker automation tokens cannot access knowledge management APIs.")
         if user:
             return user if isinstance(user, str) else user.get("username", "user")
     user = get_current_user(request)
     if not user:
-        from fastapi import HTTPException
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
     return user if isinstance(user, str) else user.get("username", "user")
 
