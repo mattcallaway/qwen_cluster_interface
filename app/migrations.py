@@ -2556,6 +2556,99 @@ MIGRATIONS: List[Migration] = [
         BEGIN SELECT RAISE(ABORT, 'software reviews are append-only'); END;
         """,
     ]),
+    (25, "compositional cross-domain dag and autonomous work mode foundation", [
+        """
+        CREATE TABLE IF NOT EXISTS work_sessions (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+            run_id TEXT REFERENCES orchestration_runs(id) ON DELETE SET NULL,
+            title TEXT NOT NULL,
+            objective TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active' CHECK (status IN (
+                'draft', 'active', 'awaiting_approval', 'paused', 'completed', 'blocked', 'cancelled'
+            )),
+            autonomy_tier INTEGER NOT NULL DEFAULT 1 CHECK (autonomy_tier IN (0, 1, 2)),
+            allow_web_access INTEGER NOT NULL DEFAULT 1 CHECK (allow_web_access IN (0, 1)),
+            allowed_domains_json TEXT NOT NULL DEFAULT '[]',
+            max_dag_nodes INTEGER NOT NULL DEFAULT 16,
+            max_replans INTEGER NOT NULL DEFAULT 3,
+            replan_count INTEGER NOT NULL DEFAULT 0,
+            compiled_dag_json TEXT NOT NULL DEFAULT '{}',
+            last_change_scan_at TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_work_sessions_status ON work_sessions(status, updated_at DESC);",
+        """
+        CREATE TABLE IF NOT EXISTS work_workspace_leases (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES work_sessions(id) ON DELETE CASCADE,
+            root_path TEXT NOT NULL,
+            access_mode TEXT NOT NULL DEFAULT 'read_write' CHECK (access_mode IN ('read_only', 'read_write')),
+            include_globs_json TEXT NOT NULL DEFAULT '["**/*"]',
+            exclude_globs_json TEXT NOT NULL DEFAULT '[".git/**", "__pycache__/**", "node_modules/**", ".venv/**"]',
+            baseline_manifest_json TEXT NOT NULL DEFAULT '{}',
+            latest_manifest_json TEXT NOT NULL DEFAULT '{}',
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_work_leases_session ON work_workspace_leases(session_id, active);",
+        """
+        CREATE TABLE IF NOT EXISTS work_file_snapshots (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES work_sessions(id) ON DELETE CASCADE,
+            lease_id TEXT NOT NULL REFERENCES work_workspace_leases(id) ON DELETE CASCADE,
+            task_key TEXT NOT NULL,
+            rel_path TEXT NOT NULL,
+            existed_before INTEGER NOT NULL CHECK (existed_before IN (0, 1)),
+            before_sha256 TEXT,
+            before_content BLOB,
+            after_sha256 TEXT,
+            restored_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_work_snapshots_session ON work_file_snapshots(session_id, created_at DESC);",
+        """
+        CREATE TABLE IF NOT EXISTS work_watched_urls (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES work_sessions(id) ON DELETE CASCADE,
+            url TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '',
+            baseline_sha256 TEXT,
+            latest_sha256 TEXT,
+            last_checked_at TEXT,
+            last_status TEXT NOT NULL DEFAULT 'pending',
+            consecutive_failures INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(session_id, url)
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_work_watched_urls_session ON work_watched_urls(session_id, active);",
+        """
+        CREATE TABLE IF NOT EXISTS work_change_events (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES work_sessions(id) ON DELETE CASCADE,
+            source_kind TEXT NOT NULL CHECK (source_kind IN ('local_workspace', 'web_url')),
+            target_ref TEXT NOT NULL,
+            change_type TEXT NOT NULL CHECK (change_type IN (
+                'added', 'modified', 'deleted', 'unchanged_baseline', 'fetch_error'
+            )),
+            previous_sha256 TEXT,
+            current_sha256 TEXT,
+            summary TEXT NOT NULL DEFAULT '',
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            detected_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_work_change_events_session ON work_change_events(session_id, detected_at DESC);",
+    ]),
 ]
 
 

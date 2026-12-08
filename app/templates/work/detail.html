@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block title %}{{ sess.title }} - Work Mode{% endblock %}
+{% block page_title %}Work Session: {{ sess.title }}{% endblock %}
+
+{% macro status_badge(s) -%}
+  {%- set cls = {
+    'active':'badge-online',
+    'verified':'badge-role',
+    'completed':'badge-role',
+    'ready':'badge-primary',
+    'pending':'badge-offline',
+    'stale':'badge-warning',
+    'awaiting_approval':'badge-warning',
+    'paused':'badge-offline',
+    'blocked':'badge-error',
+    'failed':'badge-error'
+  }.get(s, 'badge-primary') -%}
+  <span class="badge {{ cls }}">{{ s|replace('_',' ')|upper }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:18px; flex-wrap:wrap;">
+  <div>
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+      {{ status_badge(sess.status) }}
+      <span class="badge badge-primary">Autonomy Tier {{ sess.autonomy_tier }}</span>
+      <span class="badge {% if sess.allow_web_access %}badge-online{% else %}badge-offline{% endif %}">
+        {% if sess.allow_web_access %}Web: SSRF-Pinned{% else %}Web: Disabled{% endif %}
+      </span>
+      <span style="font-size:0.8rem; color:var(--text-muted);">
+        Replans: {{ sess.replan_count }}/{{ sess.max_replans }} &middot; Project: <a href="/projects/{{ sess.project_id }}">{{ sess.project_id }}</a>
+      </span>
+    </div>
+    <p style="font-size:0.9rem; max-width:860px;">{{ sess.objective }}</p>
+  </div>
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <form action="/work/{{ sess.id }}/advance" method="post" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="max_steps" value="8">
+      <button type="submit" class="btn btn-primary btn-sm">Run Ready Steps</button>
+    </form>
+    <form action="/work/{{ sess.id }}/advance" method="post" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="max_steps" value="1">
+      <button type="submit" class="btn btn-secondary btn-sm">Step Once</button>
+    </form>
+    <form action="/work/{{ sess.id }}/scan-changes" method="post" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Scan Local &amp; Web Changes</button>
+    </form>
+    {% if sess.status == 'paused' %}
+    <form action="/work/{{ sess.id }}/toggle-pause" method="post" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pause" value="0">
+      <button type="submit" class="btn btn-secondary btn-sm">Resume</button>
+    </form>
+    {% else %}
+    <form action="/work/{{ sess.id }}/toggle-pause" method="post" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pause" value="1">
+      <button type="submit" class="btn btn-secondary btn-sm">Pause</button>
+    </form>
+    {% endif %}
+    <a href="/work" class="btn btn-secondary btn-sm">&larr; All Work Sessions</a>
+  </div>
+</div>
+
+{% if sess.pending_approvals %}
+<div class="card" style="margin-bottom:18px; border-left:4px solid #f59e0b;">
+  <h3 style="font-size:1rem; font-weight:600; margin-bottom:10px;">Pending Human Approval Gates ({{ sess.pending_approvals|length }})</h3>
+  {% for apr in sess.pending_approvals %}
+  <div style="padding:10px; background:rgba(245,158,11,0.08); border-radius:6px; margin-bottom:8px;">
+    <div style="font-size:0.85rem; margin-bottom:8px;">
+      <strong>{{ apr.subject_id }}</strong> (<span class="badge badge-warning">Risk: {{ apr.risk|upper }}</span>)<br>
+      <span style="color:var(--text-muted);">{{ apr.requested_action }}</span>
+    </div>
+    <form action="/work/{{ sess.id }}/approvals/{{ apr.id }}/decide" method="post" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input class="form-control" name="rationale" placeholder="Optional approval/denial note" style="max-width:300px; height:32px; font-size:0.8rem;">
+      <button type="submit" name="decision" value="approve" class="btn btn-primary btn-sm">Approve &amp; Continue</button>
+      <button type="submit" name="decision" value="deny" class="btn btn-secondary btn-sm">Deny &amp; Block</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card" style="padding:0; margin-bottom:18px;">
+  <div style="padding:14px 16px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center;">
+    <strong>Compositional Cross-Domain Execution DAG ({{ sess.compiled_dag.compiled_nodes|length }} typed steps)</strong>
+    <span style="font-size:0.8rem; color:var(--text-muted);">
+      Working Memory Rev {{ sess.working_memory_summary.requirement_revision }} / State Rev {{ sess.working_memory_summary.state_revision }}
+    </span>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Step Key</th>
+          <th>Typed Building Block</th>
+          <th>Ports &amp; Edges</th>
+          <th>Autonomy</th>
+          <th>Status</th>
+          <th>Trusted Receipt</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in sess.compiled_dag.compiled_nodes %}
+        <tr>
+          <td>
+            <code>{{ n.task_key }}</code>
+            <div style="font-size:0.78rem; color:var(--text-muted);">{{ n.title }}</div>
+          </td>
+          <td>
+            <code>{{ n.block_id }}</code>
+            <div style="font-size:0.76rem; color:var(--text-muted);">{{ n.purpose[:100] }}</div>
+          </td>
+          <td style="font-size:0.78rem;">
+            <div>Out: <code>{{ n.output_port_type }}</code></div>
+            {% if n.depends_on %}
+            <div style="color:var(--text-muted);">Deps: <code>{{ n.depends_on|join(', ') }}</code></div>
+            {% else %}
+            <div style="color:var(--text-muted);">Root entry</div>
+            {% endif %}
+          </td>
+          <td style="font-size:0.78rem;">
+            <span class="badge {% if n.requires_human_approval %}badge-warning{% else %}badge-primary{% endif %}">
+              Tier {{ n.effective_autonomy_tier }}{% if n.requires_human_approval %} (Gated){% endif %}
+            </span>
+          </td>
+          <td>
+            {{ status_badge(n.contract_status) }}
+            {% if n.blocker_conditions %}
+            <div style="font-size:0.75rem; color:#ef4444; margin-top:4px;">{{ n.blocker_conditions[0][:110] }}</div>
+            {% endif %}
+          </td>
+          <td style="font-size:0.78rem;">
+            {% if n.receipt_verified %}
+              <span class="badge badge-online">HMAC {{ n.receipt_signature_prefix }}</span>
+            {% else %}
+              <span style="color:var(--text-muted);">&mdash;</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:18px; margin-bottom:18px;">
+  <div class="card">
+    <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:10px;">Workspace Leases &amp; Reversible File Snapshots</h3>
+    {% if sess.workspace_leases %}
+      {% for l in sess.workspace_leases %}
+      <div style="font-size:0.82rem; padding:8px; background:var(--bg-secondary, rgba(255,255,255,0.03)); border-radius:6px; margin-bottom:8px;">
+        <code>{{ l.root_path }}</code>
+        <span class="badge badge-primary" style="margin-left:6px;">{{ l.access_mode }}</span>
+        <div style="color:var(--text-muted); margin-top:2px;">Tracked manifest files: {{ l.tracked_file_count }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p style="font-size:0.82rem; color:var(--text-muted);">No local workspace folders leased to this session.</p>
+    {% endif %}
+
+    {% if sess.file_snapshots %}
+    <div style="margin-top:12px;">
+      <strong style="font-size:0.82rem;">Pre-Mutation Rollback Snapshots:</strong>
+      {% for sn in sess.file_snapshots %}
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border-color); font-size:0.8rem;">
+        <div>
+          <code>{{ sn.rel_path }}</code>
+          <span style="color:var(--text-muted);">({{ sn.task_key }} &middot; sha:{{ (sn.after_sha256 or '')[:10] }})</span>
+        </div>
+        {% if sn.restored_at %}
+          <span class="badge badge-offline">Reverted</span>
+        {% else %}
+          <form action="/work/{{ sess.id }}/snapshots/{{ sn.id }}/rollback" method="post" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Revert File</button>
+          </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:10px;">Local &amp; Web Change Monitor</h3>
+    {% if sess.watched_urls %}
+    <div style="margin-bottom:10px; font-size:0.8rem;">
+      <strong>Watched HTTPS Sources:</strong>
+      {% for u in sess.watched_urls %}
+      <div style="margin-top:4px;">
+        <code>{{ u.url }}</code>
+        <span class="badge {% if u.last_status == 'ok' %}badge-online{% elif 'circuit' in u.last_status %}badge-error{% else %}badge-offline{% endif %}">{{ u.last_status }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if sess.change_events %}
+      <div style="max-height:220px; overflow-y:auto;">
+        {% for ce in sess.change_events %}
+        <div style="padding:6px 0; border-bottom:1px solid var(--border-color); font-size:0.8rem;">
+          <span class="badge {% if ce.change_type == 'unchanged_baseline' %}badge-offline{% else %}badge-warning{% endif %}">{{ ce.change_type }}</span>
+          <strong style="margin-left:6px;">{{ ce.summary }}</strong>
+          <div style="color:var(--text-muted); font-size:0.74rem;">{{ ce.detected_at[:19]|replace('T',' ') }} ({{ ce.source_kind }})</div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="font-size:0.82rem; color:var(--text-muted);">No change events recorded yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:10px;">Published Verified Artifacts ({{ sess.artifacts|length }})</h3>
+  {% if sess.artifacts %}
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Artifact ID</th>
+          <th>Validation</th>
+          <th>SHA-256</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in sess.artifacts %}
+        <tr>
+          <td><strong>{{ a.filename }}</strong></td>
+          <td><code>{{ a.id }}</code></td>
+          <td>{{ status_badge(a.validation_state or a.validation_status or 'pending') }}</td>
+          <td><code style="font-size:0.75rem;">{{ (a.sha256 or '')[:24] }}...</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p style="font-size:0.82rem; color:var(--text-muted);">Run the DAG steps above to stage, verify, and publish artifacts.</p>
+  {% endif %}
+</div>
+{% endblock %}

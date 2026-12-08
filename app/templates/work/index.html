@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}Work Mode - Qwen Collective{% endblock %}
+{% block page_title %}Autonomous Work Mode{% endblock %}
+
+{% macro status_badge(s) -%}
+  {%- set cls = {
+    'active':'badge-online',
+    'awaiting_approval':'badge-warning',
+    'paused':'badge-offline',
+    'completed':'badge-role',
+    'blocked':'badge-error',
+    'cancelled':'badge-error',
+    'draft':'badge-offline'
+  }.get(s, 'badge-primary') -%}
+  <span class="badge {{ cls }}">{{ s|replace('_',' ')|upper }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; gap:12px;">
+  <div>
+    <h2 style="font-size:1.25rem; font-weight:600;">Work Mode — Multi-Stage Machine &amp; Web Projects</h2>
+    <p style="font-size:0.85rem; color:var(--text-muted);">
+      Scoped local workspace leases, SSRF-pinned internet retrieval, SHA-256 change monitoring, reversible file snapshots, and type-checked compositional DAGs.
+    </p>
+  </div>
+</div>
+
+<details class="card" id="new-work-session" style="margin-bottom:20px;" {% if not sessions %}open{% endif %}>
+  <summary style="cursor:pointer; font-weight:600;">Launch New Work Project</summary>
+  <form action="/work/create" method="post" style="margin-top:16px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div style="display:grid; grid-template-columns:2fr 1fr; gap:14px;">
+      <div class="form-group">
+        <label class="form-label" for="wk_title">Work Session Title</label>
+        <input class="form-control" id="wk_title" name="title" maxlength="160" placeholder="e.g. Audit repo &amp; verify dataset budget">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="wk_tier">Autonomy Tier</label>
+        <select class="form-control" id="wk_tier" name="autonomy_tier">
+          <option value="0">Tier 0 — Read / Observe Only (Approval for any write/run)</option>
+          <option value="1" selected>Tier 1 — Scoped Workspace Write + Bounded Test Runner</option>
+          <option value="2">Tier 2 — Elevated Session (High-impact host actions still gated)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="wk_objective">Project Objective &amp; Multi-Stage Instructions *</label>
+      <textarea class="form-control" id="wk_objective" name="objective" rows="3" required
+                placeholder="Describe what Qwen Collective should inspect locally, fetch online, verify, and deliver..."></textarea>
+    </div>
+
+    <div style="display:grid; grid-template-columns:2fr 1fr; gap:14px;">
+      <div class="form-group">
+        <label class="form-label" for="wk_ws">Scoped Local Workspace Folder (optional)</label>
+        <input class="form-control" id="wk_ws" name="workspace_path" placeholder="e.g. C:\Projects\my-package">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="wk_ws_mode">Workspace Lease Mode</label>
+        <select class="form-control" id="wk_ws_mode" name="workspace_access_mode">
+          <option value="read_write" selected>Read + Snapshotted Write</option>
+          <option value="read_only">Read-Only</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="wk_urls">Watched / Retrieved HTTPS URLs (optional, one per line)</label>
+      <textarea class="form-control" id="wk_urls" name="watched_urls_text" rows="2" placeholder="https://example.org/data-feed"></textarea>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:12px;">
+      <div class="form-group">
+        <label class="form-label">Internet Access</label>
+        <select class="form-control" name="allow_web_access">
+          <option value="1" selected>Enabled (SSRF IP-Pinned HTTPS)</option>
+          <option value="0">Offline / Local Machine Only</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">DAG Composer</label>
+        <select class="form-control" name="use_model_planner">
+          <option value="0" selected>Deterministic Typed Composer</option>
+          <option value="1">Local 3B Model Planner + Compiler Gate</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Initial Execution</label>
+        <select class="form-control" name="auto_advance">
+          <option value="1" selected>Compile &amp; Run Until Gate / Done</option>
+          <option value="0">Compile Only (Inspect Graph First)</option>
+        </select>
+      </div>
+    </div>
+
+    <details style="margin-bottom:14px;">
+      <summary style="cursor:pointer; font-size:0.85rem; color:var(--text-muted);">Advanced: Supply Explicit Compositional DAG JSON (optional)</summary>
+      <textarea class="form-control" name="explicit_dag_json" rows="5" style="margin-top:8px; font-family:monospace; font-size:0.8rem;"
+                placeholder='{"goal": "...", "nodes": [{"task_key": "step_1", "block_id": "workspace_inspect", "depends_on": [], "inputs": {}}]}'></textarea>
+    </details>
+
+    <button type="submit" class="btn btn-primary" id="wk_submit">Launch Work Session</button>
+  </form>
+</details>
+
+<div class="card" style="padding:0; margin-bottom:20px;">
+  {% if sessions %}
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Work Session</th>
+          <th>Status</th>
+          <th>Tier</th>
+          <th>DAG Progress</th>
+          <th>Workspace Leases</th>
+          <th>Approvals</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr>
+          <td>
+            <a href="/work/{{ s.id }}" style="font-weight:600; color:var(--accent-primary); text-decoration:none;">{{ s.title }}</a>
+            <div style="font-size:0.78rem; color:var(--text-muted);">{{ s.id }} &middot; {{ s.objective[:90] }}</div>
+          </td>
+          <td>{{ status_badge(s.status) }}</td>
+          <td><span class="badge badge-primary">Tier {{ s.autonomy_tier }}</span></td>
+          <td><strong>{{ s.verified_node_count }}</strong> / {{ s.node_count }} verified</td>
+          <td>{{ s.lease_count }} folder(s)</td>
+          <td>
+            {% if s.pending_approvals_count > 0 %}
+              <span class="badge badge-warning">{{ s.pending_approvals_count }} pending</span>
+            {% else %}
+              <span style="color:var(--text-muted); font-size:0.8rem;">0</span>
+            {% endif %}
+          </td>
+          <td style="font-size:0.8rem; color:var(--text-muted);">{{ s.updated_at[:19]|replace('T',' ') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div style="padding:28px; text-align:center; color:var(--text-muted);">
+    No Work sessions yet. Launch your first autonomous Work project above.
+  </div>
+  {% endif %}
+</div>
+
+<details class="card">
+  <summary style="cursor:pointer; font-weight:600;">Registered Compositional DAG Building Blocks ({{ blocks|length }})</summary>
+  <div class="table-container" style="margin-top:12px;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Block ID</th>
+          <th>Category</th>
+          <th>Base Tier</th>
+          <th>Accepted Input Ports</th>
+          <th>Output Port</th>
+          <th>Verifier</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in blocks %}
+        <tr>
+          <td><code>{{ b.block_id }}</code></td>
+          <td>{{ b.category }}</td>
+          <td>Tier {{ b.base_autonomy_tier }}</td>
+          <td style="font-size:0.8rem;"><code>{{ b.accepted_input_ports|join(', ') }}</code></td>
+          <td style="font-size:0.8rem;"><code>{{ b.output_port_type }}</code></td>
+          <td style="font-size:0.75rem; color:var(--text-muted);">{{ b.verifier_id }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endblock %}

@@ -22,6 +22,7 @@ from app.routes import (
     observatory,
     research,
     deliverables,
+    work,
     settings as settings_route
 )
 
@@ -112,22 +113,78 @@ app.include_router(worker.router)
 app.include_router(observatory.router)
 app.include_router(research.router)
 app.include_router(deliverables.router)
+app.include_router(work.router)
 app.include_router(settings_route.router)
 
 import os
 import subprocess
 from datetime import datetime, timezone
+from pathlib import Path
 
 _PROCESS_STARTED_AT = datetime.now(timezone.utc).isoformat()
+
+
+def _resolve_git_head_pure_python(repo_root: Path) -> str:
+    """Resolve `.git/HEAD` (including git worktree pointer files and `packed-refs`) without spawning `git`.
+
+    Prevents `git rev-parse HEAD` returning `unknown` when the Windows service runs as `LocalSystem`
+    against a repository directory owned by an interactive operator account (`safe.directory` guard).
+    """
+    dot_git = repo_root / ".git"
+    git_dir = dot_git
+    commondir = dot_git
+    if dot_git.is_file():
+        txt = dot_git.read_text(encoding="utf-8", errors="replace").strip()
+        if txt.lower().startswith("gitdir:"):
+            raw_gd = txt.split(":", 1)[1].strip()
+            git_dir = (repo_root / raw_gd).resolve()
+            cd_file = git_dir / "commondir"
+            if cd_file.is_file():
+                commondir = (git_dir / cd_file.read_text(encoding="utf-8", errors="replace").strip()).resolve()
+            else:
+                commondir = git_dir
+    if not git_dir.is_dir():
+        return ""
+    head_file = git_dir / "HEAD"
+    if not head_file.is_file():
+        return ""
+    head_val = head_file.read_text(encoding="utf-8", errors="replace").strip()
+    if not head_val.startswith("ref:"):
+        return head_val if len(head_val) >= 7 else ""
+    ref_rel = head_val.split(":", 1)[1].strip()
+    for base in (git_dir, commondir):
+        ref_file = base / ref_rel
+        if ref_file.is_file():
+            sha = ref_file.read_text(encoding="utf-8", errors="replace").strip()
+            if sha:
+                return sha
+        packed = base / "packed-refs"
+        if packed.is_file():
+            for ln in packed.read_text(encoding="utf-8", errors="replace").splitlines():
+                ln_s = ln.strip()
+                if not ln_s or ln_s.startswith("#") or ln_s.startswith("^"):
+                    continue
+                parts = ln_s.split()
+                if len(parts) >= 2 and parts[1] == ref_rel:
+                    return parts[0]
+    return ""
+
 
 def get_runtime_revision() -> str:
     env_rev = os.getenv("QC_GIT_REVISION")
     if env_rev:
         return env_rev.strip()
+    repo_root = Path(__file__).resolve().parent.parent
+    try:
+        pure_rev = _resolve_git_head_pure_python(repo_root)
+        if pure_rev:
+            return pure_rev
+    except Exception:
+        pass
     try:
         rev = subprocess.check_output(
             ["git", "rev-parse", "HEAD"],
-            cwd=os.path.dirname(os.path.dirname(__file__)),
+            cwd=str(repo_root),
             stderr=subprocess.DEVNULL,
             text=True
         ).strip()

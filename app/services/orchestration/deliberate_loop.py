@@ -1400,6 +1400,137 @@ def _verify_web_app_verification(pkt: Dict[str, Any], raw: Dict[str, Any], stage
     }
 
 
+def _verify_work_workspace_inspect(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_inspect_workspace"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "workspace_observed", "passed": obs.get("status") == "observed" and isinstance(obs.get("files"), (dict, list))},
+        {"name": "directive_injection_scanned", "passed": "contains_injection_attempt" in obs},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_document_read(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_read_file"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "sha256_recorded", "passed": len(str(obs.get("sha256") or "")) == 64},
+        {"name": "directive_injection_scanned", "passed": "contains_injection_attempt" in obs},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_web_snapshot(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_fetch_web"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "https_snapshot_verified", "passed": str(obs.get("final_url") or "").startswith("https://")},
+        {"name": "content_sha256_recorded", "passed": len(str(obs.get("extracted_sha256") or "")) == 64},
+        {"name": "non_empty_extracted_text", "passed": len(str(obs.get("sanitized_text") or "").strip()) > 0},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_web_search(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_search_sources"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "queries_executed", "passed": isinstance(obs.get("queries"), list) and len(obs.get("queries") or []) >= 1},
+        {"name": "results_structured", "passed": isinstance(obs.get("results"), list)},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "independent_acceptance_verifier",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_structured_table(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_extract_table"
+    rows = obs.get("rows")
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "non_empty_rows_extracted", "passed": isinstance(rows, list) and len(rows) >= 1},
+        {"name": "columns_detected", "passed": isinstance(obs.get("columns"), list) and len(obs.get("columns") or []) >= 1},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_workspace_write(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_write_file"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "snapshot_recorded_before_write", "passed": bool(obs.get("snapshot_id"))},
+        {"name": "disk_sha256_matches_written_bytes", "passed": bool(obs.get("disk_verified") is True and len(str(obs.get("after_sha256") or "")) == 64)},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_bounded_command(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_run_command"
+    expected_rc = int(obs.get("expected_exit_code", 0))
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "process_cleanup_confirmed", "passed": bool(obs.get("cleanup_confirmed") is True)},
+        {"name": "expected_exit_code_matched", "passed": obs.get("returncode") == expected_rc and obs.get("reason") == "completed"},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_deliverable_synthesis(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_synthesize_deliverable"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "non_empty_deliverable_body", "passed": int(obs.get("char_length") or 0) >= 40},
+        {"name": "provenance_ledger_included", "passed": bool(obs.get("provenance_entries_count", 0) >= 0 and obs.get("has_provenance_section") is True)},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "independent_acceptance_verifier",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
 REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, Any], Dict[str, Any]], Dict[str, Any]]] = {
     "verifier:quote_reconciliation_v1": _verify_quote_reconciliation,
     "verifier:option_constraint_comparison_v1": _verify_option_constraint_comparison,
@@ -1411,6 +1542,14 @@ REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, A
     "verifier:structured_data_analysis_v1": _verify_structured_data_analysis,
     "verifier:research_synthesis_v1": _verify_research_synthesis,
     "verifier:web_app_verification_v1": _verify_web_app_verification,
+    "verifier:work_workspace_inspect_v1": _verify_work_workspace_inspect,
+    "verifier:work_document_read_v1": _verify_work_document_read,
+    "verifier:work_web_snapshot_v1": _verify_work_web_snapshot,
+    "verifier:work_web_search_v1": _verify_work_web_search,
+    "verifier:work_structured_table_v1": _verify_work_structured_table,
+    "verifier:work_workspace_write_v1": _verify_work_workspace_write,
+    "verifier:work_bounded_command_v1": _verify_work_bounded_command,
+    "verifier:work_deliverable_synthesis_v1": _verify_work_deliverable_synthesis,
 }
 
 
