@@ -656,6 +656,18 @@ def get_work_session(session_id: str) -> Dict[str, Any]:
                     (session_id,),
                 ).fetchall()
             ]
+        linked_studio_runs = []
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='software_studio_runs'").fetchone():
+            linked_studio_runs = [
+                dict(r) for r in c.execute(
+                    """SELECT id, title, status, current_iteration, baseline_tests_run, baseline_tests_passed,
+                              mutants_total, mutants_killed, mutation_score, sandbox_backend, updated_at
+                         FROM software_studio_runs
+                        WHERE work_session_id = ?
+                        ORDER BY updated_at DESC""",
+                    (session_id,),
+                ).fetchall()
+            ]
     finally:
         c.close()
 
@@ -728,6 +740,7 @@ def get_work_session(session_id: str) -> Dict[str, Any]:
         "workspace_leases": leases_out,
         "watched_urls": url_rows,
         "linked_standing_watches": linked_watches,
+        "linked_studio_runs": linked_studio_runs,
         "file_snapshots": snap_rows,
         "change_events": changes_out,
         "pending_approvals": pending_approvals,
@@ -1638,6 +1651,121 @@ def _run_single_dag_block(
             f"Registered Standing Watch '{created_sw['name']}' ({created_sw['id']}) on topic '{created_sw['topic_category']}'.",
             "verified_artifact",
             json.dumps(created_sw, indent=2, sort_keys=True).encode("utf-8"),
+        )
+
+    if block_id == "propose_multifile_software_bundle":
+        from app.services.orchestration import software_studio as studio_svc
+        ws_root: Optional[str] = None
+        if inputs.get("workspace_path"):
+            lease = _select_active_lease(session_id, inputs.get("workspace_path"), require_write=False)
+            ws_root = lease["root_path"]
+        else:
+            active_leases = [l for l in session.get("workspace_leases", []) if l.get("active")]
+            if active_leases:
+                ws_root = active_leases[0]["root_path"]
+        created_run = studio_svc.create_studio_run(
+            title=str(inputs["title"]),
+            specification=str(inputs.get("specification") or session["objective"]),
+            workspace_root=ws_root,
+            proposed_files=inputs.get("proposed_files"),
+            unified_diff=inputs.get("unified_diff"),
+            project_id=project_id,
+            work_session_id=session_id,
+            min_mutation_score=float(inputs.get("min_mutation_score", 0.80)),
+            max_tdd_iterations=int(inputs.get("max_tdd_iterations", 3)),
+            actor=f"work_session:{session_id}",
+        )
+        payload = {
+            "schema": "qc.work_software_bundle.v1",
+            "studio_run_id": created_run["id"],
+            "title": created_run["title"],
+            "iteration": created_run["current_iteration"],
+            "file_count": len(created_run["files"]),
+            "files": [
+                {
+                    "rel_path": f["rel_path"],
+                    "file_role": f["file_role"],
+                    "operation": f["operation"],
+                    "proposed_sha256": f["proposed_sha256"],
+                    "size_bytes": f["size_bytes"],
+                }
+                for f in created_run["files"]
+            ],
+        }
+        return (
+            payload,
+            f"Created Multi-File Software Studio bundle '{created_run['title']}' ({created_run['id']}, {len(created_run['files'])} files).",
+            "derived_result",
+            json.dumps(payload, indent=2, sort_keys=True).encode("utf-8"),
+        )
+
+    if block_id == "verify_multifile_mutation_tdd":
+        from app.services.orchestration import software_studio as studio_svc
+        s_run_id = str(inputs["studio_run_id"]).strip()
+        verified_run = studio_svc.verify_studio_run(
+            s_run_id,
+            auto_repair=bool(inputs.get("auto_repair", False)),
+            max_mutants=int(inputs.get("max_mutants") or studio_svc.MAX_MUTANTS_PER_BATCH),
+        )
+        if verified_run["status"] != "passed_mutation_gate":
+            raise WorkModeError(
+                f"Studio run '{s_run_id}' did not pass AST Mutation-Gated TDD (status={verified_run['status']}, "
+                f"baseline={verified_run['baseline_tests_passed']}/{verified_run['baseline_tests_run']}, "
+                f"mutation_score={verified_run['mutation_score']:.2f} < {verified_run['min_mutation_score']:.2f})."
+            )
+        payload = {
+            "schema": "qc.work_mutation_tdd_report.v1",
+            "studio_run_id": verified_run["id"],
+            "status": verified_run["status"],
+            "sandbox_backend": verified_run["sandbox_backend"],
+            "pinned_image_sha256": verified_run["pinned_image_sha256"],
+            "baseline_tests_run": verified_run["baseline_tests_run"],
+            "baseline_tests_passed": verified_run["baseline_tests_passed"],
+            "mutants_total": verified_run["mutants_total"],
+            "mutants_killed": verified_run["mutants_killed"],
+            "mutants_survived": verified_run["mutants_survived"],
+            "mutation_score": verified_run["mutation_score"],
+            "min_mutation_score": verified_run["min_mutation_score"],
+            "latest_bundle_sha256": verified_run["latest_bundle_sha256"],
+            "latest_receipt_sha256": verified_run["latest_receipt_sha256"],
+        }
+        return (
+            payload,
+            (
+                f"Verified Multi-File Software Studio run '{s_run_id}' inside '{verified_run['sandbox_backend']}' "
+                f"(tests={verified_run['baseline_tests_passed']}/{verified_run['baseline_tests_run']}, "
+                f"mutants_killed={verified_run['mutants_killed']}/{verified_run['mutants_total']}, "
+                f"score={verified_run['mutation_score']:.2f})."
+            ),
+            "verified_artifact",
+            json.dumps(payload, indent=2, sort_keys=True).encode("utf-8"),
+        )
+
+    if block_id == "apply_verified_multifile_bundle":
+        from app.services.orchestration import software_studio as studio_svc
+        lease = _select_active_lease(session_id, inputs.get("workspace_path"), require_write=True)
+        lease_root = Path(lease["root_path"])
+        s_run_id = str(inputs["studio_run_id"]).strip()
+        applied = studio_svc.apply_studio_run_to_workspace(
+            s_run_id,
+            workspace_root=str(lease_root),
+            actor=f"work_session:{session_id}",
+        )
+        updated_manifest = compute_workspace_manifest(
+            lease_root,
+            include_globs=lease.get("include_globs"),
+            exclude_globs=lease.get("exclude_globs"),
+        )
+        with db_transaction() as c:
+            c.execute(
+                "UPDATE work_workspace_leases SET latest_manifest_json = ?, updated_at = ? WHERE id = ?",
+                (jdump(updated_manifest), now_iso(), lease["id"]),
+            )
+        return (
+            applied,
+            f"Atomically applied {applied['applied_count']} mutation-verified file(s) from Studio run '{s_run_id}' to '{lease_root}'.",
+            "verified_artifact",
+            json.dumps(applied, indent=2, sort_keys=True).encode("utf-8"),
         )
 
     raise WorkModeError(f"Unsupported compositional DAG block_id '{block_id}'.")

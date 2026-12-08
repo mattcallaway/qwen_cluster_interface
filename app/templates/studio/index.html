@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Software Studio — Qwen Collective{% endblock %}
+{% block page_title %}Multi-File Software Studio &amp; AST Mutation-Gated TDD{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="alert alert-error" style="margin-bottom:16px; padding:12px 16px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:6px;">
+  {{ error }}
+</div>
+{% endif %}
+{% if notice %}
+<div class="alert alert-info" style="margin-bottom:16px; padding:12px 16px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; border-radius:6px;">
+  {{ notice }}
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-title">
+    <span>Linux Root-Image Containment Sandbox (<code>qwen-laptop</code>)</span>
+    {% if sandbox_probe.ready %}
+      <span class="badge badge-online">ONLINE ({{ sandbox_probe.host }})</span>
+    {% else %}
+      <span class="badge badge-offline">HELD ({{ sandbox_probe.reason or 'offline' }})</span>
+    {% endif %}
+  </div>
+  <div class="card-subtitle">
+    Candidate multi-file Python bundles and AST mutants execute inside ephemeral <code>systemd-run</code> containers pinned to immutable squashfs root image <code>43b057aa6a7133de...</code> (<code>PrivateNetwork=yes</code>, <code>DynamicUser=yes</code>, <code>MemoryMax=256M</code>). Candidate generated code is never executed uncontained on the Windows controller host.
+  </div>
+</div>
+
+<div class="grid-cols-2">
+  <div class="card">
+    <div class="card-title"><span>New Multi-File Software Studio Run</span></div>
+    <div class="card-subtitle">Synthesize from a specification with local Qwen, paste a multi-file JSON bundle, or supply a multi-file unified Git diff.</div>
+    <form method="post" action="/studio/create" style="display:flex; flex-direction:column; gap:12px; margin-top:12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <label style="font-size:0.82rem; font-weight:600;">Run Title *</label>
+        <input type="text" name="title" required placeholder="e.g. Multi-Tier Invoice Discount &amp; Tax Engine" class="form-control" style="width:100%; padding:8px; margin-top:4px;">
+      </div>
+      <div>
+        <label style="font-size:0.82rem; font-weight:600;">Authorized Workspace Path (Optional — for existing repo diffs &amp; atomic apply)</label>
+        <input type="text" name="workspace_root" placeholder="e.g. C:\Projects\my-python-service" class="form-control" style="width:100%; padding:8px; margin-top:4px;">
+      </div>
+      <div>
+        <label style="font-size:0.82rem; font-weight:600;">Specification (Used for Qwen Multi-File Synthesis &amp; TDD Self-Repair)</label>
+        <textarea name="specification" rows="4" placeholder="Describe modules, public API functions, edge cases, and unittest coverage..." class="form-control" style="width:100%; padding:8px; margin-top:4px;"></textarea>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <div style="flex:1;">
+          <label style="font-size:0.82rem; font-weight:600;">Min AST Mutation Score (0.0 – 1.0)</label>
+          <input type="number" step="0.05" min="0" max="1" name="min_mutation_score" value="0.80" class="form-control" style="width:100%; padding:8px; margin-top:4px;">
+        </div>
+        <div style="flex:1;">
+          <label style="font-size:0.82rem; font-weight:600;">Max TDD Repair Iterations</label>
+          <input type="number" min="1" max="5" name="max_tdd_iterations" value="3" class="form-control" style="width:100%; padding:8px; margin-top:4px;">
+        </div>
+      </div>
+      <details style="font-size:0.84rem;">
+        <summary style="cursor:pointer; font-weight:600; color:var(--primary);">Optional: Explicit Multi-File JSON Bundle or Unified Git Diff</summary>
+        <div style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+          <textarea name="bundle_json" rows="4" placeholder='{"files": [{"path": "pkg/calc.py", "content": "..."}, {"path": "tests/test_calc.py", "content": "..."}]}' style="width:100%; font-family:monospace; font-size:0.8rem; padding:8px;"></textarea>
+          <textarea name="unified_diff" rows="4" placeholder="--- a/pkg/calc.py&#10;+++ b/pkg/calc.py&#10;@@ -1,3 +1,3 @@..." style="width:100%; font-family:monospace; font-size:0.8rem; padding:8px;"></textarea>
+        </div>
+      </details>
+      <div style="display:flex; gap:16px; align-items:center; font-size:0.84rem;">
+        <label><input type="checkbox" name="verify_immediately" value="1" checked> Verify immediately in <code>qwen-laptop</code> sandbox</label>
+        <label><input type="checkbox" name="auto_repair" value="1" checked> Auto-repair failing tests / surviving mutants</label>
+      </div>
+      <button type="submit" class="btn btn-primary">Create &amp; Run Software Studio</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>Recent Software Studio Runs ({{ runs|length }})</span></div>
+    <div class="card-subtitle">Inspect unified multi-file diffs, AST mutant kill ledgers, cryptographic sandbox receipts, and atomic workspace rollbacks.</div>
+    {% if runs %}
+      <div style="display:flex; flex-direction:column; gap:10px; margin-top:12px;">
+        {% for r in runs %}
+        <div style="padding:10px 12px; background:#f8fafc; border:1px solid var(--border-color); border-radius:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <a href="/studio/{{ r.id }}" style="font-weight:600; font-size:0.92rem;">{{ r.title }}</a>
+            <span class="badge {% if r.status in ('passed_mutation_gate', 'applied_to_workspace') %}badge-online{% elif r.status in ('failed_tdd', 'failed_mutation_gate', 'error') %}badge-offline{% else %}badge-warning{% endif %}">
+              {{ r.status|upper }}
+            </span>
+          </div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">
+            <code>{{ r.id }}</code> &bull; {{ r.file_count }} file(s) &bull; Iter {{ r.current_iteration }}/{{ r.max_tdd_iterations }}
+            &bull; Tests: <strong>{{ r.baseline_tests_passed }}/{{ r.baseline_tests_run }}</strong>
+            &bull; AST Mutants Killed: <strong>{{ r.mutants_killed }}/{{ r.mutants_total }}</strong> ({{ "%.0f"|format((r.mutation_score or 0) * 100) }}%)
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="font-size:0.85rem; color:var(--text-muted); margin-top:12px;">No Software Studio runs yet. Launch a multi-file run on the left or invoke <code>propose_multifile_software_bundle</code> inside <a href="/work">Work Mode</a>.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

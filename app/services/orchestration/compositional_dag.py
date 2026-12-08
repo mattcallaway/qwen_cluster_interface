@@ -303,6 +303,54 @@ STEP_BLOCK_REGISTRY: Dict[str, StepBlockSpec] = {
         authority_scope="artifact_publication",
         permitted_effects=("read_only", "write_project_artifact"),
     ),
+    "propose_multifile_software_bundle": StepBlockSpec(
+        block_id="propose_multifile_software_bundle",
+        category="software_studio",
+        title="Propose Multi-File Software & TDD Bundle",
+        description="Create or parse a coordinated multi-file repository bundle (files, unified Git diff, or Qwen synthesis) with unittest suite.",
+        base_autonomy_tier=0,
+        accepted_input_ports=("*",),
+        output_port_type="software_bundle",
+        required_inputs=("title",),
+        optional_inputs=("specification", "workspace_path", "proposed_files", "unified_diff", "min_mutation_score", "max_tdd_iterations"),
+        selected_tool="create_or_revise_artifact",
+        verifier_id="verifier:work_software_bundle_v1",
+        verification_method="deterministic_tool_check",
+        authority_scope="scoped_workspace_read",
+        permitted_effects=("read_only", "read_scoped_workspace", "worker_inference", "write_project_artifact"),
+    ),
+    "verify_multifile_mutation_tdd": StepBlockSpec(
+        block_id="verify_multifile_mutation_tdd",
+        category="software_studio",
+        title="Verify Multi-File AST Mutation-Gated TDD (qwen-laptop Sandbox)",
+        description="Run baseline unittest + Python AST Mutant Adequacy Gate inside qwen-laptop's pinned Linux root-image sandbox.",
+        base_autonomy_tier=1,
+        accepted_input_ports=("software_bundle",),
+        output_port_type="mutation_tdd_report",
+        required_inputs=("studio_run_id",),
+        optional_inputs=("auto_repair", "max_mutants"),
+        selected_tool="execute_and_test_code",
+        verifier_id="verifier:work_mutation_tdd_v1",
+        verification_method="independent_acceptance_verifier",
+        authority_scope="isolated_code_sandbox",
+        permitted_effects=("read_only", "isolated_code_sandbox", "worker_inference", "write_project_artifact"),
+    ),
+    "apply_verified_multifile_bundle": StepBlockSpec(
+        block_id="apply_verified_multifile_bundle",
+        category="software_studio",
+        title="Apply Verified Multi-File Bundle with Atomic Rollback Snapshots",
+        description="Atomically snapshot and apply a mutation-verified multi-file Software Studio bundle to a read_write leased workspace.",
+        base_autonomy_tier=1,
+        accepted_input_ports=("mutation_tdd_report",),
+        output_port_type="workspace_mutation",
+        required_inputs=("studio_run_id",),
+        optional_inputs=("workspace_path", "require_approval"),
+        selected_tool="create_or_revise_artifact",
+        verifier_id="verifier:work_multifile_apply_v1",
+        verification_method="deterministic_tool_check",
+        authority_scope="scoped_workspace_write",
+        permitted_effects=("read_only", "read_scoped_workspace", "write_scoped_workspace", "write_project_artifact"),
+    ),
 }
 
 
@@ -673,6 +721,17 @@ def compile_compositional_dag(
         tier_reason = f"Base tier {spec.base_autonomy_tier} for block '{spec.block_id}'."
         if spec.block_id == "workspace_write_file":
             eff_tier, tier_reason = _check_workspace_lease_for_write(inputs, leases)
+        elif spec.block_id == "apply_verified_multifile_bundle":
+            active_rw = [
+                l for l in leases
+                if int(l.get("active", 1)) == 1 and str(l.get("access_mode")) == "read_write"
+            ]
+            if active_rw:
+                eff_tier = 1
+                tier_reason = f"Multi-file mutation-gated apply inside read_write workspace lease '{active_rw[0].get('root_path')}'."
+            else:
+                eff_tier = 2
+                tier_reason = "Multi-file workspace apply has no active read_write workspace lease; Tier-2 human approval required."
         elif spec.block_id == "run_bounded_command":
             argv_in = inputs.get("argv")
             cmd_tier, cmd_reason = classify_command_autonomy_tier(argv_in if isinstance(argv_in, list) else [])

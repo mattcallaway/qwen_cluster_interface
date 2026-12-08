@@ -207,6 +207,20 @@
       {% endfor %}
     </div>
     {% endif %}
+    {% if sess.linked_studio_runs %}
+    <div style="margin-bottom:10px; font-size:0.8rem;">
+      <strong>Linked Software Studio Runs ({{ sess.linked_studio_runs|length }}):</strong>
+      {% for sr in sess.linked_studio_runs %}
+      <div style="margin-top:4px; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <a href="/studio/{{ sr.id }}" style="font-weight:600;">{{ sr.title }}</a>
+          <span style="color:var(--text-muted);">({{ sr.mutants_killed }}/{{ sr.mutants_total }} AST mutants killed)</span>
+        </div>
+        {{ status_badge(sr.status) }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% if sess.watched_urls %}
     <div style="margin-bottom:10px; font-size:0.8rem;">
       <strong>Watched HTTPS Sources:</strong>

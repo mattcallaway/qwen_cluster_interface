@@ -2737,6 +2737,105 @@ MIGRATIONS: List[Migration] = [
         "CREATE INDEX IF NOT EXISTS idx_standing_watch_alerts_unack ON standing_watch_alerts(acknowledged, created_at DESC);",
         "CREATE INDEX IF NOT EXISTS idx_standing_watch_alerts_watch ON standing_watch_alerts(watch_id, created_at DESC);",
     ]),
+    (27, "increment22_multifile_software_studio_and_mutation_tdd", [
+        """
+        CREATE TABLE IF NOT EXISTS software_studio_runs (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            work_session_id TEXT REFERENCES work_sessions(id) ON DELETE SET NULL,
+            title TEXT NOT NULL,
+            specification TEXT NOT NULL DEFAULT '',
+            workspace_root TEXT,
+            sandbox_backend TEXT NOT NULL DEFAULT 'qwen_laptop_root_image',
+            sandbox_host TEXT NOT NULL DEFAULT '100.101.187.115',
+            pinned_image_sha256 TEXT,
+            min_mutation_score REAL NOT NULL DEFAULT 0.80,
+            max_tdd_iterations INTEGER NOT NULL DEFAULT 3,
+            current_iteration INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'draft' CHECK (
+                status IN (
+                    'draft',
+                    'proposing',
+                    'verifying_sandbox',
+                    'passed_mutation_gate',
+                    'failed_tdd',
+                    'failed_mutation_gate',
+                    'held_sandbox_unavailable',
+                    'applied_to_workspace',
+                    'rolled_back',
+                    'error'
+                )
+            ),
+            baseline_tests_run INTEGER NOT NULL DEFAULT 0,
+            baseline_tests_passed INTEGER NOT NULL DEFAULT 0,
+            mutants_total INTEGER NOT NULL DEFAULT 0,
+            mutants_killed INTEGER NOT NULL DEFAULT 0,
+            mutants_survived INTEGER NOT NULL DEFAULT 0,
+            mutation_score REAL NOT NULL DEFAULT 0.0,
+            latest_bundle_sha256 TEXT,
+            latest_receipt_sha256 TEXT,
+            receipt_json TEXT NOT NULL DEFAULT '{}',
+            diagnostics_json TEXT NOT NULL DEFAULT '{}',
+            applied_at TEXT,
+            rolled_back_at TEXT,
+            created_by TEXT NOT NULL DEFAULT 'admin',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_studio_runs_status ON software_studio_runs(status, updated_at DESC);",
+        "CREATE INDEX IF NOT EXISTS idx_studio_runs_work_session ON software_studio_runs(work_session_id);",
+        """
+        CREATE TABLE IF NOT EXISTS software_studio_files (
+            id TEXT PRIMARY KEY,
+            studio_run_id TEXT NOT NULL REFERENCES software_studio_runs(id) ON DELETE CASCADE,
+            iteration INTEGER NOT NULL DEFAULT 1,
+            rel_path TEXT NOT NULL,
+            file_role TEXT NOT NULL DEFAULT 'source' CHECK (file_role IN ('source', 'test', 'doc')),
+            operation TEXT NOT NULL DEFAULT 'create' CHECK (operation IN ('create', 'modify', 'unchanged')),
+            original_sha256 TEXT,
+            proposed_sha256 TEXT NOT NULL,
+            unified_diff TEXT NOT NULL DEFAULT '',
+            content_text TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            UNIQUE (studio_run_id, iteration, rel_path)
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_studio_files_run_iter ON software_studio_files(studio_run_id, iteration);",
+        """
+        CREATE TABLE IF NOT EXISTS software_studio_mutants (
+            id TEXT PRIMARY KEY,
+            studio_run_id TEXT NOT NULL REFERENCES software_studio_runs(id) ON DELETE CASCADE,
+            iteration INTEGER NOT NULL DEFAULT 1,
+            mutant_key TEXT NOT NULL,
+            rel_path TEXT NOT NULL,
+            lineno INTEGER NOT NULL DEFAULT 0,
+            operator_category TEXT NOT NULL,
+            original_snippet TEXT NOT NULL DEFAULT '',
+            mutated_snippet TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'not_run' CHECK (status IN ('killed', 'survived', 'not_run')),
+            sandbox_unit TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            UNIQUE (studio_run_id, iteration, mutant_key)
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_studio_mutants_run_iter ON software_studio_mutants(studio_run_id, iteration);",
+        """
+        CREATE TABLE IF NOT EXISTS software_studio_snapshots (
+            id TEXT PRIMARY KEY,
+            studio_run_id TEXT NOT NULL REFERENCES software_studio_runs(id) ON DELETE CASCADE,
+            rel_path TEXT NOT NULL,
+            existed_before INTEGER NOT NULL DEFAULT 0 CHECK (existed_before IN (0, 1)),
+            pre_sha256 TEXT,
+            post_sha256 TEXT NOT NULL,
+            backup_blob BLOB,
+            rolled_back_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_studio_snapshots_run ON software_studio_snapshots(studio_run_id);",
+    ]),
 ]
 
 

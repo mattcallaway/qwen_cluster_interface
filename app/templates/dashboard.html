@@ -109,6 +109,30 @@
   </div>
 </div>
 
+<!-- Multi-File Software Studio Quick Card -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-title">
+    <span>Multi-File Software Studio (AST Mutation-Gated TDD)</span>
+    <a href="/studio" class="btn btn-secondary btn-sm">Open Software Studio</a>
+  </div>
+  <div class="card-subtitle">Multi-file repo diffs, AST mutant kill verification inside <code>qwen-laptop</code>'s Linux root-image sandbox, and atomic workspace rollbacks.</div>
+  {% if recent_studio_runs %}
+    <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+      {% for sr in recent_studio_runs %}
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f8fafc; border-radius:4px; border:1px solid var(--border-color); font-size:0.82rem;">
+        <div>
+          <a href="/studio/{{ sr.id }}" style="font-weight:600;">{{ sr.title }}</a>
+          <span style="color:var(--text-muted);">({{ sr.file_count }} files &bull; tests {{ sr.baseline_tests_passed }}/{{ sr.baseline_tests_run }} &bull; mutants {{ sr.mutants_killed }}/{{ sr.mutants_total }})</span>
+        </div>
+        <span class="badge {% if sr.status in ('passed_mutation_gate', 'applied_to_workspace') %}badge-online{% else %}badge-warning{% endif %}">{{ sr.status|upper }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="font-size:0.85rem; color:var(--text-muted); margin-top:8px;">No Software Studio runs yet. Launch a multi-file TDD + AST mutation run from <a href="/studio">/studio</a> or inside <a href="/work">/work</a>.</p>
+  {% endif %}
+</div>
+
 <div class="grid-cols-2">
   <!-- Tasks & Approvals Card -->
   <div class="card">

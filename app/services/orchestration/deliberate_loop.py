@@ -1547,6 +1547,59 @@ def _verify_work_standing_watch(pkt: Dict[str, Any], raw: Dict[str, Any], staged
     }
 
 
+def _verify_work_software_bundle(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_propose_bundle"
+    files = obs.get("files") or []
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "studio_run_registered", "passed": str(obs.get("studio_run_id") or "").startswith("ssr-")},
+        {"name": "non_empty_multifile_inventory", "passed": isinstance(files, list) and len(files) >= 1},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_mutation_tdd(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_verify_mutation_tdd"
+    min_req = float(obs.get("min_mutation_score") or 0.80)
+    mut_score = float(obs.get("mutation_score") or 0.0)
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "mutation_gate_status_passed", "passed": obs.get("status") == "passed_mutation_gate"},
+        {"name": "baseline_tests_passed", "passed": int(obs.get("baseline_tests_run") or 0) >= 1 and int(obs.get("baseline_tests_passed") or 0) == int(obs.get("baseline_tests_run") or 0)},
+        {"name": "mutation_score_meets_threshold", "passed": mut_score >= min_req},
+        {"name": "cryptographic_sandbox_receipt_present", "passed": bool(obs.get("latest_receipt_sha256"))},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "independent_acceptance_verifier",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_multifile_apply(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_apply_bundle"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "applied_status_confirmed", "passed": obs.get("status") == "applied_to_workspace"},
+        {"name": "applied_files_non_empty", "passed": int(obs.get("applied_count") or 0) >= 1},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
 REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, Any], Dict[str, Any]], Dict[str, Any]]] = {
     "verifier:quote_reconciliation_v1": _verify_quote_reconciliation,
     "verifier:option_constraint_comparison_v1": _verify_option_constraint_comparison,
@@ -1567,6 +1620,9 @@ REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, A
     "verifier:work_bounded_command_v1": _verify_work_bounded_command,
     "verifier:work_deliverable_synthesis_v1": _verify_work_deliverable_synthesis,
     "verifier:work_standing_watch_v1": _verify_work_standing_watch,
+    "verifier:work_software_bundle_v1": _verify_work_software_bundle,
+    "verifier:work_mutation_tdd_v1": _verify_work_mutation_tdd,
+    "verifier:work_multifile_apply_v1": _verify_work_multifile_apply,
 }
 
 
