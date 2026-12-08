@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -1099,6 +1100,19 @@ def _work_action_approval_subject(task_key: str, block_id: str, resolved_inputs:
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
     return f"{task_key}:{digest}"
 
+_WORK_SESSION_LOCKS_GUARD = threading.Lock()
+_WORK_SESSION_LOCKS: Dict[str, threading.RLock] = {}
+
+
+def _get_work_session_lock(session_id: str) -> threading.RLock:
+    with _WORK_SESSION_LOCKS_GUARD:
+        lk = _WORK_SESSION_LOCKS.get(session_id)
+        if lk is None:
+            lk = threading.RLock()
+            _WORK_SESSION_LOCKS[session_id] = lk
+        return lk
+
+
 def advance_work_session(
     session_id: str,
     *,
@@ -1107,6 +1121,22 @@ def advance_work_session(
     web_fetch_fn: Optional[Callable[[str, float, int], Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Advance a Work Mode session across ready Compositional DAG steps with Tier 0/1/2 enforcement."""
+    with _get_work_session_lock(session_id):
+        return _advance_work_session_locked(
+            session_id,
+            max_steps=max_steps,
+            actor=actor,
+            web_fetch_fn=web_fetch_fn,
+        )
+
+
+def _advance_work_session_locked(
+    session_id: str,
+    *,
+    max_steps: int = 8,
+    actor: str = "orchestrator",
+    web_fetch_fn: Optional[Callable[[str, float, int], Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     sess = get_work_session(session_id)
     project_id = sess["project_id"]
     run_id = sess["run_id"]
@@ -1224,6 +1254,18 @@ def advance_work_session(
                         "parked_on_task_key": next_key,
                         "steps_executed": steps_executed,
                     }
+
+        # Claim task contract execution atomically via DB CAS before executing side effects
+        with db_transaction() as c:
+            claim_cur = c.execute(
+                """UPDATE project_task_contracts
+                      SET status = 'running',
+                          updated_at = ?
+                    WHERE project_id = ? AND task_key = ? AND status IN ('pending', 'ready', 'stale')""",
+                (now_iso(), project_id, next_key),
+            )
+            if claim_cur.rowcount != 1:
+                continue
 
         # Execute the typed building block and commit via revision-fenced `execute_checkpointed_work_boundary`
         try:

@@ -4,21 +4,20 @@ import uuid
 import httpx
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
-from app.database import get_db_connection
+from app.database import db_connection, get_db_connection
 
 logger = logging.getLogger("qwen_collective.vps")
 
 def get_vps_nodes() -> List[Dict[str, Any]]:
     from app.services.node_health import effective_health
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM vps_nodes ORDER BY created_at DESC")
-    rows = cursor.fetchall()
-    infra_rows = {
-        r["id"]: dict(r)
-        for r in conn.execute("SELECT id, role, health_status, last_contact_at, is_enabled FROM infrastructure_nodes").fetchall()
-    }
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM vps_nodes ORDER BY created_at DESC")
+        rows = cursor.fetchall()
+        infra_rows = {
+            r["id"]: dict(r)
+            for r in conn.execute("SELECT id, role, health_status, last_contact_at, is_enabled FROM infrastructure_nodes").fetchall()
+        }
     results = []
     for r in rows:
         d = dict(r)
@@ -38,11 +37,10 @@ def get_vps_nodes() -> List[Dict[str, Any]]:
     return results
 
 def get_vps_node_by_id(vps_id: str) -> Optional[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM vps_nodes WHERE id = ?", (vps_id,))
-    row = cursor.fetchone()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM vps_nodes WHERE id = ?", (vps_id,))
+        row = cursor.fetchone()
     if not row:
         return None
     d = dict(row)
@@ -66,17 +64,16 @@ def register_vps_node(
 
     vps_id = f"vps-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-    INSERT INTO vps_nodes (
-        id, name, endpoint_url, auth_token,
-        status, capabilities_json, permission_policy,
-        created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 'unknown', '["health_check", "echo_ping", "network_probe"]', ?, ?, ?)
-    """, (vps_id, name.strip(), endpoint_url.strip(), auth_token.strip(), permission_policy, now, now))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+        INSERT INTO vps_nodes (
+            id, name, endpoint_url, auth_token,
+            status, capabilities_json, permission_policy,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 'unknown', '["health_check", "echo_ping", "network_probe"]', ?, ?, ?)
+        """, (vps_id, name.strip(), endpoint_url.strip(), auth_token.strip(), permission_policy, now, now))
+        conn.commit()
     return vps_id
 
 async def probe_vps_health(vps_id: str) -> Tuple[bool, List[str], str]:
@@ -91,52 +88,56 @@ async def probe_vps_health(vps_id: str) -> Tuple[bool, List[str], str]:
     url = vps["endpoint_url"].rstrip("/")
     token = vps["auth_token"]
     headers = {"Authorization": f"Bearer {token}"}
-    
-    conn = get_db_connection()
     now = datetime.now(timezone.utc).isoformat()
-    
+
+    new_status = "error"
+    caps_out: List[str] = []
+    online_out = False
+    msg_out = ""
+
     try:
         async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
             resp = await client.get(f"{url}/health", headers=headers)
             if resp.status_code == 200:
                 data = resp.json()
-                caps = data.get("capabilities", ["health_check", "echo_ping", "network_probe"])
-                conn.execute("""
-                UPDATE vps_nodes SET
-                    status = 'online',
-                    capabilities_json = ?,
-                    last_checked_at = ?,
-                    updated_at = ?
-                WHERE id = ?
-                """, (json.dumps(caps), now, now, vps_id))
-                conn.commit()
-                conn.close()
-                return True, caps, "Online and healthy."
-            elif resp.status_code == 401 or resp.status_code == 403:
-                conn.execute("UPDATE vps_nodes SET status = 'error', last_checked_at = ?, updated_at = ? WHERE id = ?", (now, now, vps_id))
-                conn.commit()
-                conn.close()
-                return False, [], "Authentication rejected. Invalid auth token."
+                caps_out = data.get("capabilities", ["health_check", "echo_ping", "network_probe"])
+                new_status = "online"
+                online_out = True
+                msg_out = "Online and healthy."
+            elif resp.status_code in (401, 403):
+                new_status = "error"
+                msg_out = "Authentication rejected. Invalid auth token."
             else:
-                conn.execute("UPDATE vps_nodes SET status = 'error', last_checked_at = ?, updated_at = ? WHERE id = ?", (now, now, vps_id))
-                conn.commit()
-                conn.close()
-                return False, [], f"VPS worker returned HTTP {resp.status_code}."
+                new_status = "error"
+                msg_out = f"VPS worker returned HTTP {resp.status_code}."
     except httpx.ConnectError:
-        conn.execute("UPDATE vps_nodes SET status = 'offline', last_checked_at = ?, updated_at = ? WHERE id = ?", (now, now, vps_id))
-        conn.commit()
-        conn.close()
-        return False, [], "Connection refused. VPS companion worker is offline."
+        new_status = "offline"
+        msg_out = "Connection refused. VPS companion worker is offline."
     except httpx.TimeoutException:
-        conn.execute("UPDATE vps_nodes SET status = 'offline', last_checked_at = ?, updated_at = ? WHERE id = ?", (now, now, vps_id))
-        conn.commit()
-        conn.close()
-        return False, [], "Health check timed out."
+        new_status = "offline"
+        msg_out = "Health check timed out."
     except Exception as e:
-        conn.execute("UPDATE vps_nodes SET status = 'error', last_checked_at = ?, updated_at = ? WHERE id = ?", (now, now, vps_id))
+        new_status = "error"
+        msg_out = f"Health check failed: {str(e)}"
+
+    with db_connection() as conn:
+        if online_out:
+            conn.execute(
+                """UPDATE vps_nodes
+                      SET status = 'online',
+                          capabilities_json = ?,
+                          last_checked_at = ?,
+                          updated_at = ?
+                    WHERE id = ?""",
+                (json.dumps(caps_out), now, now, vps_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE vps_nodes SET status = ?, last_checked_at = ?, updated_at = ? WHERE id = ?",
+                (new_status, now, now, vps_id),
+            )
         conn.commit()
-        conn.close()
-        return False, [], f"Health check failed: {str(e)}"
+    return online_out, caps_out, msg_out
 
 async def execute_vps_test_task(vps_id: str) -> Dict[str, Any]:
     """Execute a safe, harmless test task on the VPS companion worker."""

@@ -104,10 +104,12 @@ def evaluate_telemetry_for_alerts(node_id: str, sample: Dict[str, Any]) -> List[
 def evaluate_cluster_heartbeats() -> List[str]:
     """Check for missed heartbeats or silent workers across all registered nodes."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, name, last_contact_at FROM infrastructure_nodes WHERE is_enabled = 1")
-    nodes = [dict(r) for r in cursor.fetchall()]
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, name, last_contact_at FROM infrastructure_nodes WHERE is_enabled = 1")
+        nodes = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
 
     now_dt = datetime.now(timezone.utc)
     fired = []

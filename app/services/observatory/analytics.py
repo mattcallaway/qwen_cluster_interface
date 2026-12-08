@@ -36,6 +36,13 @@ def _parse_iso(s: Optional[str]) -> Optional[datetime]:
 def get_cluster_overview() -> Dict[str, Any]:
     """Compute overall cluster health, node statuses, and capacity-weighted metrics."""
     conn = get_db_connection()
+    try:
+        return _get_cluster_overview_on_conn(conn)
+    finally:
+        conn.close()
+
+
+def _get_cluster_overview_on_conn(conn) -> Dict[str, Any]:
     cursor = conn.cursor()
     now_dt = datetime.now(timezone.utc)
 
@@ -193,8 +200,6 @@ def get_cluster_overview() -> Dict[str, Any]:
     cursor.execute("SELECT COUNT(DISTINCT node_id) FROM worker_auth_tokens WHERE revoked = 0")
     authenticated_workers_count = int(cursor.fetchone()[0] or 0)
 
-    conn.close()
-
     return {
         "timestamp": _now_iso(),
         "most_recent_telemetry": most_recent_ts,
@@ -243,35 +248,35 @@ def get_cluster_overview() -> Dict[str, Any]:
 def get_node_detail(node_id: str) -> Optional[Dict[str, Any]]:
     """Retrieve in-depth metrics and time series for a specific machine."""
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM infrastructure_nodes WHERE id = ?", (node_id,))
-    node_row = cursor.fetchone()
-    if not node_row:
+        cursor.execute("SELECT * FROM infrastructure_nodes WHERE id = ?", (node_id,))
+        node_row = cursor.fetchone()
+        if not node_row:
+            return None
+
+        node_data = dict(node_row)
+        latest_sample = storage.get_latest_sample_for_node(node_id)
+        recent_samples = storage.get_time_series_samples(node_id=node_id, limit=60)
+
+        # Worker performance stats for this node
+        cursor.execute(
+            """
+            SELECT
+                COUNT(*) as total_executions,
+                SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as successful_executions,
+                SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as error_executions,
+                SUM(CASE WHEN status = 'timeout' THEN 1 ELSE 0 END) as timeout_executions,
+                AVG(runtime_seconds) as avg_runtime_s
+            FROM worker_executions
+            WHERE worker_id = ?
+            """,
+            (node_id,),
+        )
+        exec_row = dict(cursor.fetchone() or {})
+    finally:
         conn.close()
-        return None
-
-    node_data = dict(node_row)
-    latest_sample = storage.get_latest_sample_for_node(node_id)
-    recent_samples = storage.get_time_series_samples(node_id=node_id, limit=60)
-
-    # Worker performance stats for this node
-    cursor.execute(
-        """
-        SELECT
-            COUNT(*) as total_executions,
-            SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as successful_executions,
-            SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as error_executions,
-            SUM(CASE WHEN status = 'timeout' THEN 1 ELSE 0 END) as timeout_executions,
-            AVG(runtime_seconds) as avg_runtime_s
-        FROM worker_executions
-        WHERE worker_id = ?
-        """,
-        (node_id,),
-    )
-    exec_row = dict(cursor.fetchone() or {})
-
-    conn.close()
 
     return {
         "node": node_data,
@@ -284,32 +289,35 @@ def get_node_detail(node_id: str) -> Optional[Dict[str, Any]]:
 def get_model_performance_analytics() -> Dict[str, Any]:
     """Retrieve detailed per-model inference telemetry, comparisons, and latency percentiles."""
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.cursor()
 
-    cursor.execute(
-        """
-        SELECT
-            model,
-            COUNT(*) as total_requests,
-            SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as success_count,
-            SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as error_count,
-            SUM(CASE WHEN status = 'timeout' THEN 1 ELSE 0 END) as timeout_count,
-            SUM(prompt_tokens) as total_prompt_tokens,
-            SUM(gen_tokens) as total_gen_tokens,
-            SUM(total_tokens) as total_tokens,
-            AVG(tokens_per_second) as avg_tps,
-            AVG(prompt_eval_duration_ms) as avg_prompt_eval_ms,
-            AVG(eval_duration_ms) as avg_eval_ms,
-            AVG(load_duration_ms) as avg_load_ms,
-            AVG(total_duration_ms) as avg_latency_ms,
-            MIN(created_at) as first_seen,
-            MAX(created_at) as last_seen
-        FROM inference_telemetry
-        GROUP BY model
-        ORDER BY total_requests DESC
-        """
-    )
-    rows = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT
+                model,
+                COUNT(*) as total_requests,
+                SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as success_count,
+                SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as error_count,
+                SUM(CASE WHEN status = 'timeout' THEN 1 ELSE 0 END) as timeout_count,
+                SUM(prompt_tokens) as total_prompt_tokens,
+                SUM(gen_tokens) as total_gen_tokens,
+                SUM(total_tokens) as total_tokens,
+                AVG(tokens_per_second) as avg_tps,
+                AVG(prompt_eval_duration_ms) as avg_prompt_eval_ms,
+                AVG(eval_duration_ms) as avg_eval_ms,
+                AVG(load_duration_ms) as avg_load_ms,
+                AVG(total_duration_ms) as avg_latency_ms,
+                MIN(created_at) as first_seen,
+                MAX(created_at) as last_seen
+            FROM inference_telemetry
+            GROUP BY model
+            ORDER BY total_requests DESC
+            """
+        )
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
     models_stats = []
 
     for r in rows:
@@ -343,8 +351,6 @@ def get_model_performance_analytics() -> Dict[str, Any]:
         else:
             comparison["faster_loading"] = llama_stats["model"]
 
-    conn.close()
-
     return {
         "models": models_stats,
         "comparison": comparison,
@@ -354,6 +360,13 @@ def get_model_performance_analytics() -> Dict[str, Any]:
 def get_token_accounting() -> Dict[str, Any]:
     """Calculate token accounting across time windows, models, nodes, and projects."""
     conn = get_db_connection()
+    try:
+        return _get_token_accounting_on_conn(conn)
+    finally:
+        conn.close()
+
+
+def _get_token_accounting_on_conn(conn) -> Dict[str, Any]:
     cursor = conn.cursor()
 
     # Time window totals
@@ -413,8 +426,6 @@ def get_token_accounting() -> Dict[str, Any]:
     )
     by_project = [dict(r) for r in cursor.fetchall()]
 
-    conn.close()
-
     return {
         "summary": window_results,
         "by_model": by_model,
@@ -431,6 +442,13 @@ def get_token_accounting() -> Dict[str, Any]:
 def get_task_and_worker_efficiency() -> Dict[str, Any]:
     """Compute worker performance, scheduling latency, useful-time ratio, and orchestrator metrics."""
     conn = get_db_connection()
+    try:
+        return _get_task_and_worker_efficiency_on_conn(conn)
+    finally:
+        conn.close()
+
+
+def _get_task_and_worker_efficiency_on_conn(conn) -> Dict[str, Any]:
     cursor = conn.cursor()
 
     # Per-worker execution history
@@ -488,8 +506,6 @@ def get_task_and_worker_efficiency() -> Dict[str, Any]:
     total_orch = orch_tasks.get("total_orch_tasks") or 0
     retried_orch = orch_tasks.get("retried_orch_tasks") or 0
     retry_overhead_pct = round((retried_orch / total_orch) * 100.0, 1) if total_orch > 0 else 0.0
-
-    conn.close()
 
     return {
         "workers": worker_stats,
@@ -575,6 +591,13 @@ def generate_system_insights() -> List[Dict[str, Any]]:
 def get_research_and_knowledge_metrics() -> Dict[str, Any]:
     """Calculate observatory telemetry for continuous research and persistent knowledge."""
     conn = get_db_connection()
+    try:
+        return _get_research_and_knowledge_metrics_on_conn(conn)
+    finally:
+        conn.close()
+
+
+def _get_research_and_knowledge_metrics_on_conn(conn) -> Dict[str, Any]:
     cursor = conn.cursor()
 
     # Checkpoint stats
@@ -636,8 +659,6 @@ def get_research_and_knowledge_metrics() -> Dict[str, Any]:
 
     research_efficiency = round(total_kr / max(1, searches_exec), 2) if searches_exec > 0 else round(float(total_kr), 2)
 
-    conn.close()
-
     return {
         "checkpoints": {
             "total": total_cp,
@@ -673,6 +694,13 @@ def get_research_and_knowledge_metrics() -> Dict[str, Any]:
 def get_deliverables_and_artifacts_metrics() -> Dict[str, Any]:
     """Calculate Observatory metrics for Unified Deliverables and Artifacts Management."""
     conn = get_db_connection()
+    try:
+        return _get_deliverables_and_artifacts_metrics_on_conn(conn)
+    finally:
+        conn.close()
+
+
+def _get_deliverables_and_artifacts_metrics_on_conn(conn) -> Dict[str, Any]:
     cursor = conn.cursor()
 
     cursor.execute("""
@@ -723,8 +751,6 @@ def get_deliverables_and_artifacts_metrics() -> Dict[str, Any]:
         ORDER BY storage_bytes DESC
     """)
     type_rows = [dict(r) for r in cursor.fetchall()]
-
-    conn.close()
 
     return {
         "artifacts": {

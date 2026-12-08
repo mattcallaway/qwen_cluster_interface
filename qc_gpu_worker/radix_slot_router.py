@@ -36,6 +36,10 @@ from app.services.paged_kv.manager import PagedKVManager
 GGUF_HEADER_SAMPLE_BYTES = 2 * 1024 * 1024  # First 2 MiB captures GGUF header & tokenizer/RoPE metadata
 
 
+class SlotCapacityExhaustedError(RuntimeError):
+    """Raised when all physical CUDA KV-cache slots are currently leased to active requests."""
+
+
 @dataclass
 class HardwareSlotState:
     slot_id: int
@@ -44,6 +48,8 @@ class HardwareSlotState:
     block_hashes: Tuple[str, ...] = ()
     last_used_monotonic: float = field(default_factory=time.monotonic)
     saved_snapshot_filename: Optional[str] = None
+    in_use: bool = False
+    active_request_id: Optional[str] = None
 
 
 class RadixSlotRouter:
@@ -200,6 +206,12 @@ class RadixSlotRouter:
         ns = self._build_namespace_for_tenant(eff_tenant)
 
         with self._lock:
+            free_slots = [s for s in self.slots if not s.in_use]
+            if not free_slots:
+                raise SlotCapacityExhaustedError(
+                    f"All {self.parallel_slots} hardware CUDA KV slots are currently in use."
+                )
+
             seq_id = f"gpu-{request_id}"
             kv_report = self.kv_manager.ingest_prompt(
                 sequence_id=seq_id,
@@ -213,8 +225,10 @@ class RadixSlotRouter:
 
             if not reuse_authorized:
                 self.total_cross_tenant_denials += 1
-                # Pick LRU slot and force `cache_prompt=False` so zero prior tenant KV state is reused!
-                lru_slot = min(self.slots, key=lambda s: s.last_used_monotonic)
+                # Pick LRU IDLE slot and force `cache_prompt=False` so zero prior tenant KV state is reused!
+                lru_slot = min(free_slots, key=lambda s: s.last_used_monotonic)
+                lru_slot.in_use = True
+                lru_slot.active_request_id = request_id
                 lru_slot.tenant_id = eff_tenant
                 lru_slot.tokens = ()
                 lru_slot.last_used_monotonic = time.monotonic()
@@ -228,10 +242,10 @@ class RadixSlotRouter:
                     "slot_prefix_matched_tokens": 0,
                 }
 
-            # Authorized tenant: pick the physical CUDA slot with the longest 16-token block prefix match!
+            # Authorized tenant: pick the idle physical CUDA slot with the longest 16-token block prefix match!
             best_slot: Optional[HardwareSlotState] = None
             best_match = -1
-            for s in self.slots:
+            for s in free_slots:
                 if s.tenant_id == eff_tenant and s.tokens:
                     m_len = self._shared_16token_prefix_len(s.tokens, tokens)
                     if m_len > best_match:
@@ -242,11 +256,13 @@ class RadixSlotRouter:
                 chosen = best_slot
                 slot_matched = best_match
             else:
-                # Prefer an empty slot first, otherwise LRU slot
-                empty_slots = [s for s in self.slots if not s.tokens]
-                chosen = empty_slots[0] if empty_slots else min(self.slots, key=lambda s: s.last_used_monotonic)
+                # Prefer an empty idle slot first, otherwise LRU idle slot
+                empty_slots = [s for s in free_slots if not s.tokens]
+                chosen = empty_slots[0] if empty_slots else min(free_slots, key=lambda s: s.last_used_monotonic)
                 slot_matched = 0
 
+            chosen.in_use = True
+            chosen.active_request_id = request_id
             chosen.tenant_id = eff_tenant
             chosen.last_used_monotonic = time.monotonic()
             return {
@@ -259,6 +275,15 @@ class RadixSlotRouter:
                 "slot_prefix_matched_tokens": slot_matched,
             }
 
+    def release_slot(self, slot_id: int, request_id: Optional[str] = None) -> None:
+        """Release an allocated hardware CUDA slot once generation finishes or aborts."""
+        with self._lock:
+            if 0 <= int(slot_id) < len(self.slots):
+                s = self.slots[int(slot_id)]
+                if request_id is None or s.active_request_id == request_id:
+                    s.in_use = False
+                    s.active_request_id = None
+
     def commit_completed_generation(
         self,
         *,
@@ -268,6 +293,7 @@ class RadixSlotRouter:
         tenant_id: Optional[str],
         hardware_cached_tokens: int,
         hardware_prompt_eval_tokens: int,
+        request_id: Optional[str] = None,
     ) -> None:
         """Record final prompt+completion token sequence on the physical slot & Radix tree after clean completion."""
         eff_tenant = str(tenant_id or self.primary_tenant_id).strip() or self.primary_tenant_id
@@ -277,28 +303,50 @@ class RadixSlotRouter:
             self.total_hardware_cached_tokens += max(0, int(hardware_cached_tokens))
             self.total_hardware_prompt_eval_tokens += max(0, int(hardware_prompt_eval_tokens))
 
-            if 0 <= int(slot_id) < len(self.slots) and eff_tenant == self.primary_tenant_id:
+            if 0 <= int(slot_id) < len(self.slots):
                 s = self.slots[int(slot_id)]
-                s.tenant_id = eff_tenant
-                s.tokens = tuple(full_tokens)
-                s.last_used_monotonic = time.monotonic()
-                cont_seq = f"{sequence_id}-full"
-                try:
-                    self.kv_manager.ingest_prompt(
-                        sequence_id=cont_seq,
-                        tokens=list(full_tokens),
-                        model_name=self.model_tag,
-                        namespace=ns,
-                        authority=self.authority,
-                        model_instance_id=self.model_instance_id,
-                    )
-                finally:
-                    self.kv_manager.release_sequence(cont_seq)
+                if request_id is None or s.active_request_id in (None, request_id):
+                    s.in_use = False
+                    s.active_request_id = None
+                    if eff_tenant == self.primary_tenant_id:
+                        s.tenant_id = eff_tenant
+                        s.tokens = tuple(full_tokens)
+                        s.last_used_monotonic = time.monotonic()
+                        cont_seq = f"{sequence_id}-full"
+                        try:
+                            self.kv_manager.ingest_prompt(
+                                sequence_id=cont_seq,
+                                tokens=list(full_tokens),
+                                model_name=self.model_tag,
+                                namespace=ns,
+                                authority=self.authority,
+                                model_instance_id=self.model_instance_id,
+                            )
+                        finally:
+                            self.kv_manager.release_sequence(cont_seq)
 
             self.kv_manager.release_sequence(sequence_id)
 
-    def release_aborted_generation(self, sequence_id: str) -> None:
+    def release_aborted_generation(
+        self,
+        sequence_id: str,
+        *,
+        slot_id: Optional[int] = None,
+        request_id: Optional[str] = None,
+    ) -> None:
         with self._lock:
+            if slot_id is not None and 0 <= int(slot_id) < len(self.slots):
+                s = self.slots[int(slot_id)]
+                if request_id is None or s.active_request_id in (None, request_id):
+                    s.in_use = False
+                    s.active_request_id = None
+            else:
+                inferred_req = request_id or (sequence_id[4:] if sequence_id.startswith("gpu-") else None)
+                if inferred_req:
+                    for s in self.slots:
+                        if s.active_request_id == inferred_req:
+                            s.in_use = False
+                            s.active_request_id = None
             self.kv_manager.release_sequence(sequence_id)
 
     def get_status_metrics(self) -> Dict[str, Any]:

@@ -60,6 +60,11 @@ def test_migration_and_backup_robustness():
     conn.execute("PRAGMA busy_timeout=5000")
     create_baseline_schema(conn)
     apply_migrations(conn)
+    # Simulate pre-M24 schema baseline so `install_proposal_schema` genuinely installs `software_review_items` under live load
+    conn.execute("DROP TRIGGER IF EXISTS trg_software_review_items_no_update")
+    conn.execute("DROP TRIGGER IF EXISTS trg_software_review_items_no_delete")
+    conn.execute("DROP TABLE IF EXISTS software_review_items")
+    conn.commit()
 
     # 2. Insert representative business data into baseline and migrated tables
     now_iso = "2026-10-28T02:00:00Z"
@@ -274,10 +279,11 @@ def test_migration_and_backup_robustness():
     }
     conn.close()
 
-    evidence_file = Path(r"C:\Users\Matt C\.gemini\antigravity-ide\scratch\qwen-collective-integration\docs\verified-work\evidence\migration-robustness-trial.json")
-    evidence_file.parent.mkdir(parents=True, exist_ok=True)
+    evidence_file = temp_dir / "migration-robustness-trial.json"
     evidence_file.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-    print(f"Migration robustness trial passed: {metrics}")
+    assert evidence_file.is_file()
+    import shutil
+    shutil.rmtree(temp_dir, ignore_errors=True)
 
 if __name__ == '__main__':
     test_migration_and_backup_robustness()

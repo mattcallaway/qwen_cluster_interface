@@ -4,7 +4,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from app.database import get_db_connection, db_transaction
+from app.database import db_connection, get_db_connection, db_transaction
 from app.services.projects import ValidationError, NotFound
 
 logger = logging.getLogger("qwen_collective.tasks")
@@ -148,11 +148,10 @@ def create_task(
     return get_task_by_id(task_id) # type: ignore
 
 def get_task_by_id(task_id: str) -> Optional[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
-    row = cursor.fetchone()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+        row = cursor.fetchone()
     if not row:
         return None
     d = dict(row)
@@ -165,14 +164,13 @@ def get_task_by_id(task_id: str) -> Optional[Dict[str, Any]]:
     return d
 
 def get_all_tasks(limit: int = 50, status_filter: Optional[str] = None) -> List[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    if status_filter and status_filter in VALID_STATUSES:
-        cursor.execute("SELECT * FROM tasks WHERE status = ? ORDER BY created_at DESC LIMIT ?", (status_filter, limit))
-    else:
-        cursor.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,))
-    rows = cursor.fetchall()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        if status_filter and status_filter in VALID_STATUSES:
+            cursor.execute("SELECT * FROM tasks WHERE status = ? ORDER BY created_at DESC LIMIT ?", (status_filter, limit))
+        else:
+            cursor.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,))
+        rows = cursor.fetchall()
     
     results = []
     for r in rows:
@@ -196,12 +194,11 @@ def approve_task(task_id: str) -> bool:
         return False
     if validate_project_task_dispatch(task):
         return False
-    conn = get_db_connection()
     now = datetime.now(timezone.utc).isoformat()
-    conn.execute("UPDATE tasks SET status = 'queued', updated_at = ? WHERE id = ? AND status = 'awaiting_approval'",
-                 (now, task_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("UPDATE tasks SET status = 'queued', updated_at = ? WHERE id = ? AND status = 'awaiting_approval'",
+                     (now, task_id))
+        conn.commit()
     return True
 
 
@@ -215,12 +212,11 @@ def submit_task_for_approval(task_id: str) -> List[str]:
     problems = validate_project_task_dispatch(task)
     if problems:
         return problems
-    conn = get_db_connection()
     now = datetime.now(timezone.utc).isoformat()
-    conn.execute("UPDATE tasks SET status = 'awaiting_approval', approval_required = 1, updated_at = ? "
-                 "WHERE id = ? AND status = 'draft'", (now, task_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("UPDATE tasks SET status = 'awaiting_approval', approval_required = 1, updated_at = ? "
+                     "WHERE id = ? AND status = 'draft'", (now, task_id))
+        conn.commit()
     return []
 
 
@@ -234,36 +230,33 @@ def get_project_tasks(project_id: str) -> List[Dict[str, Any]]:
 
 def cancel_task(task_id: str) -> bool:
     """Cancel a task."""
-    conn = get_db_connection()
     now = datetime.now(timezone.utc).isoformat()
-    conn.execute("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ? AND status NOT IN ('completed', 'cancelled')", (now, task_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ? AND status NOT IN ('completed', 'cancelled')", (now, task_id))
+        conn.commit()
     return True
 
 def update_task_progress(task_id: str, status: str, result_data: Optional[Dict[str, Any]] = None, error_details: Optional[str] = None):
-    conn = get_db_connection()
     now = datetime.now(timezone.utc).isoformat()
     res_str = json.dumps(result_data) if result_data is not None else None
-    conn.execute("""
-    UPDATE tasks SET
-        status = ?,
-        result_data_json = COALESCE(?, result_data_json),
-        error_details = ?,
-        attempt_count = attempt_count + CASE WHEN ? = 'running' THEN 1 ELSE 0 END,
-        updated_at = ?
-    WHERE id = ? AND status != 'cancelled'
-    """, (status, res_str, error_details, status, now, task_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("""
+        UPDATE tasks SET
+            status = ?,
+            result_data_json = COALESCE(?, result_data_json),
+            error_details = ?,
+            attempt_count = attempt_count + CASE WHEN ? = 'running' THEN 1 ELSE 0 END,
+            updated_at = ?
+        WHERE id = ? AND status != 'cancelled'
+        """, (status, res_str, error_details, status, now, task_id))
+        conn.commit()
 
 def get_task_counts() -> Dict[str, int]:
     """Return task counts by status."""
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT status, count(*) as count FROM tasks GROUP BY status")
-    rows = cursor.fetchall()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT status, count(*) as count FROM tasks GROUP BY status")
+        rows = cursor.fetchall()
     counts = {s: 0 for s in VALID_STATUSES}
     for r in rows:
         counts[r["status"]] = r["count"]

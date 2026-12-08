@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.config import settings
-from app.database import db_transaction, get_db_connection
+from app.database import db_connection, db_transaction, get_db_connection
 from app.services import deliverables as deliv_svc
 from app.services import knowledge_meta as km_svc
 from app.services import metrics as met_svc
@@ -50,7 +50,7 @@ def calculate_model_calibration(project_id: Optional[str] = None) -> Dict[str, A
       2. Forecasting error (mean absolute error, percentage error, accuracy score)
       3. Calibration assessment category
     """
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         # 1. Proposal statistics
         if project_id:
             props = conn.execute(
@@ -173,7 +173,7 @@ def record_deliverable_evaluation(
     eval_id = f"deval_{uuid.uuid4().hex[:12]}"
 
     # Verify deliverable exists
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         deliv = conn.execute("SELECT * FROM deliverables WHERE id = ?", (deliverable_id,)).fetchone()
         if not deliv:
             raise proj_svc.NotFound("Deliverable not found.")
@@ -214,7 +214,7 @@ def record_deliverable_evaluation(
 
 def get_deliverable_evaluation(evaluation_id: str) -> Dict[str, Any]:
     """Retrieve deliverable evaluation by ID."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM deliverable_evaluations WHERE id = ?", (evaluation_id,)).fetchone()
         if not row:
             raise proj_svc.NotFound("Deliverable evaluation not found.")
@@ -223,7 +223,7 @@ def get_deliverable_evaluation(evaluation_id: str) -> Dict[str, Any]:
 
 def list_deliverable_evaluations(project_id: str, deliverable_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """List evaluations for a project or specific deliverable."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         if deliverable_id:
             rows = conn.execute(
                 """
@@ -265,7 +265,7 @@ def search_cross_project_lessons(
     clean_q = (query or "").strip().lower()
     results: List[Dict[str, Any]] = []
 
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         # 1. Published retrospectives across other projects
         if current_project_id:
             retros = conn.execute(
@@ -354,7 +354,7 @@ def create_retrospective(
     now = _now()
     perf_json = json.dumps(model_performance_summary or {})
 
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         proj = conn.execute("SELECT id FROM projects WHERE id = ?", (project_id,)).fetchone()
         if not proj:
             raise proj_svc.NotFound("Project not found.")
@@ -404,7 +404,7 @@ def create_retrospective(
 
 def get_retrospective(retrospective_id: str) -> Dict[str, Any]:
     """Retrieve retrospective by ID with parsed JSON."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM project_retrospectives WHERE id = ?", (retrospective_id,)).fetchone()
         if not row:
             raise proj_svc.NotFound("Retrospective not found.")
@@ -418,7 +418,7 @@ def get_retrospective(retrospective_id: str) -> Dict[str, Any]:
 
 def list_retrospectives(project_id: str) -> List[Dict[str, Any]]:
     """List all retrospectives for a project."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         rows = conn.execute(
             "SELECT * FROM project_retrospectives WHERE project_id = ? ORDER BY created_at DESC",
             (project_id,)
@@ -553,7 +553,7 @@ def publish_project_retrospective(
     write_note_atomic(vault_path, md_content)
 
     # 3. Register or update knowledge metadata and relations
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         existing_km = conn.execute("SELECT id FROM knowledge_metadata WHERE note_path = ?", (vault_path,)).fetchone()
 
     if not existing_km:
@@ -587,7 +587,7 @@ def publish_project_retrospective(
 {retro['recommendations']}
 """
         write_note_atomic(coll_path, coll_content)
-        with get_db_connection() as conn:
+        with db_connection() as conn:
             existing_coll = conn.execute("SELECT id FROM knowledge_metadata WHERE note_path = ?", (coll_path,)).fetchone()
         if not existing_coll:
             coll_km = km_svc.register_existing_note(

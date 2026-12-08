@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import settings
-from app.database import db_transaction, get_db_connection
+from app.database import db_connection, db_transaction, get_db_connection
 from app.services import knowledge_meta as km_svc
 from app.services.node_health import effective_health
 from app.services.knowledge import write_note_atomic
@@ -354,7 +354,7 @@ def register_or_update_node(
 
 def get_node(node_id: str) -> Optional[Dict[str, Any]]:
     """Retrieve an infrastructure node with parsed JSON lists."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM infrastructure_nodes WHERE id = ?", (node_id,)).fetchone()
         if not row:
             return None
@@ -370,7 +370,7 @@ def get_node(node_id: str) -> Optional[Dict[str, Any]]:
 
 def list_nodes(role: Optional[str] = None, include_retired: bool = False) -> List[Dict[str, Any]]:
     """List infrastructure nodes ordered by role and name, excluding retired fixtures by default."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         retired_filter = "" if include_retired else "WHERE notes NOT LIKE '[RETIRED%'"
         if role:
             clause = f"WHERE role = ? {'AND notes NOT LIKE \"[RETIRED%\"' if not include_retired else ''}"
@@ -488,7 +488,7 @@ def register_capability(
 
 def get_capability(capability_id: str) -> Optional[Dict[str, Any]]:
     """Retrieve capability details with parsed JSON fields."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("""
             SELECT c.*, n.name as node_name, n.role as node_role, n.health_status as node_health
             FROM infrastructure_capabilities c
@@ -535,7 +535,7 @@ def list_capabilities(
 
     query += " ORDER BY c.category ASC, c.name ASC"
 
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         rows = conn.execute(query, params).fetchall()
         results = []
         for r in rows:
@@ -698,7 +698,7 @@ def discover_node_capabilities(node_id: str) -> Dict[str, Any]:
     else:
         # Remote node discovery (read-only health / capability probe)
         # Check endpoint reachability if endpoint exists
-        with get_db_connection() as conn:
+        with db_connection() as conn:
             vps_row = conn.execute("SELECT * FROM vps_nodes WHERE id = ?", (node_id,)).fetchone()
 
         if vps_row and vps_row["endpoint_url"]:
@@ -882,13 +882,13 @@ def record_discrepancy(
                 ) VALUES (?, ?, ?, ?, ?, ?, 'detected', ?)
             """, (recon_id, node_id, capability_id, discrepancy_type, description, severity, now))
 
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         return dict(conn.execute("SELECT * FROM infrastructure_reconciliations WHERE id = ?", (recon_id,)).fetchone())
 
 
 def list_reconciliations(status: Optional[str] = "detected") -> List[Dict[str, Any]]:
     """List architecture drift records."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         if status:
             rows = conn.execute("""
                 SELECT r.*, n.name as node_name, c.name as capability_name
@@ -1142,7 +1142,7 @@ def sync_architecture_knowledge(author: str = "system") -> str:
 
     write_note_atomic(vault_path, md_content)
 
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         existing = conn.execute("SELECT id FROM knowledge_metadata WHERE note_path = ?", (vault_path,)).fetchone()
 
     if not existing:

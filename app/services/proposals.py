@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from app.database import db_transaction, get_db_connection
+from app.database import db_connection, db_transaction, get_db_connection
 from app.services import deliverables as deliv_svc
 from app.services import metrics as met_svc
 from app.services import projects as proj_svc
@@ -92,7 +92,7 @@ def create_proposal(
 
 def get_proposal(proposal_id: str) -> Dict[str, Any]:
     """Retrieve proposal record by ID with parsed JSON data."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM project_proposals WHERE id = ?", (proposal_id,)).fetchone()
         if not row:
             raise proj_svc.NotFound("Proposal not found.")
@@ -110,7 +110,7 @@ def list_project_proposals(
     proposal_type: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """List proposals for a project, optionally filtered by status or type."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         query = "SELECT * FROM project_proposals WHERE project_id = ?"
         params: List[Any] = [project_id]
 
@@ -157,7 +157,7 @@ def review_proposal(
     clean_notes = (review_notes or "").strip()
 
     # Read proposal first
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM project_proposals WHERE id = ?", (proposal_id,)).fetchone()
         if not row:
             raise proj_svc.NotFound("Proposal not found.")

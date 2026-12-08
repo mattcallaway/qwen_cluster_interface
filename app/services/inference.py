@@ -4,7 +4,7 @@ import uuid
 import httpx
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
-from app.database import get_db_connection
+from app.database import db_connection, get_db_connection
 
 logger = logging.getLogger("qwen_collective.inference")
 
@@ -184,20 +184,18 @@ async def test_inference_endpoint(backend_type: str, endpoint_url: str, api_key:
         return False, None, f"Endpoint probe failed: {str(e)}"
 
 def get_all_backends() -> List[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM inference_backends ORDER BY priority ASC, created_at ASC")
-    rows = cursor.fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM inference_backends ORDER BY priority ASC, created_at ASC")
+        rows = cursor.fetchall()
+        return [dict(r) for r in rows]
 
 def get_active_backend() -> Optional[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM inference_backends WHERE is_active = 1 AND status = 'ready' ORDER BY priority ASC, created_at ASC LIMIT 1")
-    row = cursor.fetchone()
-    conn.close()
-    return dict(row) if row else None
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM inference_backends WHERE is_active = 1 AND status = 'ready' ORDER BY priority ASC, created_at ASC LIMIT 1")
+        row = cursor.fetchone()
+        return dict(row) if row else None
 
 def get_ordered_backends(target_tier: Optional[str] = None) -> List[Dict[str, Any]]:
     """
@@ -205,12 +203,11 @@ def get_ordered_backends(target_tier: Optional[str] = None) -> List[Dict[str, An
     If target_tier is specified, backends in that tier are placed first,
     followed by fallback backends in other tiers.
     """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM inference_backends WHERE is_active = 1 ORDER BY priority ASC, created_at ASC")
-    rows = cursor.fetchall()
-    conn.close()
-    all_backends = [dict(r) for r in rows]
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM inference_backends WHERE is_active = 1 ORDER BY priority ASC, created_at ASC")
+        rows = cursor.fetchall()
+        all_backends = [dict(r) for r in rows]
 
     if not target_tier:
         return all_backends
@@ -262,39 +259,36 @@ def update_backend_tier_priority(
     timeout_seconds: float = 30.0,
     description: Optional[str] = None
 ) -> None:
-    conn = get_db_connection()
-    conn.execute("""
-    UPDATE inference_backends
-    SET tier = ?,
-        priority = ?,
-        is_active = ?,
-        timeout_seconds = ?,
-        description = COALESCE(?, description)
-    WHERE id = ?
-    """, (tier, priority, is_active, timeout_seconds, description, backend_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("""
+        UPDATE inference_backends
+        SET tier = ?,
+            priority = ?,
+            is_active = ?,
+            timeout_seconds = ?,
+            description = COALESCE(?, description)
+        WHERE id = ?
+        """, (tier, priority, is_active, timeout_seconds, description, backend_id))
+        conn.commit()
 
 def update_backend_status(backend_id: str, status: str, model_name: Optional[str] = None, error_details: Optional[str] = None):
-    conn = get_db_connection()
     now = datetime.now(timezone.utc).isoformat()
-    conn.execute("""
-    UPDATE inference_backends SET
-        status = ?,
-        model_name = COALESCE(?, model_name),
-        error_details = ?,
-        last_checked_at = ?
-    WHERE id = ?
-    """, (status, model_name, error_details, now, backend_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("""
+        UPDATE inference_backends SET
+            status = ?,
+            model_name = COALESCE(?, model_name),
+            error_details = ?,
+            last_checked_at = ?
+        WHERE id = ?
+        """, (status, model_name, error_details, now, backend_id))
+        conn.commit()
 
 def get_all_distributed_groups() -> List[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM distributed_groups ORDER BY created_at DESC")
-    rows = cursor.fetchall()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM distributed_groups ORDER BY created_at DESC")
+        rows = cursor.fetchall()
     results = []
     for r in rows:
         d = dict(r)
@@ -306,11 +300,10 @@ def get_all_distributed_groups() -> List[Dict[str, Any]]:
     return results
 
 def get_distributed_group_by_id(group_id: str) -> Optional[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM distributed_groups WHERE id = ?", (group_id,))
-    row = cursor.fetchone()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM distributed_groups WHERE id = ?", (group_id,))
+        row = cursor.fetchone()
     if not row:
         return None
     d = dict(row)
@@ -332,21 +325,20 @@ def create_distributed_group(
 ) -> str:
     group_id = f"dist-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-    INSERT INTO distributed_groups (
-        id, name, coordinator_machine_id, backend_type,
-        model_file, context_window, runtime_parameters,
-        rpc_endpoints_json, status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready_for_testing', ?, ?, ?)
-    """, (
-        group_id, name.strip(), coordinator_machine_id, backend_type.strip(), model_file.strip(),
-        context_window, runtime_parameters.strip(), json.dumps(rpc_endpoints),
-        notes.strip(), now, now
-    ))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+        INSERT INTO distributed_groups (
+            id, name, coordinator_machine_id, backend_type,
+            model_file, context_window, runtime_parameters,
+            rpc_endpoints_json, status, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready_for_testing', ?, ?, ?)
+        """, (
+            group_id, name.strip(), coordinator_machine_id, backend_type.strip(), model_file.strip(),
+            context_window, runtime_parameters.strip(), json.dumps(rpc_endpoints),
+            notes.strip(), now, now
+        ))
+        conn.commit()
     return group_id
 
 def generate_distributed_launch_command(group: Dict[str, Any]) -> str:
@@ -403,29 +395,27 @@ def add_benchmark_result(
 ):
     """Store genuine benchmark results."""
     now = datetime.now(timezone.utc).isoformat()
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-    INSERT INTO benchmarks (
-        group_or_backend_name, model_name, quantization,
-        context_length, machines_involved, prompt_tokens_sec,
-        gen_tokens_sec, memory_usage_mb, notes, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        group_or_backend_name, model_name, quantization,
-        context_length, machines_involved, prompt_tokens_sec,
-        gen_tokens_sec, memory_usage_mb, notes, now
-    ))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+        INSERT INTO benchmarks (
+            group_or_backend_name, model_name, quantization,
+            context_length, machines_involved, prompt_tokens_sec,
+            gen_tokens_sec, memory_usage_mb, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            group_or_backend_name, model_name, quantization,
+            context_length, machines_involved, prompt_tokens_sec,
+            gen_tokens_sec, memory_usage_mb, notes, now
+        ))
+        conn.commit()
 
 def get_benchmarks() -> List[Dict[str, Any]]:
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM benchmarks ORDER BY created_at DESC LIMIT 50")
-    rows = cursor.fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM benchmarks ORDER BY created_at DESC LIMIT 50")
+        rows = cursor.fetchall()
+        return [dict(r) for r in rows]
 
 async def send_chat_completion(
     messages: List[Dict[str, str]],

@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.database import get_db_connection
+from app.database import db_connection, get_db_connection
 from app.services import deliverables as deliv_svc
 from app.services import knowledge_meta as km_svc
 from app.services import metrics as met_svc
@@ -149,7 +149,7 @@ def build_project_context_packet(
     # Priority 4: Verified Deliverables and Decisions
     # Load artifact metadata for this project to retrieve deliverable outputs and referenced files
     proj_artifacts = []
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         try:
             art_rows = conn.execute(
                 "SELECT id, filename, mime_type, size_bytes, storage_path, provenance, validation_state FROM artifact_metadata WHERE project_id = ?",
@@ -334,7 +334,7 @@ def build_project_context_packet(
     cross_lines = ["### Cross-Project Reusable Lessons & Collective Memory"]
     collective_items = km_svc.list_collective_knowledge()
     # Also find tasks across system with reusable lessons
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         task_lessons = conn.execute(
             """
             SELECT e.reusable_lessons, e.attempted, t.title, t.project_id

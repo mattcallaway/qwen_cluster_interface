@@ -19,7 +19,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.database import db_transaction, get_db_connection
+from app.database import db_connection, db_transaction, get_db_connection
 from app.services.projects import NotFound, ValidationError, NAME_MAX, TEXT_MAX
 
 METRIC_TYPES = [
@@ -160,7 +160,7 @@ def define_metric(
 
 def get_metric(metric_id: str) -> Dict[str, Any]:
     """Retrieve metric definition by ID."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM project_metrics WHERE id = ?", (metric_id,)).fetchone()
         if not row:
             raise NotFound("Metric not found.")
@@ -173,7 +173,7 @@ def list_project_metrics(
     include_archived: bool = False
 ) -> List[Dict[str, Any]]:
     """List metrics for a project, optionally filtered by path."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         query = "SELECT * FROM project_metrics WHERE project_id = ?"
         params: List[Any] = [project_id]
 
@@ -462,7 +462,7 @@ def record_observation_correction(
 
 def get_observation(observation_id: str) -> Dict[str, Any]:
     """Retrieve an observation record by ID."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM metric_observations WHERE id = ?", (observation_id,)).fetchone()
         if not row:
             raise NotFound("Observation not found.")
@@ -518,7 +518,7 @@ def list_metric_observations(
     If include_superseded is False, any observation whose ID is referenced
     by another observation's supersedes_id is filtered out.
     """
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         query = "SELECT * FROM metric_observations WHERE metric_id = ?"
         params: List[Any] = [metric_id]
 
@@ -658,7 +658,7 @@ def record_forecast(
 
 def get_forecast(forecast_id: str) -> Dict[str, Any]:
     """Retrieve forecast record by ID."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM path_forecasts WHERE id = ?", (forecast_id,)).fetchone()
         if not row:
             raise NotFound("Forecast not found.")
@@ -670,7 +670,7 @@ def list_path_forecasts(
     path_id: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """List all versioned forecasts for a metric (and optional path) in version order."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         if path_id:
             query = "SELECT * FROM path_forecasts WHERE metric_id = ? AND path_id = ? ORDER BY version ASC"
             params = [metric_id, path_id]
@@ -977,7 +977,7 @@ def evaluate_forecast(
 
 def get_forecast_evaluation(evaluation_id: str) -> Dict[str, Any]:
     """Retrieve a forecast evaluation record by ID."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         row = conn.execute("SELECT * FROM forecast_evaluations WHERE id = ?", (evaluation_id,)).fetchone()
         if not row:
             raise NotFound("Forecast evaluation not found.")
@@ -989,7 +989,7 @@ def list_forecast_evaluations(
     path_id: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """List historical forecast evaluations."""
-    with get_db_connection() as conn:
+    with db_connection() as conn:
         query = "SELECT * FROM forecast_evaluations WHERE 1=1"
         params: List[Any] = []
         if metric_id:

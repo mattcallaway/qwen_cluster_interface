@@ -20,6 +20,25 @@ def get_db_connection(timeout: float = 30.0) -> sqlite3.Connection:
 
 
 @contextmanager
+def db_connection(timeout: float = 30.0) -> Iterator[sqlite3.Connection]:
+    """Yield a configured SQLite connection, committing on clean exit, rolling back on error, and ALWAYS closing."""
+    conn = get_db_connection(timeout=timeout)
+    try:
+        yield conn
+        if conn.in_transaction:
+            conn.commit()
+    except Exception:
+        if conn.in_transaction:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        raise
+    finally:
+        conn.close()
+
+
+@contextmanager
 def db_transaction() -> Iterator[sqlite3.Connection]:
     """Yield a connection inside BEGIN IMMEDIATE; commit on success, roll back on any error."""
     conn = get_db_connection()
@@ -56,6 +75,14 @@ def create_baseline_schema(conn: Optional[sqlite3.Connection] = None):
     own_conn = conn is None
     if own_conn:
         conn = get_db_connection()
+    try:
+        _create_baseline_schema_on_conn(conn)
+    finally:
+        if own_conn:
+            conn.close()
+
+
+def _create_baseline_schema_on_conn(conn: sqlite3.Connection):
     cursor = conn.cursor()
     
     # 1. Users table for authentication
@@ -256,5 +283,3 @@ def create_baseline_schema(conn: Optional[sqlite3.Connection] = None):
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_login_attempts ON login_attempts(key_type, key_value, attempt_time);")
     
     conn.commit()
-    if own_conn:
-        conn.close()

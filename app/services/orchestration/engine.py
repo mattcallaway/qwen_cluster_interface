@@ -396,8 +396,26 @@ def tick_all() -> int:
     return len(ids)
 
 
+_RUN_LOCKS_GUARD = threading.Lock()
+_RUN_LOCKS: Dict[str, threading.RLock] = {}
+
+
+def _get_run_lock(run_id: str) -> threading.RLock:
+    with _RUN_LOCKS_GUARD:
+        lk = _RUN_LOCKS.get(run_id)
+        if lk is None:
+            lk = threading.RLock()
+            _RUN_LOCKS[run_id] = lk
+        return lk
+
+
 def tick(run_id: str, manual: bool = False) -> Dict[str, Any]:
     """One idempotent pass. Safe to call repeatedly and after a restart (all state is in the database)."""
+    with _get_run_lock(run_id):
+        return _tick_locked(run_id, manual=manual)
+
+
+def _tick_locked(run_id: str, manual: bool = False) -> Dict[str, Any]:
     run = get_run(run_id)
     st = run["state"]
     if st in ("PLANNING", "REPLANNING"):
@@ -794,7 +812,8 @@ def _dispatch(run: Dict[str, Any], nodes: List[Dict[str, Any]], manual: bool) ->
             _dispatch_one(run, ot, action, node, model)
         except Exception as e:
             logger.exception("dispatch failed")
-            _open_attempt(ot, node["id"], model, None)
+            if _fresh(ot["id"])["state"] == "pending":
+                _open_attempt(ot, node["id"], model, None)
             _fail(run, _fresh(ot["id"]), "sandbox_rejection" if isinstance(e, ValidationError) else "task_execution_failure", str(e)[:400])
             continue
         in_flight += 1
@@ -856,6 +875,43 @@ def _note_waiting(run, ot, nodes, reasons) -> None:
         _fail(run, _fresh(ot["id"]), "worker_unavailable", f"no worker available for {WAIT_FOR_WORKER_LIMIT_S}s: {msg}")
 
 
+def _claim_pending_attempt(ot: Dict[str, Any], node_id: Optional[str], model: Optional[str]) -> Optional[int]:
+    """Atomically transition an orchestration task from 'pending' -> 'dispatched' via DB CAS."""
+    timeout_s = ot.get("timeout_seconds") or 600
+    deadline_iso = (now_dt() + timedelta(seconds=timeout_s + INFLIGHT_GRACE_S)).isoformat()
+    init_eval = {"deadline_at": deadline_iso, "timeout_seconds": timeout_s}
+    ts = now_iso()
+    with db_transaction() as c:
+        cur = c.execute(
+            """UPDATE orchestration_tasks
+                  SET attempts = attempts + 1,
+                      state = 'dispatched',
+                      dispatched_node = ?,
+                      dispatched_model = ?,
+                      dispatched_at = ?,
+                      updated_at = ?
+                WHERE id = ? AND state = 'pending'""",
+            (node_id, model, ts, ts, ot["id"]),
+        )
+        if cur.rowcount != 1:
+            return None
+        n = c.execute("SELECT attempts FROM orchestration_tasks WHERE id=?", (ot["id"],)).fetchone()["attempts"]
+        c.execute(
+            "INSERT OR IGNORE INTO orchestration_attempts (id, orch_task_id, attempt_number, task_id, node_id, model, started_at, evaluation_json) VALUES (?,?,?,?,?,?,?,?)",
+            (new_id("att"), ot["id"], n, None, node_id, model, ts, jdump(init_eval)),
+        )
+    return int(n)
+
+
+def _bind_claimed_attempt_task(orch_task_id: str, attempt_number: int, task_id: str) -> None:
+    with db_transaction() as c:
+        c.execute("UPDATE orchestration_tasks SET current_task_id = ? WHERE id = ?", (task_id, orch_task_id))
+        c.execute(
+            "UPDATE orchestration_attempts SET task_id = ? WHERE orch_task_id = ? AND attempt_number = ?",
+            (task_id, orch_task_id, attempt_number),
+        )
+
+
 def _open_attempt(ot: Dict[str, Any], node_id: Optional[str], model: Optional[str], task_id: Optional[str]) -> int:
     timeout_s = ot.get("timeout_seconds") or 600
     deadline_iso = (now_dt() + timedelta(seconds=timeout_s + INFLIGHT_GRACE_S)).isoformat()
@@ -890,7 +946,10 @@ def _accepted_inputs(run_id: str, keys: List[str]) -> Dict[str, Dict[str, Any]]:
 
 
 def _dispatch_one(run, ot, action, node, model) -> None:
-    attempt = ot["attempts"] + 1
+    claimed_attempt = _claim_pending_attempt(ot, node["id"], model)
+    if claimed_attempt is None:
+        return
+    attempt = claimed_attempt
     ctx = _task_context(run, ot, action)
     key = f"orch:{ot['id']}:{attempt}"
     if action["type"] == "inference":
@@ -972,7 +1031,7 @@ def _dispatch_one(run, ot, action, node, model) -> None:
             raise ValidationError(f"Underlying task could not be queued (status {t['status']}).")
         task_id = t["id"]
         telemetry.record_usage(run["id"], tasks=1)
-    _open_attempt(ot, node["id"], model, task_id)
+    _bind_claimed_attempt_task(ot["id"], attempt, task_id)
     record_event(run["id"], "task_dispatched", "orchestrator", f"{ot['plan_key']} -> {node['id']}" + (f" ({model})" if model else ""),
                  task_id=ot["id"], detail={"underlying_task": task_id, "attempt": attempt, "node": node["id"], "model": model})
 
@@ -1375,7 +1434,10 @@ def _dispatch_controller_step(run: Dict[str, Any], ot: Dict[str, Any], action: D
     - Offloads execution to bounded background thread pool.
     - Applies cryptographic/attempt fencing verification before committing results.
     """
-    attempt = _open_attempt(ot, "controller-local", None, None)
+    claimed_attempt = _claim_pending_attempt(ot, "controller-local", None)
+    if claimed_attempt is None:
+        return
+    attempt = claimed_attempt
     ot_fresh = _fresh(ot["id"])
     record_event(run["id"], "task_dispatched", "orchestrator", f"{ot['plan_key']} -> controller-local (async={not sync})",
                  task_id=ot["id"], detail={"attempt": attempt, "node": "controller-local", "async": not sync})

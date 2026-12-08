@@ -289,15 +289,17 @@ def test_mutant_kill_self_repair_loop_and_atomic_multifile_rollback(tmp_path: Pa
 # 4. Strict No-Host-Execution Containment Invariant
 # ---------------------------------------------------------------------------
 
-def test_no_host_execution_when_qwen_laptop_unreachable(tmp_path: Path):
+def test_no_host_execution_when_qwen_laptop_unreachable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     ws = tmp_path / "held_repo"
     ws.mkdir()
+    unreachable_test_host = "198.51.100.254"  # RFC 5737 TEST-NET-2 unreachable non-loopback host
+    monkeypatch.setenv("QC_STUDIO_ALLOWED_SANDBOX_HOSTS", unreachable_test_host)
     files = MULTIFILE_DISCOUNT_SOURCE + [{"path": "tests/test_checkout.py", "content": STRONG_CHECKOUT_TEST}]
     run = studio_svc.create_studio_run(
         title="Held When Laptop Offline",
         workspace_root=str(ws),
         proposed_files=files,
-        sandbox_host="127.0.0.254",  # Unreachable host
+        sandbox_host=unreachable_test_host,
     )
     res = studio_svc.verify_studio_run(run["id"])
     assert res["status"] == "held_sandbox_unavailable"

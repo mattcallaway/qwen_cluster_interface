@@ -77,36 +77,38 @@ class ResearchTelemetryService:
 
         try:
             conn = get_db_connection()
-            cursor = conn.cursor()
-            # If research_provider_status or research_budgets updates apply, record them
-            if provider:
-                now_str = _now_iso()
-                is_avail = 1 if status == "success" else 0
-                cursor.execute(
-                    """
-                    INSERT INTO research_provider_status (
-                        provider_name, is_available, consecutive_failures, last_error, last_success_at, total_queries, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(provider_name) DO UPDATE SET
-                        is_available = excluded.is_available,
-                        consecutive_failures = CASE WHEN excluded.is_available = 1 THEN 0 ELSE research_provider_status.consecutive_failures + 1 END,
-                        last_error = excluded.last_error,
-                        last_success_at = CASE WHEN excluded.is_available = 1 THEN excluded.last_success_at ELSE research_provider_status.last_success_at END,
-                        total_queries = research_provider_status.total_queries + 1,
-                        updated_at = excluded.updated_at
-                    """,
-                    (
-                        provider,
-                        is_avail,
-                        0 if is_avail == 1 else 1,
-                        None if is_avail == 1 else f"Status: {status}",
-                        now_str if is_avail == 1 else None,
-                        1,
-                        now_str,
-                    ),
-                )
-            conn.commit()
-            conn.close()
+            try:
+                cursor = conn.cursor()
+                # If research_provider_status or research_budgets updates apply, record them
+                if provider:
+                    now_str = _now_iso()
+                    is_avail = 1 if status == "success" else 0
+                    cursor.execute(
+                        """
+                        INSERT INTO research_provider_status (
+                            provider_name, is_available, consecutive_failures, last_error, last_success_at, total_queries, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(provider_name) DO UPDATE SET
+                            is_available = excluded.is_available,
+                            consecutive_failures = CASE WHEN excluded.is_available = 1 THEN 0 ELSE research_provider_status.consecutive_failures + 1 END,
+                            last_error = excluded.last_error,
+                            last_success_at = CASE WHEN excluded.is_available = 1 THEN excluded.last_success_at ELSE research_provider_status.last_success_at END,
+                            total_queries = research_provider_status.total_queries + 1,
+                            updated_at = excluded.updated_at
+                        """,
+                        (
+                            provider,
+                            is_avail,
+                            0 if is_avail == 1 else 1,
+                            None if is_avail == 1 else f"Status: {status}",
+                            now_str if is_avail == 1 else None,
+                            1,
+                            now_str,
+                        ),
+                    )
+                conn.commit()
+            finally:
+                conn.close()
         except Exception as e:
             logger.warning("Failed to record provider telemetry to DB: %s", e)
 

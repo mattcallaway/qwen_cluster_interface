@@ -216,47 +216,51 @@ def index_single_note(rel_path: str, content: str):
     now = datetime.now(timezone.utc).isoformat()
     
     conn = get_db_connection()
-    cursor = conn.cursor()
-    # Remove existing entry if any
-    cursor.execute("DELETE FROM knowledge_fts WHERE path = ?", (rel_path,))
-    # Insert new FTS entry
-    cursor.execute("""
-    INSERT INTO knowledge_fts (path, title, category, content, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-    """, (rel_path, title, category, f"{title}\n{parsed['body']}", now))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        # Remove existing entry if any
+        cursor.execute("DELETE FROM knowledge_fts WHERE path = ?", (rel_path,))
+        # Insert new FTS entry
+        cursor.execute("""
+        INSERT INTO knowledge_fts (path, title, category, content, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        """, (rel_path, title, category, f"{title}\n{parsed['body']}", now))
+        conn.commit()
+    finally:
+        conn.close()
 
 def rebuild_knowledge_index() -> int:
     """Full rebuild of SQLite FTS5 knowledge index."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM knowledge_fts;")
-    
-    count = 0
-    now = datetime.now(timezone.utc).isoformat()
-    base_res = settings.knowledge_dir.resolve()
-    for cat in get_knowledge_categories():
-        cat_dir = base_res / cat
-        if not cat_dir.exists() or cat_dir.is_symlink():
-            continue
-        for file in _iter_vault_markdown(cat_dir, base_resolved=base_res):
-            try:
-                rel_path = file.relative_to(base_res).as_posix()
-                with open(file, "r", encoding="utf-8", errors="replace") as f:
-                    content = f.read()
-                parsed = parse_frontmatter(content)
-                title = parsed["meta"].get("title") or file.stem.replace("_", " ").replace("-", " ").title()
-                cursor.execute("""
-                INSERT INTO knowledge_fts (path, title, category, content, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-                """, (rel_path, title, cat, f"{title}\n{parsed['body']}", now))
-                count += 1
-            except Exception:
-                pass
-                
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM knowledge_fts;")
+        
+        count = 0
+        now = datetime.now(timezone.utc).isoformat()
+        base_res = settings.knowledge_dir.resolve()
+        for cat in get_knowledge_categories():
+            cat_dir = base_res / cat
+            if not cat_dir.exists() or cat_dir.is_symlink():
+                continue
+            for file in _iter_vault_markdown(cat_dir, base_resolved=base_res):
+                try:
+                    rel_path = file.relative_to(base_res).as_posix()
+                    with open(file, "r", encoding="utf-8", errors="replace") as f:
+                        content = f.read()
+                    parsed = parse_frontmatter(content)
+                    title = parsed["meta"].get("title") or file.stem.replace("_", " ").replace("-", " ").title()
+                    cursor.execute("""
+                    INSERT INTO knowledge_fts (path, title, category, content, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, (rel_path, title, cat, f"{title}\n{parsed['body']}", now))
+                    count += 1
+                except Exception:
+                    pass
+                    
+        conn.commit()
+    finally:
+        conn.close()
     return count
 
 def search_knowledge(query: str, restrict_paths: Optional[List[str]] = None) -> List[Dict[str, Any]]:

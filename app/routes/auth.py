@@ -43,26 +43,28 @@ def check_login_rate_limit(client_ip: str, username: str) -> Tuple[bool, int]:
     user_clean = username.strip().lower()
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    
-    # 1. Prune expired entries to maintain bounded storage
-    cursor.execute("DELETE FROM login_attempts WHERE attempt_time < ?", (cutoff,))
-    
-    # 2. Check IP-based failed attempts
-    cursor.execute(
-        "SELECT attempt_time FROM login_attempts WHERE key_type = 'ip' AND key_value = ? ORDER BY attempt_time ASC",
-        (client_ip,)
-    )
-    ip_attempts = [row["attempt_time"] for row in cursor.fetchall()]
+    try:
+        cursor = conn.cursor()
+        
+        # 1. Prune expired entries to maintain bounded storage
+        cursor.execute("DELETE FROM login_attempts WHERE attempt_time < ?", (cutoff,))
+        
+        # 2. Check IP-based failed attempts
+        cursor.execute(
+            "SELECT attempt_time FROM login_attempts WHERE key_type = 'ip' AND key_value = ? ORDER BY attempt_time ASC",
+            (client_ip,)
+        )
+        ip_attempts = [row["attempt_time"] for row in cursor.fetchall()]
 
-    # 3. Check Account-based failed attempts
-    cursor.execute(
-        "SELECT attempt_time FROM login_attempts WHERE key_type = 'user' AND key_value = ? ORDER BY attempt_time ASC",
-        (user_clean,)
-    )
-    user_attempts = [row["attempt_time"] for row in cursor.fetchall()]
-    conn.commit()
-    conn.close()
+        # 3. Check Account-based failed attempts
+        cursor.execute(
+            "SELECT attempt_time FROM login_attempts WHERE key_type = 'user' AND key_value = ? ORDER BY attempt_time ASC",
+            (user_clean,)
+        )
+        user_attempts = [row["attempt_time"] for row in cursor.fetchall()]
+        conn.commit()
+    finally:
+        conn.close()
 
     # If either IP or account has exceeded limit, enforce lockout
     if len(ip_attempts) >= MAX_FAILED_ATTEMPTS:
@@ -81,46 +83,52 @@ def record_failed_login(client_ip: str, username: str):
     user_clean = username.strip().lower()
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO login_attempts (key_type, key_value, attempt_time) VALUES ('ip', ?, ?)",
-        (client_ip, now)
-    )
-    cursor.execute(
-        "INSERT INTO login_attempts (key_type, key_value, attempt_time) VALUES ('user', ?, ?)",
-        (user_clean, now)
-    )
-    # Ensure total table size is strictly bounded
-    cursor.execute("""
-    DELETE FROM login_attempts WHERE id NOT IN (
-        SELECT id FROM login_attempts ORDER BY id DESC LIMIT ?
-    )
-    """, (MAX_RECORDED_ATTEMPTS,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO login_attempts (key_type, key_value, attempt_time) VALUES ('ip', ?, ?)",
+            (client_ip, now)
+        )
+        cursor.execute(
+            "INSERT INTO login_attempts (key_type, key_value, attempt_time) VALUES ('user', ?, ?)",
+            (user_clean, now)
+        )
+        # Ensure total table size is strictly bounded
+        cursor.execute("""
+        DELETE FROM login_attempts WHERE id NOT IN (
+            SELECT id FROM login_attempts ORDER BY id DESC LIMIT ?
+        )
+        """, (MAX_RECORDED_ATTEMPTS,))
+        conn.commit()
+    finally:
+        conn.close()
 
 def clear_failed_logins(client_ip: str, username: Optional[str] = None):
     """Clear failed login attempts upon successful authentication."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-    if username:
-        user_clean = username.strip().lower()
-        cursor.execute(
-            "DELETE FROM login_attempts WHERE (key_type = 'ip' AND key_value = ?) OR (key_type = 'user' AND key_value = ?)",
-            (client_ip, user_clean)
-        )
-    else:
-        cursor.execute("DELETE FROM login_attempts WHERE key_type = 'ip' AND key_value = ?", (client_ip,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        if username:
+            user_clean = username.strip().lower()
+            cursor.execute(
+                "DELETE FROM login_attempts WHERE (key_type = 'ip' AND key_value = ?) OR (key_type = 'user' AND key_value = ?)",
+                (client_ip, user_clean)
+            )
+        else:
+            cursor.execute("DELETE FROM login_attempts WHERE key_type = 'ip' AND key_value = ?", (client_ip,))
+        conn.commit()
+    finally:
+        conn.close()
 
 class _FailedLoginsCompat:
     """Compatibility helper for tests and legacy callers inspecting failed logins."""
     def clear(self):
         conn = get_db_connection()
-        conn.execute("DELETE FROM login_attempts")
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute("DELETE FROM login_attempts")
+            conn.commit()
+        finally:
+            conn.close()
 
 _FAILED_LOGINS = _FailedLoginsCompat()
 
@@ -144,10 +152,12 @@ def login_submit(request: Request, response: Response, username: str = Form(...)
         )
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT password_hash FROM users WHERE username = ?", (username.strip(),))
-    row = cursor.fetchone()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT password_hash FROM users WHERE username = ?", (username.strip(),))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
 
     if row and verify_password(row["password_hash"], password):
         clear_failed_logins(client_ip, username)

@@ -34,10 +34,12 @@ def dashboard_view(request: Request):
 
     # Get recent audit events
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM machine_audits ORDER BY timestamp DESC LIMIT 6")
-    recent_events = [dict(r) for r in cursor.fetchall()]
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM machine_audits ORDER BY timestamp DESC LIMIT 6")
+        recent_events = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
 
     # Load Work Mode, Standing Watch & Software Studio quick summaries
     from app.services.orchestration import software_studio as studio_svc

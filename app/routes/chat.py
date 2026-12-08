@@ -5,8 +5,9 @@ from typing import Dict, Any, List, Optional, Tuple
 from fastapi import APIRouter, Request, Form, Query, status, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 from app.auth import get_current_user, get_csrf_token, verify_csrf
-from app.database import get_db_connection
+from app.database import db_connection, get_db_connection
 from app.services.inference import get_active_backend, send_chat_completion
 from app.services.context_packet import build_project_context_packet
 from app.services.infrastructure import build_architecture_context_packet
@@ -23,15 +24,14 @@ DEFAULT_CONTEXT_CHAR_BUDGET = 10000
 
 def get_user_conversations(username: str) -> List[Dict[str, Any]]:
     """Retrieve all conversations belonging to the user."""
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM chat_conversations WHERE user_id = ? ORDER BY updated_at DESC",
-        (username,)
-    )
-    rows = cursor.fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM chat_conversations WHERE user_id = ? ORDER BY updated_at DESC",
+            (username,)
+        )
+        rows = cursor.fetchall()
+        return [dict(r) for r in rows]
 
 
 def get_or_create_conversation(username: str, session_id: Optional[str] = None) -> Tuple[str, str]:
@@ -40,49 +40,44 @@ def get_or_create_conversation(username: str, session_id: Optional[str] = None) 
     Returns (conversation_id, title).
     Prevents context inheritance and unauthorized access across users.
     """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    now = datetime.now(timezone.utc).isoformat()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        now = datetime.now(timezone.utc).isoformat()
 
-    # 1. If explicit session_id provided, verify ownership or migrate legacy session
-    if session_id:
-        cursor.execute("SELECT * FROM chat_conversations WHERE id = ?", (session_id,))
-        conv = cursor.fetchone()
-        if conv:
-            if conv["user_id"] != username:
-                conn.close()
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to conversation.")
-            conn.close()
-            return conv["id"], conv["title"]
-        elif session_id == "default-session":
-            # Preserve legacy session by registering it to current user
-            cursor.execute("""
-            INSERT INTO chat_conversations (id, user_id, title, created_at, updated_at)
-            VALUES ('default-session', ?, 'Default Conversation', ?, ?)
-            """, (username, now, now))
-            conn.commit()
-            conn.close()
-            return "default-session", "Default Conversation"
+        # 1. If explicit session_id provided, verify ownership or migrate legacy session
+        if session_id:
+            cursor.execute("SELECT * FROM chat_conversations WHERE id = ?", (session_id,))
+            conv = cursor.fetchone()
+            if conv:
+                if conv["user_id"] != username:
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to conversation.")
+                return conv["id"], conv["title"]
+            elif session_id == "default-session":
+                # Preserve legacy session by registering it to current user
+                cursor.execute("""
+                INSERT INTO chat_conversations (id, user_id, title, created_at, updated_at)
+                VALUES ('default-session', ?, 'Default Conversation', ?, ?)
+                """, (username, now, now))
+                conn.commit()
+                return "default-session", "Default Conversation"
 
-    # 2. If no session_id, retrieve user's most recent conversation
-    cursor.execute(
-        "SELECT * FROM chat_conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1",
-        (username,)
-    )
-    last_conv = cursor.fetchone()
-    if last_conv:
-        conn.close()
-        return last_conv["id"], last_conv["title"]
+        # 2. If no session_id, retrieve user's most recent conversation
+        cursor.execute(
+            "SELECT * FROM chat_conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1",
+            (username,)
+        )
+        last_conv = cursor.fetchone()
+        if last_conv:
+            return last_conv["id"], last_conv["title"]
 
-    # 3. Create a fresh conversation with unique persistent ID
-    new_id = f"conv-{uuid.uuid4().hex[:8]}"
-    cursor.execute("""
-    INSERT INTO chat_conversations (id, user_id, title, created_at, updated_at)
-    VALUES (?, ?, 'New Conversation', ?, ?)
-    """, (new_id, username, now, now))
-    conn.commit()
-    conn.close()
-    return new_id, "New Conversation"
+        # 3. Create a fresh conversation with unique persistent ID
+        new_id = f"conv-{uuid.uuid4().hex[:8]}"
+        cursor.execute("""
+        INSERT INTO chat_conversations (id, user_id, title, created_at, updated_at)
+        VALUES (?, ?, 'New Conversation', ?, ?)
+        """, (new_id, username, now, now))
+        conn.commit()
+        return new_id, "New Conversation"
 
 
 def get_conversation_project_id(session_id: str) -> Optional[str]:
@@ -194,15 +189,14 @@ def build_context_messages(session_id: str, project_id: Optional[str] = None, us
     Select the most recent conversation turns within context budget,
     prepending authoritative Project & Architecture Context as system message.
     """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    # Fetch recent messages newest first to apply context budget
-    cursor.execute(
-        "SELECT id, role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 50",
-        (session_id,)
-    )
-    recent_turns = cursor.fetchall()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        # Fetch recent messages newest first to apply context budget
+        cursor.execute(
+            "SELECT id, role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 50",
+            (session_id,)
+        )
+        recent_turns = cursor.fetchall()
 
     budget_turns = []
     current_chars = 0
@@ -250,14 +244,13 @@ def chat_view(request: Request, session_id: Optional[str] = Query(None)):
         active_project = next((p for p in all_projects if p["id"] == active_project_id), None)
 
     # Load complete stored message history for active conversation UI display
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
-        (active_session_id,)
-    )
-    messages = [dict(r) for r in cursor.fetchall()]
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
+            (active_session_id,)
+        )
+        messages = [dict(r) for r in cursor.fetchall()]
 
     return templates.TemplateResponse(request=request, name="chat.html", context={
         "active_nav": "chat",
@@ -285,14 +278,13 @@ def chat_new(request: Request, csrf_token: str = Form(...), project_id: Optional
     now = datetime.now(timezone.utc).isoformat()
     pid = project_id.strip() if project_id and project_id.strip() else None
     
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-    INSERT INTO chat_conversations (id, user_id, title, project_id, created_at, updated_at)
-    VALUES (?, ?, 'New Conversation', ?, ?, ?)
-    """, (new_id, username, pid, now, now))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+        INSERT INTO chat_conversations (id, user_id, title, project_id, created_at, updated_at)
+        VALUES (?, ?, 'New Conversation', ?, ?, ?)
+        """, (new_id, username, pid, now, now))
+        conn.commit()
 
     return RedirectResponse(url=f"/chat?session_id={new_id}", status_code=status.HTTP_302_FOUND)
 
@@ -313,14 +305,13 @@ def chat_set_project(
     active_session_id, _ = get_or_create_conversation(username, session_id)
     pid = project_id.strip() if project_id and project_id.strip() else None
 
-    conn = get_db_connection()
-    now = datetime.now(timezone.utc).isoformat()
-    conn.execute(
-        "UPDATE chat_conversations SET project_id = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-        (pid, now, active_session_id, username),
-    )
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        now = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "UPDATE chat_conversations SET project_id = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            (pid, now, active_session_id, username),
+        )
+        conn.commit()
 
     return RedirectResponse(url=f"/chat?session_id={active_session_id}", status_code=status.HTTP_302_FOUND)
 
@@ -413,42 +404,42 @@ async def chat_send(
         return RedirectResponse(url=f"/chat?session_id={session_id}", status_code=status.HTTP_302_FOUND)
 
     username = user if isinstance(user, str) else user["username"]
-    active_session_id, _ = get_or_create_conversation(username, session_id)
-    active_project_id = get_conversation_project_id(active_session_id)
+    clean_msg = message.strip()
 
-    active_backend = get_active_backend()
-    if not active_backend:
-        return RedirectResponse(url=f"/chat?session_id={active_session_id}", status_code=status.HTTP_302_FOUND)
-
-    now = datetime.now(timezone.utc).isoformat()
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    
-    # Store user message
-    cursor.execute(
-        "INSERT INTO chat_messages (session_id, role, content, backend_used, model_used, created_at) VALUES (?, 'user', ?, ?, ?, ?)",
-        (active_session_id, message.strip(), active_backend["name"], active_backend.get("model_name"), now)
-    )
-    # Update conversation timestamp and title if first prompt
-    cursor.execute("SELECT COUNT(*) as c FROM chat_messages WHERE session_id = ?", (active_session_id,))
-    msg_count = cursor.fetchone()["c"]
-    if msg_count <= 1:
-        new_title = message.strip()[:35] + ("..." if len(message.strip()) > 35 else "")
-        cursor.execute(
-            "UPDATE chat_conversations SET title = ?, updated_at = ? WHERE id = ?",
-            (new_title, now, active_session_id)
+    def _prepare_chat_turn():
+        act_sid, _ = get_or_create_conversation(username, session_id)
+        act_pid = get_conversation_project_id(act_sid)
+        act_be = get_active_backend()
+        if not act_be:
+            return act_sid, None, None
+        now_ts = datetime.now(timezone.utc).isoformat()
+        with db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO chat_messages (session_id, role, content, backend_used, model_used, created_at) VALUES (?, 'user', ?, ?, ?, ?)",
+                (act_sid, clean_msg, act_be["name"], act_be.get("model_name"), now_ts)
+            )
+            cursor.execute("SELECT COUNT(*) as c FROM chat_messages WHERE session_id = ?", (act_sid,))
+            msg_count = cursor.fetchone()["c"]
+            if msg_count <= 1:
+                new_title = clean_msg[:35] + ("..." if len(clean_msg) > 35 else "")
+                cursor.execute(
+                    "UPDATE chat_conversations SET title = ?, updated_at = ? WHERE id = ?",
+                    (new_title, now_ts, act_sid)
+                )
+            else:
+                cursor.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (now_ts, act_sid))
+            conn.commit()
+        ctx_msgs = build_context_messages(
+            session_id=act_sid,
+            project_id=act_pid,
+            user_prompt=clean_msg,
         )
-    else:
-        cursor.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (now, active_session_id))
-    conn.commit()
-    conn.close()
+        return act_sid, act_be, ctx_msgs
 
-    # Build budgeted context for model inference including project/architecture context
-    model_context = build_context_messages(
-        session_id=active_session_id,
-        project_id=active_project_id,
-        user_prompt=message.strip(),
-    )
+    active_session_id, active_backend, model_context = await run_in_threadpool(_prepare_chat_turn)
+    if not active_backend or model_context is None:
+        return RedirectResponse(url=f"/chat?session_id={active_session_id}", status_code=status.HTTP_302_FOUND)
 
     # Query active backend
     response = await send_chat_completion(model_context)
@@ -460,14 +451,16 @@ async def chat_send(
     if response.get("fallback_occurred"):
         actual_backend = f"{actual_backend} (Fallback Tier)"
 
-    conn = get_db_connection()
-    conn.execute(
-        "INSERT INTO chat_messages (session_id, role, content, backend_used, model_used, created_at) VALUES (?, 'assistant', ?, ?, ?, ?)",
-        (active_session_id, assistant_content, actual_backend, actual_model, resp_now)
-    )
-    conn.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (resp_now, active_session_id))
-    conn.commit()
-    conn.close()
+    def _persist_assistant_turn():
+        with db_connection() as conn:
+            conn.execute(
+                "INSERT INTO chat_messages (session_id, role, content, backend_used, model_used, created_at) VALUES (?, 'assistant', ?, ?, ?, ?)",
+                (active_session_id, assistant_content, actual_backend, actual_model, resp_now)
+            )
+            conn.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (resp_now, active_session_id))
+            conn.commit()
+
+    await run_in_threadpool(_persist_assistant_turn)
 
     return RedirectResponse(url=f"/chat?session_id={active_session_id}", status_code=status.HTTP_302_FOUND)
 
@@ -481,12 +474,11 @@ def chat_clear(request: Request, csrf_token: str = Form(...), session_id: str = 
     username = user if isinstance(user, str) else user["username"]
     active_session_id, _ = get_or_create_conversation(username, session_id)
 
-    conn = get_db_connection()
-    conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (active_session_id,))
-    now = datetime.now(timezone.utc).isoformat()
-    conn.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (now, active_session_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (active_session_id,))
+        now = datetime.now(timezone.utc).isoformat()
+        conn.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (now, active_session_id))
+        conn.commit()
 
     return RedirectResponse(url=f"/chat?session_id={active_session_id}", status_code=status.HTTP_302_FOUND)
 
@@ -785,67 +777,71 @@ async def chat_deliberate_api(request: Request):
     )
 
     if not project_id:
-        intake_payload = dict(intake_override or {"objective": message})
-        if isinstance(intake_payload.get("constraints"), list):
-            intake_for_engine = {**intake_payload, "constraints": "\n".join(str(x) for x in intake_payload["constraints"])}
-        else:
-            intake_for_engine = dict(intake_payload)
-        if isinstance(intake_payload.get("deliverables"), list):
-            intake_for_engine["deliverables"] = "\n".join(str(x) for x in intake_payload["deliverables"])
-        if isinstance(intake_payload.get("success_criteria"), list):
-            intake_for_engine["success_criteria"] = "\n".join(str(x) for x in intake_payload["success_criteria"])
+        def _init_deliberate_project():
+            intake_payload = dict(intake_override or {"objective": message})
+            if isinstance(intake_payload.get("constraints"), list):
+                intake_for_engine = {**intake_payload, "constraints": "\n".join(str(x) for x in intake_payload["constraints"])}
+            else:
+                intake_for_engine = dict(intake_payload)
+            if isinstance(intake_payload.get("deliverables"), list):
+                intake_for_engine["deliverables"] = "\n".join(str(x) for x in intake_payload["deliverables"])
+            if isinstance(intake_payload.get("success_criteria"), list):
+                intake_for_engine["success_criteria"] = "\n".join(str(x) for x in intake_payload["success_criteria"])
 
-        created = engine.create_project_with_run(
-            name=message[:48] or "Deliberate Assignment",
-            actor=actor_name,
-            intake=intake_for_engine,
-            autonomy_level=2,
-        )
-        project_id = created["project"]["id"]
-        run_id = created["run"]["id"]
-        ledger = intake_mod.parse_intake_requirements(intake_payload)
-        intake_mod.persist_requirement_ledger(project_id, ledger, run_id=run_id, actor=actor_name)
-        conflict_info = ledger.detect_conflicts_and_ambiguities()
-        phase = "clarify" if (conflict_info["has_material_gaps"] or conflict_info["has_conflicts"]) else "plan"
-        context_manager.save_project_memory_state(
-            project_id,
-            run_id=run_id,
-            current_cycle_phase=phase,
-            escalation_step=1,
-            assumptions=conflict_info["disclosed_assumptions"],
-            unresolved_questions=conflict_info["material_gaps"],
-            contradictions=conflict_info["conflicts"],
-            next_action={"action": "await_clarification" if phase == "clarify" else "execute_plan"},
-        )
-        if quotes_from_intake:
-            wm.record_epistemic_item(
-                project_id,
-                epistemic_category="source_observation",
-                statement=f"Attached {len(quotes_from_intake)} supplier quote records at intake.",
-                verification_status="observed",
-                run_id=run_id,
-                qualifiers={"raw_quotes": quotes_from_intake},
-                idempotency_key=f"intake:raw_quotes:{project_id}",
+            created = engine.create_project_with_run(
+                name=message[:48] or "Deliberate Assignment",
+                actor=actor_name,
+                intake=intake_for_engine,
+                autonomy_level=2,
             )
-        if workspace_from_intake or holdout_from_intake:
-            wm.record_epistemic_item(
-                project_id,
-                epistemic_category="source_observation",
-                statement=f"Bound scoped repository workspace '{workspace_from_intake}' at intake.",
-                verification_status="observed",
+            pid_new = created["project"]["id"]
+            run_id = created["run"]["id"]
+            ledger = intake_mod.parse_intake_requirements(intake_payload)
+            intake_mod.persist_requirement_ledger(pid_new, ledger, run_id=run_id, actor=actor_name)
+            conflict_info = ledger.detect_conflicts_and_ambiguities()
+            phase = "clarify" if (conflict_info["has_material_gaps"] or conflict_info["has_conflicts"]) else "plan"
+            context_manager.save_project_memory_state(
+                pid_new,
                 run_id=run_id,
-                qualifiers={
-                    "workspace_path": workspace_from_intake,
-                    "holdout_test_dir": holdout_from_intake,
-                },
-                idempotency_key=f"intake:workspace_config:{project_id}",
+                current_cycle_phase=phase,
+                escalation_step=1,
+                assumptions=conflict_info["disclosed_assumptions"],
+                unresolved_questions=conflict_info["material_gaps"],
+                contradictions=conflict_info["conflicts"],
+                next_action={"action": "await_clarification" if phase == "clarify" else "execute_plan"},
             )
-        if phase != "clarify":
-            deliberate_loop.ensure_deliberate_task_contracts(
-                project_id,
-                run_id=run_id,
-                explicit_contracts=explicit_contracts,
-            )
+            if quotes_from_intake:
+                wm.record_epistemic_item(
+                    pid_new,
+                    epistemic_category="source_observation",
+                    statement=f"Attached {len(quotes_from_intake)} supplier quote records at intake.",
+                    verification_status="observed",
+                    run_id=run_id,
+                    qualifiers={"raw_quotes": quotes_from_intake},
+                    idempotency_key=f"intake:raw_quotes:{pid_new}",
+                )
+            if workspace_from_intake or holdout_from_intake:
+                wm.record_epistemic_item(
+                    pid_new,
+                    epistemic_category="source_observation",
+                    statement=f"Bound scoped repository workspace '{workspace_from_intake}' at intake.",
+                    verification_status="observed",
+                    run_id=run_id,
+                    qualifiers={
+                        "workspace_path": workspace_from_intake,
+                        "holdout_test_dir": holdout_from_intake,
+                    },
+                    idempotency_key=f"intake:workspace_config:{pid_new}",
+                )
+            if phase != "clarify":
+                deliberate_loop.ensure_deliberate_task_contracts(
+                    pid_new,
+                    run_id=run_id,
+                    explicit_contracts=explicit_contracts,
+                )
+            return pid_new
+
+        project_id = await run_in_threadpool(_init_deliberate_project)
 
     adv_out = None
     if should_advance:
@@ -860,11 +856,12 @@ async def chat_deliberate_api(request: Request):
             holdout_test_dir=holdout_from_intake,
         )
 
+    proj_status = await run_in_threadpool(deliberate_loop.build_coherent_user_status, project_id)
     return {
         "ok": True,
         "mode": "durable_project",
         "reason": mode_info["reason"],
         "project_id": project_id,
         "advance_result": adv_out,
-        "project_status": deliberate_loop.build_coherent_user_status(project_id),
+        "project_status": proj_status,
     }

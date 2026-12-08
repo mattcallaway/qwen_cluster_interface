@@ -1623,23 +1623,66 @@ def apply_studio_run_to_workspace(
         plan_writes.append((rel_p, dest, existed, pre_bytes, pre_sha, post_bytes, post_sha))
 
     now = now_iso()
+    preserved_existing_snaps = False
     with db_transaction() as c:
-        c.execute("DELETE FROM software_studio_snapshots WHERE studio_run_id = ?", (run_id,))
+        # Remove only previously completed rollbacks; preserve any active pre-mutation baseline snapshots
+        c.execute(
+            "DELETE FROM software_studio_snapshots WHERE studio_run_id = ? AND rolled_back_at IS NOT NULL",
+            (run_id,),
+        )
+        existing_by_path = {
+            r["rel_path"]: dict(r)
+            for r in c.execute(
+                "SELECT id, rel_path FROM software_studio_snapshots WHERE studio_run_id = ? AND rolled_back_at IS NULL",
+                (run_id,),
+            ).fetchall()
+        }
+        preserved_existing_snaps = bool(existing_by_path)
         for rel_p, _dest, existed, pre_bytes, pre_sha, _post_bytes, post_sha in plan_writes:
-            c.execute(
-                """INSERT INTO software_studio_snapshots (
-                    id, studio_run_id, rel_path, existed_before, pre_sha256, post_sha256, backup_blob, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (new_id("sss"), run_id, rel_p, 1 if existed else 0, pre_sha, post_sha, pre_bytes, now),
-            )
+            if rel_p in existing_by_path:
+                c.execute(
+                    "UPDATE software_studio_snapshots SET post_sha256 = ? WHERE id = ?",
+                    (post_sha, existing_by_path[rel_p]["id"]),
+                )
+            else:
+                c.execute(
+                    """INSERT INTO software_studio_snapshots (
+                        id, studio_run_id, rel_path, existed_before, pre_sha256, post_sha256, backup_blob, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (new_id("sss"), run_id, rel_p, 1 if existed else 0, pre_sha, post_sha, pre_bytes, now),
+                )
 
     written_paths: List[str] = []
-    for rel_p, dest, _existed, _pre_b, _pre_sha, post_bytes, post_sha in plan_writes:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(post_bytes)
-        if hashlib.sha256(dest.read_bytes()).hexdigest() != post_sha:
-            raise SoftwareStudioError(f"Post-write SHA-256 verification failed on '{rel_p}'.")
-        written_paths.append(rel_p)
+    already_applied: List[Tuple[Path, bool, Optional[bytes]]] = []
+    try:
+        for rel_p, dest, existed, pre_bytes, _pre_sha, post_bytes, post_sha in plan_writes:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(post_bytes)
+            already_applied.append((dest, existed, pre_bytes))
+            if hashlib.sha256(dest.read_bytes()).hexdigest() != post_sha:
+                raise SoftwareStudioError(f"Post-write SHA-256 verification failed on '{rel_p}'.")
+            written_paths.append(rel_p)
+    except Exception:
+        # Automatically roll back any partially written files so workspace never stays half-mutated
+        for dest, existed, pre_bytes in reversed(already_applied):
+            try:
+                if existed and pre_bytes is not None:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(pre_bytes)
+                elif dest.exists() and dest.is_file():
+                    dest.unlink()
+            except Exception:
+                pass
+        if not preserved_existing_snaps:
+            try:
+                with db_transaction() as c_rb:
+                    c_rb.execute(
+                        "DELETE FROM software_studio_snapshots WHERE studio_run_id = ? AND created_at = ?",
+                        (run_id, now),
+                    )
+            except Exception:
+                pass
+        raise
 
     with db_transaction() as c:
         c.execute(

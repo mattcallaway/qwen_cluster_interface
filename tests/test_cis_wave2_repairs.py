@@ -813,3 +813,271 @@ def test_cis_aud_0030_ui_route_contracts_observatory_knowledge_tasks_and_researc
     # 4. /projects/{nonexistent}/research returns HTTP 404 (not unhandled NotFound 500)
     res_404 = client.get("/projects/proj-does-not-exist-9999/research")
     assert res_404.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Sub-Batch 2D: CIS-RT-D2 (CIS-AUD-0020, 0021) + CIS-RT-D3 (CIS-AUD-0027)
+# ---------------------------------------------------------------------------
+
+
+def test_cis_aud_0020_atomic_dispatch_cas_and_studio_snapshot_rollback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import hashlib
+    from app.database import db_transaction, get_db_connection
+    from app.services.orchestration import engine, software_studio, work_mode as wm_work
+
+    # 1. Atomic `pending -> dispatched` CAS on orchestration_tasks prevents double-dispatch
+    out = engine.create_project_with_run(
+        "CIS-0020 CAS Project",
+        "admin",
+        {"objective": "Verify atomic pending to dispatched task claim CAS under concurrency."},
+        2,
+    )
+    run = out["run"]
+    now = "2026-12-08T15:00:00+00:00"
+    rev_id = "rev-cis0020-cas"
+    ot_id = "ot-cis0020-cas"
+    with db_transaction() as c:
+        c.execute(
+            """INSERT INTO orchestration_plan_revisions (
+                id, run_id, revision_number, status, source, plan_json,
+                validation_json, model_info_json, created_by, created_at
+            ) VALUES (?, ?, 1, 'approved', 'template', '{}', '{}', '{}', 'admin', ?)""",
+            (rev_id, run["id"], now),
+        )
+        c.execute(
+            """INSERT INTO orchestration_tasks (
+                id, run_id, revision_id, plan_key, stage_id, title, agent_role,
+                action_json, acceptance_json, required_capabilities_json, preferred_models_json, allowed_nodes_json,
+                priority, max_attempts, timeout_seconds, approval_mode, risk, state, attempts, created_at, updated_at
+            ) VALUES (?, ?, ?, 'step_1', NULL, 'CAS Step', 'execution',
+                      '{}', '{}', '[]', '[]', '[]', 2, 2, 60, 'auto', 'low', 'pending', 0, ?, ?)""",
+            (ot_id, run["id"], rev_id, now, now),
+        )
+    ot_row = engine._fresh(ot_id)
+    first_claim = engine._claim_pending_attempt(ot_row, "node-1", None)
+    second_claim = engine._claim_pending_attempt(ot_row, "node-2", None)
+    assert first_claim == 1
+    assert second_claim is None
+    assert engine._fresh(ot_id)["attempts"] == 1
+    assert engine._fresh(ot_id)["dispatched_node"] == "node-1"
+
+    # 2. Software Studio `apply_studio_run_to_workspace` preserves baseline snapshots and rolls back partial writes on error
+    ws = tmp_path / "studio_ws"
+    ws.mkdir()
+    monkeypatch.setattr(wm_work, "validate_and_resolve_workspace_root", lambda p: Path(p).resolve())
+    orig_file = ws / "mod_a.py"
+    orig_bytes = b"VALUE = 'original_baseline'\n"
+    orig_file.write_bytes(orig_bytes)
+
+    srun = software_studio.create_studio_run(
+        title="CIS-0020 Studio Rollback Test",
+        specification="Update mod_a.py and add mod_b.py",
+        actor="admin",
+        workspace_root=str(ws),
+        proposed_files=[
+            {"path": "mod_a.py", "content": "VALUE = 'mutated_v1'\n"},
+            {"path": "mod_b.py", "content": "EXTRA = 42\n"},
+        ],
+    )
+    srun_id = srun["id"]
+    with db_transaction() as c:
+        c.execute("UPDATE software_studio_runs SET status = 'passed_mutation_gate' WHERE id = ?", (srun_id,))
+
+    # Inject a post-write failure on the 2nd file (`mod_b.py`) and verify `mod_a.py` auto-restores to `orig_bytes`!
+    real_sha256 = hashlib.sha256
+    call_counter = {"post_checks": 0}
+
+    def _flaky_sha256(data: bytes = b""):
+        h = real_sha256(data)
+        if data == b"EXTRA = 42\n":
+            call_counter["post_checks"] += 1
+            # 1st sha256(post_bytes) is during plan_writes preparation; 2nd is post-write verification
+            if call_counter["post_checks"] == 2:
+                class _BadHash:
+                    def hexdigest(self):
+                        return "0" * 64
+                return _BadHash()
+        return h
+
+    monkeypatch.setattr(software_studio.hashlib, "sha256", _flaky_sha256)
+    with pytest.raises(software_studio.SoftwareStudioError):
+        software_studio.apply_studio_run_to_workspace(srun_id, workspace_root=str(ws))
+
+    # Workspace MUST be untouched after mid-bundle failure!
+    assert orig_file.read_bytes() == orig_bytes
+    assert not (ws / "mod_b.py").exists()
+
+    # Restore real sha256, apply cleanly, then re-apply a v2 update and verify rollback still restores `orig_bytes`!
+    monkeypatch.setattr(software_studio.hashlib, "sha256", real_sha256)
+    applied_v1 = software_studio.apply_studio_run_to_workspace(srun_id, workspace_root=str(ws))
+    assert applied_v1["status"] == "applied_to_workspace"
+    assert orig_file.read_bytes() == b"VALUE = 'mutated_v1'\n"
+
+    # Simulate second apply on same run without intermediate rollback: baseline snapshot must NOT be overwritten
+    with db_transaction() as c:
+        c.execute("UPDATE software_studio_runs SET status = 'passed_mutation_gate' WHERE id = ?", (srun_id,))
+        c.execute(
+            "UPDATE software_studio_files SET content_text = ? WHERE studio_run_id = ? AND rel_path = 'mod_a.py'",
+            ("VALUE = 'mutated_v2'\n", srun_id),
+        )
+    software_studio.apply_studio_run_to_workspace(srun_id, workspace_root=str(ws))
+    assert orig_file.read_bytes() == b"VALUE = 'mutated_v2'\n"
+
+    rb = software_studio.rollback_studio_run_from_workspace(srun_id)
+    assert rb["status"] == "rolled_back"
+    assert orig_file.read_bytes() == orig_bytes
+    assert not (ws / "mod_b.py").exists()
+
+
+def test_cis_aud_0021_gpu_worker_slot_exclusion_tokenize_fail_closed_and_tenant_generate(tmp_path: Path):
+    import asyncio
+    import json
+    import httpx
+    from fastapi.testclient import TestClient
+    from qc_gpu_worker.daemon import LlamaCppEngineSupervisor, create_gpu_worker_app
+    from qc_gpu_worker.radix_slot_router import RadixSlotRouter, SlotCapacityExhaustedError
+    from qc_gpu_worker.vram_planner import LocalGGUFModel
+
+    fake_gguf = tmp_path / "cis0021.gguf"
+    fake_gguf.write_bytes(b"GGUF" + b"\x03\x00\x00\x00" + (b"Qwen2.5-Test" * 1024))
+
+    # 1. RadixSlotRouter never double-allocates an `in_use` slot and raises SlotCapacityExhaustedError when full
+    router = RadixSlotRouter(
+        runtime_dir=tmp_path / "rt_slots",
+        gguf_path=fake_gguf,
+        model_tag="qwen2.5:1.5b",
+        model_instance_id="inst-cis0021",
+        parallel_slots=2,
+        block_size=16,
+    )
+    toks = list(range(10, 42))
+    a1 = router.allocate_slot_for_prompt(request_id="r1", tokens=toks, tenant_id="tenant_local")
+    a2 = router.allocate_slot_for_prompt(request_id="r2", tokens=toks, tenant_id="tenant_local")
+    assert a1["slot_id"] != a2["slot_id"]
+    with pytest.raises(SlotCapacityExhaustedError):
+        router.allocate_slot_for_prompt(request_id="r3", tokens=toks, tenant_id="tenant_local")
+
+    router.release_aborted_generation(a1["sequence_id"], slot_id=a1["slot_id"], request_id="r1")
+    a3 = router.allocate_slot_for_prompt(request_id="r3", tokens=toks, tenant_id="tenant_local")
+    assert a3["slot_id"] == a1["slot_id"]
+    router.release_aborted_generation(a2["sequence_id"], slot_id=a2["slot_id"], request_id="r2")
+    router.release_aborted_generation(a3["sequence_id"], slot_id=a3["slot_id"], request_id="r3")
+
+    # 2. `/tokenize` failure fails closed instead of falling back to UTF-8 byte values
+    mock_model = LocalGGUFModel(tag="qwen2.5:1.5b", blob_path=fake_gguf, sha256_digest="b" * 64, size_bytes=12300)
+
+    class BrokenTokenizeTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/tokenize":
+                return httpx.Response(503, json={"error": "engine busy"})
+            return httpx.Response(200, json={})
+
+    sup_broken = LlamaCppEngineSupervisor(
+        runtime_dir=tmp_path / "sup_broken",
+        upstream_transport=BrokenTokenizeTransport(),
+        skip_subprocess_for_mock=True,
+        mock_gguf_model=mock_model,
+    )
+    sup_broken.start_or_switch_model("qwen2.5:1.5b")
+    with pytest.raises(RuntimeError, match="/tokenize failed"):
+        asyncio.run(sup_broken.tokenize_text("Hello world"))
+
+    # 3. `POST /api/generate` enforces `X-QC-Tenant-Id` / `tenant_id` isolation
+    class FastSSEStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"content": "ok", "stop": true, "timings": {"cache_n": 0, "prompt_n": 32, "predicted_n": 1}}\n\n'
+
+    class ValidMockTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/tokenize":
+                return httpx.Response(200, json={"tokens": list(range(100, 132))})
+            if request.url.path.startswith("/slots/"):
+                return httpx.Response(200, json={"ok": True})
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=FastSSEStream())
+
+    sup_ok = LlamaCppEngineSupervisor(
+        runtime_dir=tmp_path / "sup_ok",
+        upstream_transport=ValidMockTransport(),
+        skip_subprocess_for_mock=True,
+        mock_gguf_model=mock_model,
+    )
+    sup_ok.start_or_switch_model("qwen2.5:1.5b")
+    gpu_client = TestClient(create_gpu_worker_app(sup_ok))
+
+    r_other_tenant = gpu_client.post(
+        "/api/generate",
+        headers={"X-QC-Tenant-Id": "untrusted_tenant_x"},
+        json={"prompt": "Shared system prompt check"},
+    )
+    assert r_other_tenant.status_code == 200
+    body_gen = r_other_tenant.json()
+    assert body_gen["qc_gpu_metrics"]["verified_reuse_authorized"] is False
+    assert sup_ok.get_status()["paged_kv"]["hardware_cuda_kv"]["cross_tenant_denials"] == 1
+
+
+def test_cis_aud_0027_db_connection_closes_handle_and_zero_unprotected_ast_sites():
+    import ast
+    import sqlite3
+    from app.database import db_connection
+
+    # 1. `with db_connection() as conn:` commits open transactions and ALWAYS closes the SQLite handle on exit
+    with db_connection() as conn:
+        row = conn.execute("SELECT 1 AS v").fetchone()
+        assert row["v"] == 1
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        conn.execute("SELECT 1")
+
+    # Also closes cleanly when an exception is raised inside the `with` block
+    leaked_conn = None
+    with pytest.raises(RuntimeError, match="boom"):
+        with db_connection() as c_err:
+            leaked_conn = c_err
+            c_err.execute("SELECT 1")
+            raise RuntimeError("boom")
+    assert leaked_conn is not None
+    with pytest.raises(sqlite3.ProgrammingError):
+        leaked_conn.execute("SELECT 1")
+
+    # 2. Repo-wide AST invariant: zero `with get_db_connection()` sites and zero unprotected `get_db_connection()` assignments
+    app_root = Path(__file__).resolve().parent.parent / "app"
+
+    def _has_close_in_finally(fn_node: ast.AST, var_name: str) -> bool:
+        for sub in ast.walk(fn_node):
+            if isinstance(sub, ast.Try) and sub.finalbody:
+                for fb in ast.walk(ast.Module(body=sub.finalbody, type_ignores=[])):
+                    if isinstance(fb, ast.Call) and isinstance(fb.func, ast.Attribute) and fb.func.attr == "close":
+                        if isinstance(fb.func.value, ast.Name) and fb.func.value.id == var_name:
+                            return True
+        return False
+
+    with_violations = []
+    unprotected_violations = []
+    for py_file in sorted(app_root.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        rel = py_file.relative_to(app_root.parent).as_posix()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.With):
+                for item in node.items:
+                    ce = item.context_expr
+                    if isinstance(ce, ast.Call) and isinstance(ce.func, ast.Name) and ce.func.id == "get_db_connection":
+                        with_violations.append(f"{rel}:{node.lineno}")
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in (
+                "get_db_connection",
+                "db_connection",
+                "db_transaction",
+            ):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Assign) and len(sub.targets) == 1 and isinstance(sub.targets[0], ast.Name):
+                        val = sub.value
+                        if isinstance(val, ast.Call):
+                            fn = val.func
+                            if (isinstance(fn, ast.Name) and fn.id == "get_db_connection") or (
+                                isinstance(fn, ast.Attribute) and fn.attr == "get_db_connection"
+                            ):
+                                vname = sub.targets[0].id
+                                if not _has_close_in_finally(node, vname):
+                                    unprotected_violations.append(f"{rel}:{node.lineno} ({node.name}:{vname})")
+
+    assert with_violations == [], f"Found unclosed `with get_db_connection()` sites: {with_violations}"
+    assert unprotected_violations == [], f"Found unprotected `get_db_connection()` sites: {unprotected_violations}"

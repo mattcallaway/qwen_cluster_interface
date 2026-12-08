@@ -117,27 +117,29 @@ def verify_password(stored_hash: str, password: str) -> bool:
 def ensure_default_admin():
     """Ensure at least one admin user exists and password reflects configured admin_password."""
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, password_hash FROM users WHERE username = 'admin'")
-    row = cursor.fetchone()
-    if not row:
-        pw_hash = hash_password(settings.admin_password)
-        now = datetime.now(timezone.utc).isoformat()
-        cursor.execute(
-            "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
-            ('admin', pw_hash, now)
-        )
-        conn.commit()
-    else:
-        # If configured admin_password doesn't match current hash, update it
-        if not verify_password(row["password_hash"], settings.admin_password):
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, password_hash FROM users WHERE username = 'admin'")
+        row = cursor.fetchone()
+        if not row:
             pw_hash = hash_password(settings.admin_password)
+            now = datetime.now(timezone.utc).isoformat()
             cursor.execute(
-                "UPDATE users SET password_hash = ? WHERE username = 'admin'",
-                (pw_hash,)
+                "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
+                ('admin', pw_hash, now)
             )
             conn.commit()
-    conn.close()
+        else:
+            # If configured admin_password doesn't match current hash, update it
+            if not verify_password(row["password_hash"], settings.admin_password):
+                pw_hash = hash_password(settings.admin_password)
+                cursor.execute(
+                    "UPDATE users SET password_hash = ? WHERE username = 'admin'",
+                    (pw_hash,)
+                )
+                conn.commit()
+    finally:
+        conn.close()
 
 def create_session_token(username: str) -> str:
     """Create a signed, time-limited session token."""

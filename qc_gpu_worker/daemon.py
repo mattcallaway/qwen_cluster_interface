@@ -31,7 +31,7 @@ import httpx
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 
-from qc_gpu_worker.radix_slot_router import RadixSlotRouter
+from qc_gpu_worker.radix_slot_router import RadixSlotRouter, SlotCapacityExhaustedError
 from qc_gpu_worker.schema_constraints import (
     extract_json_schema_from_request,
     parse_and_verify_constrained_json,
@@ -77,6 +77,7 @@ class ActiveGPURequest:
     cancel_latency_ms: Optional[float] = None
     tokens_emitted: int = 0
     _abort_callbacks: List[Callable[[], None]] = field(default_factory=list)
+    stopped_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def register_abort_callback(self, cb: Callable[[], None]) -> None:
         self._abort_callbacks.append(cb)
@@ -108,6 +109,7 @@ class ActiveGPURequest:
             self.stopped_monotonic = time.monotonic()
         if self.cancel_requested_monotonic is not None:
             self.cancel_latency_ms = round(max(0.05, (self.stopped_monotonic - self.cancel_requested_monotonic) * 1000.0), 2)
+        self.stopped_event.set()
 
 
 class LlamaCppEngineSupervisor:
@@ -180,6 +182,16 @@ class LlamaCppEngineSupervisor:
                 and (self.skip_subprocess_for_mock or (self.proc is not None and self.proc.poll() is None))
             ):
                 return self.get_status()
+
+            # Cancel and drain any in-flight requests on the outgoing model before swapping engine & router
+            with self._req_lock:
+                inflight = [r for r in self.requests_by_id.values() if r.active]
+            for r in inflight:
+                r.trigger_cancel(disconnect=False)
+            drain_deadline = time.monotonic() + 2.0
+            for r in inflight:
+                rem = max(0.01, drain_deadline - time.monotonic())
+                r.stopped_event.wait(timeout=rem)
 
             self.stop()
 
@@ -311,12 +323,13 @@ class LlamaCppEngineSupervisor:
     async def tokenize_text(self, text: str) -> List[int]:
         async with self._make_async_client(timeout_seconds=10.0) as client:
             resp = await client.post("/tokenize", json={"content": text, "add_special": False})
-            if resp.status_code == 200:
-                data = resp.json()
-                toks = data.get("tokens")
-                if isinstance(toks, list) and all(isinstance(x, int) for x in toks):
-                    return toks
-        return [int(b) for b in text.encode("utf-8")]
+            if resp.status_code != 200:
+                raise RuntimeError(f"llama-server /tokenize failed with HTTP {resp.status_code}")
+            data = resp.json()
+            toks = data.get("tokens")
+            if isinstance(toks, list) and all(isinstance(x, int) for x in toks):
+                return toks
+            raise RuntimeError("llama-server /tokenize returned malformed token array")
 
     def cancel_request(self, request_id: str) -> Dict[str, Any]:
         t0 = time.monotonic()
@@ -326,22 +339,20 @@ class LlamaCppEngineSupervisor:
             return {"found": False, "cancelled": False, "request_id": request_id}
 
         rec.trigger_cancel(disconnect=False)
-        # Wait up to 45 ms for the async streaming task to observe socket teardown and mark stopped
-        deadline = t0 + 0.045
-        while rec.active and time.monotonic() < deadline:
-            time.sleep(0.001)
-        if rec.active:
-            rec.mark_stopped()
-        lat_ms = rec.cancel_latency_ms or round((time.monotonic() - t0) * 1000.0, 2)
-        with self._req_lock:
-            self.cancel_latencies_ms.append(lat_ms)
-            if len(self.cancel_latencies_ms) > 200:
-                self.cancel_latencies_ms = self.cancel_latencies_ms[-200:]
+        # Wait for the streaming task to observe socket teardown and actually exit its token loop
+        rec.stopped_event.wait(timeout=0.5)
+        stopped = not rec.active
+        lat_ms = rec.cancel_latency_ms if stopped else None
+        if stopped and lat_ms is not None:
+            with self._req_lock:
+                self.cancel_latencies_ms.append(lat_ms)
+                if len(self.cancel_latencies_ms) > 200:
+                    self.cancel_latencies_ms = self.cancel_latencies_ms[-200:]
         return {
             "found": True,
             "cancelled": True,
             "request_id": request_id,
-            "generation_stopped": not rec.active,
+            "generation_stopped": stopped,
             "tokens_emitted_before_stop": rec.tokens_emitted,
             "cancel_latency_ms": lat_ms,
         }
@@ -417,22 +428,34 @@ class LlamaCppEngineSupervisor:
         if self.radix_router is None or self.active_model is None:
             await asyncio.to_thread(self.start_or_switch_model, None)
 
-        assert self.radix_router is not None and self.active_model is not None
+        router = self.radix_router
+        model_obj = self.active_model
+        assert router is not None and model_obj is not None
         req_id = str(request_id or f"greq-{uuid.uuid4().hex[:12]}")
         prompt_text = format_qwen_chatml_prompt(messages)
         prompt_tokens = await self.tokenize_text(prompt_text)
 
-        slot_alloc = self.radix_router.allocate_slot_for_prompt(
-            request_id=req_id,
-            tokens=prompt_tokens,
-            tenant_id=tenant_id,
-        )
+        slot_alloc: Optional[Dict[str, Any]] = None
+        wait_deadline = time.monotonic() + 30.0
+        while True:
+            try:
+                slot_alloc = router.allocate_slot_for_prompt(
+                    request_id=req_id,
+                    tokens=prompt_tokens,
+                    tenant_id=tenant_id,
+                )
+                break
+            except SlotCapacityExhaustedError:
+                if time.monotonic() >= wait_deadline:
+                    raise
+                await asyncio.sleep(0.01)
+
         slot_id = int(slot_alloc["slot_id"])
         seq_id = str(slot_alloc["sequence_id"])
 
         active_rec = ActiveGPURequest(
             request_id=req_id,
-            model=self.active_model.tag,
+            model=model_obj.tag,
             slot_id=slot_id,
         )
         with self._req_lock:
@@ -504,14 +527,14 @@ class LlamaCppEngineSupervisor:
                             break
         except Exception:
             if not active_rec.cancelled:
-                self.radix_router.release_aborted_generation(seq_id)
+                router.release_aborted_generation(seq_id, slot_id=slot_id, request_id=req_id)
                 active_rec.mark_stopped()
                 raise
         finally:
             active_rec.mark_stopped()
 
         if active_rec.cancelled:
-            self.radix_router.release_aborted_generation(seq_id)
+            router.release_aborted_generation(seq_id, slot_id=slot_id, request_id=req_id)
             return {
                 "cancelled": True,
                 "request_id": req_id,
@@ -526,12 +549,16 @@ class LlamaCppEngineSupervisor:
             self.schema_constrained_total += 1
             _parsed, schema_errors = parse_and_verify_constrained_json(final_text, json_schema)
             if schema_errors:
-                self.radix_router.release_aborted_generation(seq_id)
+                router.release_aborted_generation(seq_id, slot_id=slot_id, request_id=req_id)
                 raise ValueError(f"Schema-constrained output failed post-decode verification: {schema_errors[:3]}")
             self.schema_constrained_valid += 1
             schema_verified = True
 
-        gen_tokens_list = await self.tokenize_text(final_text)
+        try:
+            gen_tokens_list = await self.tokenize_text(final_text)
+        except Exception:
+            router.release_aborted_generation(seq_id, slot_id=slot_id, request_id=req_id)
+            raise
         hw_cached_n = int(timings.get("cache_n") or 0)
         hw_prompt_n = int(timings.get("prompt_n") or max(0, len(prompt_tokens) - hw_cached_n))
         pred_n = int(timings.get("predicted_n") or len(gen_tokens_list))
@@ -539,19 +566,23 @@ class LlamaCppEngineSupervisor:
         pred_ms = round(float(timings.get("predicted_ms") or 0.0), 2)
         tok_per_s = round(float(timings.get("predicted_per_second") or 0.0), 2)
 
-        self.radix_router.commit_completed_generation(
-            sequence_id=seq_id,
-            slot_id=slot_id,
-            full_tokens=list(prompt_tokens) + list(gen_tokens_list),
-            tenant_id=tenant_id,
-            hardware_cached_tokens=hw_cached_n,
-            hardware_prompt_eval_tokens=hw_prompt_n,
-        )
+        if self.radix_router is router:
+            router.commit_completed_generation(
+                sequence_id=seq_id,
+                slot_id=slot_id,
+                full_tokens=list(prompt_tokens) + list(gen_tokens_list),
+                tenant_id=tenant_id,
+                hardware_cached_tokens=hw_cached_n,
+                hardware_prompt_eval_tokens=hw_prompt_n,
+                request_id=req_id,
+            )
+        else:
+            router.release_aborted_generation(seq_id, slot_id=slot_id, request_id=req_id)
 
         return {
             "cancelled": False,
             "request_id": req_id,
-            "model": self.active_model.tag,
+            "model": model_obj.tag,
             "slot_id": slot_id,
             "content": final_text,
             "schema_verified": schema_verified,
@@ -698,6 +729,7 @@ def create_gpu_worker_app(supervisor: Optional[LlamaCppEngineSupervisor] = None)
     async def ollama_compat_generate(request: Request):
         body = await request.json()
         req_id = request.headers.get("X-QC-Request-Id") or body.get("request_id")
+        tenant_id = request.headers.get("X-QC-Tenant-Id") or body.get("tenant_id")
         prompt = str(body.get("prompt") or "")
         system = str(body.get("system") or "")
         msgs: List[Dict[str, str]] = []
@@ -710,6 +742,7 @@ def create_gpu_worker_app(supervisor: Optional[LlamaCppEngineSupervisor] = None)
             res = await sup.execute_completion(
                 messages=msgs,
                 request_id=req_id,
+                tenant_id=tenant_id,
                 temperature=float(opts.get("temperature", body.get("temperature", 0.2))),
                 max_tokens=int(opts.get("num_predict", body.get("max_tokens", 1024))),
                 json_schema=schema,
