@@ -496,3 +496,205 @@ def test_cis_aud_0003_and_0006_tier2_host_command_escalation_and_bidirectional_w
         link_target.symlink_to(outside_dir, target_is_directory=True)
     with pytest.raises(wm_work.WorkModeError):
         wm_work.validate_and_resolve_workspace_root(str(junc_ws))
+
+
+# ===========================================================================
+# 4. SUB-BATCH 1D — CIS-RT-D1 & CIS-RT-C2 (CIS-AUD-0017, CIS-AUD-0018, CIS-AUD-0037)
+# ===========================================================================
+
+def test_cis_aud_0017_0018_0037_atomic_cas_leasing_fifo_buffer_drain_and_scoped_acceptance(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timedelta, timezone
+    from starlette.testclient import TestClient
+
+    from app.auth import create_session_token
+    from app.database import get_db_connection
+    from app.main import app
+    from app.services import deliverables as deliv_svc, metrics as met_svc, projects as proj_svc, proposals as prop_svc, worker as worker_svc
+    from app.services.artifacts.service import ArtifactService
+    from vps_agent.agent import VPSWorkerAgent
+    from vps_agent.buffer import OfflineBuffer
+    from vps_agent.config import AgentConfig
+
+    now = datetime.now(timezone.utc).isoformat()
+    past = (datetime.now(timezone.utc) - timedelta(seconds=600)).isoformat()
+
+    # 1. CIS-AUD-0017: 8 concurrent workers racing for 1 queued task -> strictly 1 wins CAS lease!
+    conn = get_db_connection()
+    try:
+        conn.execute("UPDATE tasks SET status = 'completed' WHERE status IN ('queued', 'pending', 'approved')")
+        worker_ids = [f"cas-worker-{i}" for i in range(8)]
+        worker_tokens = {}
+        for wid in worker_ids:
+            conn.execute(
+                """INSERT OR REPLACE INTO infrastructure_nodes (
+                    id, name, role, hostname, ip_address, tailscale_status,
+                    health_status, last_contact_at, is_enabled, created_at, updated_at
+                ) VALUES (?, ?, 'inference_node', 'host', '10.0.0.2', 'connected', 'online', ?, 1, ?, ?)""",
+                (wid, wid, now, now, now),
+            )
+            conn.commit()
+            _, tok = worker_svc.create_worker_token(wid)
+            worker_tokens[wid] = tok
+
+        race_task_id = "task-cas-race-wave1"
+        conn.execute(
+            """INSERT INTO tasks (id, title, task_type, status, approval_required, created_at, updated_at)
+               VALUES (?, 'Single CAS Race Task', 'test_task', 'queued', 0, ?, ?)""",
+            (race_task_id, now, now),
+        )
+        conn.commit()
+
+        # Also queue a task under a PAUSED project and verify it is NOT leased
+        paused_proj = proj_svc.create_project(name="Paused Wave1 Proj", owner="admin")
+        proj_svc.change_project_status(paused_proj["id"], "active", actor="admin", reason="Activate")
+        proj_svc.change_project_status(paused_proj["id"], "paused", actor="admin", reason="Hold dispatch")
+        paused_task_id = "task-paused-proj-wave1"
+        conn.execute(
+            """INSERT INTO tasks (id, project_id, title, task_type, status, approval_required, created_at, updated_at)
+               VALUES (?, ?, 'Paused Project Task', 'test_task', 'queued', 0, ?, ?)""",
+            (paused_task_id, paused_proj["id"], now, now),
+        )
+
+        # Also create an already-expired active lease row and verify record_worker_heartbeat does NOT resurrect it
+        exp_task_id = "task-expired-hb-wave1"
+        exp_lease_id = "lease-expired-hb-wave1"
+        conn.execute(
+            """INSERT INTO tasks (id, title, task_type, status, assigned_worker, created_at, updated_at)
+               VALUES (?, 'Expired HB Task', 'test_task', 'in_progress', ?, ?, ?)""",
+            (exp_task_id, worker_ids[0], past, past),
+        )
+        conn.execute(
+            """INSERT INTO worker_task_leases (
+                id, task_id, worker_id, idempotency_key, status,
+                attempt_count, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at
+            ) VALUES (?, ?, ?, 'idem-exp-hb', 'active', 1, ?, ?, ?, ?, ?)""",
+            (exp_lease_id, exp_task_id, worker_ids[0], past, past, past, past, past),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    hb_res = worker_svc.record_worker_heartbeat(worker_ids[0])
+    assert all(l["id"] != exp_lease_id for l in hb_res["active_leases"])
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(
+            pool.map(
+                lambda wid: worker_svc.lease_task_for_worker(
+                    worker_id=wid,
+                    supported_categories=["test_task"],
+                    enforce_fresh_heartbeat=False,
+                ),
+                worker_ids,
+            )
+        )
+    winners = [r for r in results if r is not None]
+    race_winners = [w for w in winners if w["task_id"] == race_task_id]
+    paused_winners = [w for w in winners if w["task_id"] == paused_task_id]
+    exp_reclaimed_winners = [w for w in winners if w["task_id"] == exp_task_id]
+    assert len(race_winners) == 1, f"Expected strictly 1 CAS lease winner for {race_task_id}, got {race_winners}"
+    assert len(paused_winners) == 0, f"Paused project task must never be leased: {paused_winners}"
+    assert len(exp_reclaimed_winners) == 1, f"Expired lease task reconciled once to 1 worker: {exp_reclaimed_winners}"
+
+    # 2. CIS-AUD-0018: flush_offline_buffer quarantines terminal 409 / task-level 403 items and flushes valid subsequent item!
+    valid_lease = race_winners[0]
+    winner_id = valid_lease["worker_id"]
+    winner_tok = worker_tokens[winner_id]
+
+    buf = OfflineBuffer(tmp_path / "fifo_unblock.db")
+    # Item 1: stale expired lease -> controller returns HTTP 409
+    buf.buffer_submission(
+        exp_task_id,
+        exp_lease_id,
+        "idem-exp-hb-409",
+        {
+            "task_id": exp_task_id,
+            "lease_id": exp_lease_id,
+            "idempotency_key": "idem-exp-hb-409",
+            "status": "success",
+            "exit_code": 0,
+            "runtime_seconds": 0.2,
+            "stdout_summary": "Stale expired output",
+        },
+    )
+    # Item 2: valid active lease behind the stale 409 item -> must NOT be head-of-line blocked!
+    buf.buffer_submission(
+        valid_lease["task_id"],
+        valid_lease["lease_id"],
+        valid_lease["idempotency_key"],
+        {
+            "task_id": valid_lease["task_id"],
+            "lease_id": valid_lease["lease_id"],
+            "idempotency_key": valid_lease["idempotency_key"],
+            "status": "success",
+            "exit_code": 0,
+            "runtime_seconds": 0.4,
+            "stdout_summary": "Valid subsequent FIFO output",
+        },
+    )
+    client = TestClient(app)
+    agent = VPSWorkerAgent(
+        AgentConfig(controller_url="http://testserver", worker_id=winner_id, worker_token=winner_tok),
+        buffer=buf,
+    )
+    agent.is_registered = True
+    agent.session = client
+
+    flushed = agent.flush_offline_buffer()
+    assert flushed == 1
+    assert agent.is_registered is True
+    assert buf.count_pending() == 0
+    assert buf.count_quarantined() == 1
+
+    # 3. CIS-AUD-0037: Deliverable with invalid primary_artifact_id cannot hijack another task contract;
+    #    finalized proposal rejects post-acceptance 'edit'; malformed metric float returns clean error redirect (not 500)
+    p37 = proj_svc.create_project(name="CIS-0037 Integrity Proj", owner="admin")
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            """INSERT INTO project_task_contracts (
+                id, project_id, task_key, status, created_at, updated_at
+            ) VALUES ('ptc-other-stage', ?, 't_other', 'verified', ?, ?)""",
+            (p37["id"], now, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    art_svc = ArtifactService()
+    bad_art = art_svc.register_artifact(
+        name="corrupt.json",
+        data=b"not-valid",
+        project_id=p37["id"],
+        validation_status="invalid",
+        created_by="admin",
+    )
+    d37 = deliv_svc.create_deliverable(project_id=p37["id"], name="Strict Deliverable", deliverable_type="report", created_by="admin")
+    deliv_svc.submit_deliverable(d37["id"], user="admin", artifact_references=bad_art["id"], primary_artifact_id=bad_art["id"])
+    with pytest.raises(proj_svc.ValidationError):
+        deliv_svc.review_deliverable(d37["id"], "accepted", reviewer="admin", rationale="Try bypass via unrelated ptc")
+
+    prop = prop_svc.create_proposal(
+        project_id=p37["id"],
+        proposal_type="path_review",
+        title="Immutable After Accept",
+        proposed_data={"notes": "original"},
+    )
+    prop_svc.review_proposal(prop["id"], action="accept", reviewed_by="admin", review_notes="Approved")
+    with pytest.raises(proj_svc.ValidationError):
+        prop_svc.review_proposal(prop["id"], action="edit", reviewed_by="admin", edited_data={"notes": "tampered"})
+
+    m37 = met_svc.define_metric(project_id=p37["id"], name="latency_ms", unit="ms")
+    admin_cookie = create_session_token("admin")
+    client.cookies.set("qc_session", admin_cookie)
+    import hashlib, hmac
+    from app.config import settings
+    csrf = hmac.new(settings.secret_key.encode("utf-8"), f"csrf:{admin_cookie}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    bad_float_resp = client.post(
+        f"/projects/{p37['id']}/metrics/{m37['id']}/observations/create",
+        data={"csrf_token": csrf, "value": "not-a-number"},
+        follow_redirects=False,
+    )
+    assert bad_float_resp.status_code in (302, 303, 400)
+    assert "err=" in bad_float_resp.headers.get("location", "") or bad_float_resp.status_code == 400

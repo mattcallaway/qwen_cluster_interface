@@ -163,124 +163,144 @@ def review_proposal(
             raise proj_svc.NotFound("Proposal not found.")
         prop = dict(row)
 
-    if prop["status"] in ("accepted", "rejected", "cancelled") and action != "edit":
-        raise proj_svc.ValidationError(f"Proposal is already {prop['status']}.")
+    if prop["status"] in ("accepted", "rejected", "cancelled"):
+        raise proj_svc.ValidationError(f"Proposal is already {prop['status']} and cannot be modified.")
 
     data = edited_data if edited_data is not None else json.loads(prop.get("proposed_data_json") or "{}")
     project_id = prop["project_id"]
 
     if action == "reject":
         with db_transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 """
                 UPDATE project_proposals
                 SET status = 'rejected', review_notes = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
-                WHERE id = ?
+                WHERE id = ? AND status NOT IN ('accepted', 'rejected', 'cancelled')
                 """,
                 (clean_notes, reviewed_by, now, now, proposal_id)
             )
+            if cur.rowcount == 0:
+                raise proj_svc.ValidationError("Proposal was concurrently finalized.")
     elif action == "cancel":
         with db_transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 """
                 UPDATE project_proposals
                 SET status = 'cancelled', review_notes = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
-                WHERE id = ?
+                WHERE id = ? AND status NOT IN ('accepted', 'rejected', 'cancelled')
                 """,
                 (clean_notes, reviewed_by, now, now, proposal_id)
             )
+            if cur.rowcount == 0:
+                raise proj_svc.ValidationError("Proposal was concurrently finalized.")
     elif action == "edit":
         with db_transaction() as conn:
-            conn.execute(
+            cur = conn.execute(
                 """
                 UPDATE project_proposals
                 SET proposed_data_json = ?, review_notes = ?, reviewed_by = ?, updated_at = ?
-                WHERE id = ?
+                WHERE id = ? AND status NOT IN ('accepted', 'rejected', 'cancelled')
                 """,
                 (json.dumps(data), clean_notes, reviewed_by, now, proposal_id)
             )
+            if cur.rowcount == 0:
+                raise proj_svc.ValidationError("Proposal is already finalized and cannot be edited.")
     elif action == "accept":
-        # 1. Apply durable application records using individual domain service calls
-        p_type = prop["proposal_type"]
-
-        if p_type == "path_proposal":
-            created_path = proj_svc.create_path(
-                project_id=project_id,
-                user=reviewed_by,
-                name=data.get("name", prop["title"]),
-                rationale=data.get("rationale", "Proposed by AI and accepted by human review."),
-                description=data.get("description", ""),
-                assumptions=data.get("assumptions", ""),
-                risks=data.get("risks", ""),
-                estimated_cost=data.get("estimated_cost"),
-                estimated_effort_hours=data.get("estimated_effort_hours"),
-            )
-            stages = data.get("stages", [])
-            for s in stages:
-                proj_svc.create_stage(
-                    project_id=project_id,
-                    path_id=created_path["id"],
-                    user=reviewed_by,
-                    name=s.get("name", "New Stage"),
-                    objective=s.get("objective", ""),
-                    description=s.get("description", ""),
-                    prerequisites=s.get("prerequisites", ""),
-                    expected_outputs=s.get("expected_outputs", ""),
-                    completion_criteria=s.get("completion_criteria", ""),
-                    estimated_effort_hours=s.get("estimated_effort_hours"),
-                )
-
-        elif p_type == "task_decomposition":
-            stage_id = prop.get("stage_id")
-            path_id = prop.get("path_id")
-            tasks = data.get("tasks", [])
-            for t in tasks:
-                task_svc.create_task(
-                    title=t.get("title", "New Subtask"),
-                    description=t.get("description", ""),
-                    task_type=t.get("task_type", "general"),
-                    project_id=project_id,
-                    path_id=path_id,
-                    stage_id=stage_id,
-                    purpose=t.get("purpose", ""),
-                    expected_output=t.get("expected_output", ""),
-                    completion_criteria=t.get("completion_criteria", ""),
-                )
-
-        elif p_type == "metric_suggestion":
-            met_svc.define_metric(
-                project_id=project_id,
-                name=data.get("name", prop["title"]),
-                unit=data.get("unit", "units"),
-                metric_type=data.get("metric_type", "count"),
-                path_id=prop.get("path_id"),
-                description=data.get("description", ""),
-                target_value=data.get("target_value"),
-                target_date=data.get("target_date"),
-                direction_of_improvement=data.get("direction_of_improvement", "higher_is_better"),
-                owner=reviewed_by,
-            )
-
-        # Record append-only decision and mark proposal accepted
+        # Atomically claim acceptance transition first so concurrent accept calls cannot double-create domain entities;
+        # if downstream entity creation fails, restore 'proposed' status cleanly.
         with db_transaction() as conn:
-            proj_svc.record_decision(
-                conn=conn,
-                project_id=project_id,
-                decision_type="proposal_acceptance",
-                rationale=clean_notes or f"Accepted AI proposal: '{prop['title']}'",
-                decided_by=reviewed_by,
-                from_value="proposed",
-                to_value="accepted",
-                subject_id=proposal_id,
-            )
-            conn.execute(
+            claim_cur = conn.execute(
                 """
                 UPDATE project_proposals
                 SET status = 'accepted', review_notes = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
-                WHERE id = ?
+                WHERE id = ? AND status NOT IN ('accepted', 'rejected', 'cancelled')
                 """,
-                (clean_notes, reviewed_by, now, now, proposal_id)
+                (clean_notes, reviewed_by, now, now, proposal_id),
             )
+            if claim_cur.rowcount == 0:
+                raise proj_svc.ValidationError("Proposal was already finalized.")
+
+        try:
+            # 1. Apply durable application records using individual domain service calls
+            p_type = prop["proposal_type"]
+
+            if p_type == "path_proposal":
+                created_path = proj_svc.create_path(
+                    project_id=project_id,
+                    user=reviewed_by,
+                    name=data.get("name", prop["title"]),
+                    rationale=data.get("rationale", "Proposed by AI and accepted by human review."),
+                    description=data.get("description", ""),
+                    assumptions=data.get("assumptions", ""),
+                    risks=data.get("risks", ""),
+                    estimated_cost=data.get("estimated_cost"),
+                    estimated_effort_hours=data.get("estimated_effort_hours"),
+                )
+                stages = data.get("stages", [])
+                for s in stages:
+                    proj_svc.create_stage(
+                        project_id=project_id,
+                        path_id=created_path["id"],
+                        user=reviewed_by,
+                        name=s.get("name", "New Stage"),
+                        objective=s.get("objective", ""),
+                        description=s.get("description", ""),
+                        prerequisites=s.get("prerequisites", ""),
+                        expected_outputs=s.get("expected_outputs", ""),
+                        completion_criteria=s.get("completion_criteria", ""),
+                        estimated_effort_hours=s.get("estimated_effort_hours"),
+                    )
+
+            elif p_type == "task_decomposition":
+                stage_id = prop.get("stage_id")
+                path_id = prop.get("path_id")
+                tasks = data.get("tasks", [])
+                for t in tasks:
+                    task_svc.create_task(
+                        title=t.get("title", "New Subtask"),
+                        description=t.get("description", ""),
+                        task_type=t.get("task_type", "general"),
+                        project_id=project_id,
+                        path_id=path_id,
+                        stage_id=stage_id,
+                        purpose=t.get("purpose", ""),
+                        expected_output=t.get("expected_output", ""),
+                        completion_criteria=t.get("completion_criteria", ""),
+                    )
+
+            elif p_type == "metric_suggestion":
+                met_svc.define_metric(
+                    project_id=project_id,
+                    name=data.get("name", prop["title"]),
+                    unit=data.get("unit", "units"),
+                    metric_type=data.get("metric_type", "count"),
+                    path_id=prop.get("path_id"),
+                    description=data.get("description", ""),
+                    target_value=data.get("target_value"),
+                    target_date=data.get("target_date"),
+                    direction_of_improvement=data.get("direction_of_improvement", "higher_is_better"),
+                    owner=reviewed_by,
+                )
+
+            # Record append-only decision
+            with db_transaction() as conn:
+                proj_svc.record_decision(
+                    conn=conn,
+                    project_id=project_id,
+                    decision_type="proposal_acceptance",
+                    rationale=clean_notes or f"Accepted AI proposal: '{prop['title']}'",
+                    decided_by=reviewed_by,
+                    from_value="proposed",
+                    to_value="accepted",
+                    subject_id=proposal_id,
+                )
+        except Exception:
+            with db_transaction() as conn:
+                conn.execute(
+                    "UPDATE project_proposals SET status = ?, reviewed_by = NULL, reviewed_at = NULL WHERE id = ?",
+                    (prop["status"], proposal_id),
+                )
+            raise
 
     return get_proposal(proposal_id)
 

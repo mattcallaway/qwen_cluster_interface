@@ -641,6 +641,17 @@ def project_metric_archive(request: Request, project_id: str, metric_id: str, cs
     return _run(project_id, "metrics", lambda: met_svc.archive_metric(metric_id), "Metric archived.")
 
 
+def _parse_finite_float(raw: str, label: str) -> float:
+    import math as _math
+    try:
+        v = float(str(raw).strip())
+    except (TypeError, ValueError):
+        raise ps.ValidationError(f"{label} must be a valid finite number.")
+    if not _math.isfinite(v):
+        raise ps.ValidationError(f"{label} must be a finite number (NaN/Infinity rejected).")
+    return v
+
+
 @router.post("/projects/{project_id}/metrics/{metric_id}/observations/create")
 def project_observation_create(
     request: Request,
@@ -659,7 +670,6 @@ def project_observation_create(
     if not user:
         return _to(project_id, "metrics", err="Session expired or invalid form token.")
 
-    val = float(value.strip())
     meas_time = measured_at.strip() or None
 
     return _run(
@@ -667,7 +677,7 @@ def project_observation_create(
         "metrics",
         lambda: met_svc.record_observation(
             metric_id=metric_id,
-            value=val,
+            value=_parse_finite_float(value, "Observation value"),
             measured_at=meas_time,
             source=source,
             collection_method=collection_method,
@@ -700,7 +710,6 @@ def project_observation_correct(
     if not user:
         return _to(project_id, "metrics", err="Session expired or invalid form token.")
 
-    val = float(value.strip())
     meas_time = measured_at.strip() or None
 
     return _run(
@@ -710,7 +719,7 @@ def project_observation_correct(
             metric_id=metric_id,
             supersedes_id=supersedes_id,
             correction_reason=correction_reason,
-            value=val,
+            value=_parse_finite_float(value, "Corrected observation value"),
             measured_at=meas_time,
             source=source,
             collection_method=collection_method,
@@ -744,9 +753,7 @@ def project_forecast_create(
     if not user:
         return _to(project_id, "metrics", err="Session expired or invalid form token.")
 
-    val = float(predicted_value.strip())
     pid = path_id.strip() or None
-    cs = float(confidence_score.strip()) if confidence_score.strip() else None
     t_date = target_date.strip() or None
 
     return _run(
@@ -754,11 +761,11 @@ def project_forecast_create(
         "metrics",
         lambda: met_svc.record_forecast(
             metric_id=metric_id,
-            predicted_value=val,
+            predicted_value=_parse_finite_float(predicted_value, "Predicted value"),
             method=method,
             assumptions=assumptions,
             evidence=evidence,
-            confidence_score=cs,
+            confidence_score=_parse_finite_float(confidence_score, "Confidence score") if confidence_score.strip() else None,
             confidence_level=confidence_level,
             revision_reason=revision_reason,
             created_by=user,

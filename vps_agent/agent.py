@@ -234,15 +234,31 @@ class VPSWorkerAgent:
             logger.debug("Telemetry push failed: %s", e)
             return False
 
+    @staticmethod
+    def _is_task_level_lease_403(resp: Any) -> bool:
+        """Distinguish task-specific lease/assignment HTTP 403 from node-level token/disablement 403."""
+        if getattr(resp, "status_code", None) != 403:
+            return False
+        body_lower = str(getattr(resp, "text", "") or "").lower()
+        return any(
+            marker in body_lower
+            for marker in (
+                "not authorized for task",
+                "actively leased to worker",
+                "no active lease found for worker",
+                "direct unleased task execution",
+            )
+        )
+
     def flush_offline_buffer(self) -> int:
         """Drain buffered submissions to the controller according to explicit acknowledgment semantics.
 
         Semantics:
         - 200 with recorded / already_processed / reconciled_conflict: remove from buffer (acknowledged).
         - 400 / 422: invalid payload; quarantine with error rather than blocking FIFO delivery queue.
-        - 401 / 403: auth failure; suspend retries until re-registered.
-        - 5xx: controller unavailable; retain and retry later.
-        - Network drop: retain and retry later.
+        - 404 / 409 / 410 or task-level lease-mismatch 403: terminal stale/superseded/expired task; quarantine and continue FIFO flush.
+        - 401 or node-level 403: worker auth failure; suspend retries until re-registered.
+        - 5xx / network drop: controller unavailable; retain and retry later.
         - Unknown 200 ack: retain for review.
         """
         if not self.is_registered or not self.token:
@@ -269,15 +285,33 @@ class VPSWorkerAgent:
                     else:
                         logger.warning("Unrecognized 200 ack status '%s' for task %s; retaining for review", ack_status, task_id)
                         break
+                elif self._is_task_level_lease_403(resp):
+                    logger.warning(
+                        "Task-level lease rejection (HTTP 403) on buffered submission #%s for task %s; quarantining stale item without revoking worker auth",
+                        item["id"],
+                        task_id,
+                    )
+                    self.buffer.quarantine_submission(item["id"], reason=f"STALE_LEASE_403:{resp.text[:200]}")
+                    continue
                 elif resp.status_code in (401, 403):
                     logger.warning("Authentication rejected (HTTP %s) while flushing buffer; suspending retries", resp.status_code)
                     self.is_registered = False
                     self.auth_failed = True
                     self.consecutive_auth_failures += 1
                     break
+                elif resp.status_code in (404, 409, 410):
+                    logger.warning(
+                        "Controller returned terminal status HTTP %s for buffered submission #%s (task %s); quarantining stale item and continuing FIFO flush",
+                        resp.status_code,
+                        item["id"],
+                        task_id,
+                    )
+                    self.buffer.quarantine_submission(item["id"], reason=f"TERMINAL_HTTP_{resp.status_code}:{resp.text[:200]}")
+                    continue
                 elif resp.status_code in (400, 422):
                     logger.error("Controller rejected buffer submission #%s as invalid payload (HTTP %s); quarantining", item["id"], resp.status_code)
                     self.buffer.quarantine_submission(item["id"], reason=f"HTTP_{resp.status_code}:{resp.text[:200]}")
+                    continue
                 elif resp.status_code >= 500:
                     logger.warning("Controller 5xx error (%s) flushing task %s; retaining for retry", resp.status_code, task_id)
                     break
@@ -426,9 +460,15 @@ class VPSWorkerAgent:
                     logger.info("Submitted task %s results to controller (ack: %s)", task_id, ack_status)
                 else:
                     logger.warning("Unexpected 200 ack status '%s' for task %s; buffering for review", ack_status, task_id)
+            elif self._is_task_level_lease_403(submit_resp):
+                logger.warning(
+                    "Controller rejected task %s submission due to stale/reassigned lease (HTTP 403); dropping stale result without revoking worker auth.",
+                    task_id,
+                )
+                return exec_outcome
             elif submit_resp.status_code in (401, 403):
                 logger.warning(
-                    "Task submission returned HTTP %s (auth failure); buffering locally and marking unregistered.",
+                    "Task submission returned HTTP %s (worker auth failure); buffering locally and marking unregistered.",
                     submit_resp.status_code,
                 )
                 self.is_registered = False
@@ -441,8 +481,12 @@ class VPSWorkerAgent:
                     submission_payload=submission,
                 )
                 return exec_outcome
-            elif submit_resp.status_code == 409:
-                logger.warning("Controller rejected task %s submission due to lease/state conflict (HTTP 409); dropping stale result without buffering.", task_id)
+            elif submit_resp.status_code in (404, 409, 410):
+                logger.warning(
+                    "Controller rejected task %s submission due to terminal lease/state status (HTTP %s); dropping stale result without buffering.",
+                    task_id,
+                    submit_resp.status_code,
+                )
                 return exec_outcome
             elif submit_resp.status_code in (400, 422):
                 logger.error("Controller rejected task %s submission as invalid (HTTP %s); buffering and quarantining", task_id, submit_resp.status_code)

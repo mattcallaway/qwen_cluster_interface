@@ -628,19 +628,30 @@ def record_worker_heartbeat(
                 (now, ram_available_mb, disk_free_gb, now, node_id),
             )
 
-        # 2. Touch heartbeat on all active leases for this worker
+        # 2. Touch heartbeat ONLY on non-expired active leases whose task/project is still active
         lease_cutoff = datetime.now(timezone.utc).timestamp() + DEFAULT_LEASE_DURATION_SECONDS
         lease_cutoff_iso = datetime.fromtimestamp(lease_cutoff, tz=timezone.utc).isoformat()
-        
+
         conn.execute(
             """
             UPDATE worker_task_leases
             SET heartbeat_at = ?,
                 lease_expires_at = ?,
                 updated_at = ?
-            WHERE worker_id = ? AND status IN ('leased', 'active')
+            WHERE worker_id = ?
+              AND status IN ('leased', 'active')
+              AND lease_expires_at > ?
+              AND task_id IN (
+                  SELECT t.id
+                  FROM tasks t
+                  LEFT JOIN projects p ON p.id = t.project_id
+                  LEFT JOIN project_memory_state pms ON pms.project_id = t.project_id
+                  WHERE t.status NOT IN ('completed', 'cancelled', 'failed')
+                    AND (p.id IS NULL OR p.status NOT IN ('paused', 'cancelled', 'archived'))
+                    AND (pms.project_id IS NULL OR (COALESCE(pms.dispatch_stopped, 0) = 0 AND COALESCE(pms.current_cycle_phase, '') != 'cancelled'))
+              )
             """,
-            (now, lease_cutoff_iso, now, node_id),
+            (now, lease_cutoff_iso, now, node_id, now),
         )
         conn.commit()
 
@@ -669,14 +680,14 @@ def record_worker_heartbeat(
         except Exception as e:
             logger.debug("Failed to record heartbeat telemetry sample for %s: %s", node_id, e)
 
-        # 4. Retrieve currently active leases for this worker
+        # 4. Retrieve currently non-expired active leases for this worker
         active_leases = conn.execute(
             """
             SELECT id, task_id, status, lease_expires_at, idempotency_key
             FROM worker_task_leases
-            WHERE worker_id = ? AND status IN ('leased', 'active')
+            WHERE worker_id = ? AND status IN ('leased', 'active') AND lease_expires_at > ?
             """,
-            (node_id,),
+            (node_id, now),
         ).fetchall()
 
         conn.commit()
@@ -1176,14 +1187,20 @@ def lease_task_for_worker(
             except Exception:
                 available_models = []
 
-        # Find candidate tasks: approved or approval_required=0, pending status
+        # Find candidate tasks: approved or approval_required=0, pending status, active project/path
         query = """
             SELECT t.id, t.title, t.description, t.task_type, t.status, t.assigned_worker,
                    t.approval_required, t.input_data_json, t.project_id, t.path_id, t.stage_id, t.purpose, t.expected_output
             FROM tasks t
+            LEFT JOIN projects p ON p.id = t.project_id
+            LEFT JOIN project_paths pp ON pp.id = t.path_id
+            LEFT JOIN project_memory_state pms ON pms.project_id = t.project_id
             WHERE t.status IN ('queued', 'pending', 'approved')
               AND (t.approval_required = 0 OR t.status IN ('queued', 'approved'))
               AND (t.assigned_worker IS NULL OR t.assigned_worker = ?)
+              AND (p.id IS NULL OR p.status NOT IN ('paused', 'cancelled', 'archived'))
+              AND (pp.id IS NULL OR pp.status != 'superseded')
+              AND (pms.project_id IS NULL OR (COALESCE(pms.dispatch_stopped, 0) = 0 AND COALESCE(pms.current_cycle_phase, '') != 'cancelled'))
               AND t.id NOT IN (
                   SELECT task_id FROM worker_task_leases WHERE status IN ('leased', 'active')
               )
@@ -1201,7 +1218,7 @@ def lease_task_for_worker(
             return None
 
         # Resource-aware, capability-aware, and authorization-aware filtering
-        task_row = None
+        eligible_candidates: List[Any] = []
         blocked_reasons: List[str] = []
 
         for cand in candidate_rows:
@@ -1245,10 +1262,9 @@ def lease_task_for_worker(
                     blocked_reasons.append(f"task '{cand['id']}' requires {_need}MB RAM; worker has {available_ram_mb}MB")
                     continue
 
-            task_row = cand
-            break
+            eligible_candidates.append(cand)
 
-        if not task_row:
+        if not eligible_candidates:
             # If candidate tasks exist in the queue but were rejected by authorization/policy, fail closed with explicit denial
             if blocked_reasons:
                 if any("on HOLD" in r for r in blocked_reasons):
@@ -1263,66 +1279,116 @@ def lease_task_for_worker(
                     )
             return None
 
-        task_id = str(task_row["id"])
-        lease_id = f"lease_{uuid4().hex[:12]}"
-        idempotency_key = f"idem_{uuid4().hex[:16]}"
+        # Atomic Compare-And-Swap (CAS) Lease Assignment with Re-verification across eligible candidates
+        task_row = None
+        task_id = ""
+        lease_id = ""
+        idempotency_key = ""
+        retrieval_reservation = None
 
-        # Transactional Lease Assignment with Re-verification
-        retrieval_reservation=None
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            # Re-check administrative enablement transactionally to prevent race conditions
-            recheck_node = conn.execute("SELECT is_enabled, health_status FROM infrastructure_nodes WHERE id = ?", (worker_id,)).fetchone()
-            recheck_mach = conn.execute("SELECT is_enabled FROM machines WHERE id = ?", (worker_id,)).fetchone()
-            if not recheck_node or not bool(recheck_node["is_enabled"]) or (recheck_mach and not bool(recheck_mach["is_enabled"])):
-                conn.rollback()
-                raise TaskAuthorizationError(
-                    f"Worker '{worker_id}' was administratively disabled during lease assignment transaction.",
-                    status_code=403,
+        for cand in eligible_candidates:
+            cand_id = str(cand["id"])
+            cand_lease_id = f"lease_{uuid4().hex[:12]}"
+            cand_idem_key = f"idem_{uuid4().hex[:16]}"
+            retrieval_reservation = None
+
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                # Re-check administrative enablement transactionally to prevent race conditions
+                recheck_node = conn.execute("SELECT is_enabled, health_status FROM infrastructure_nodes WHERE id = ?", (worker_id,)).fetchone()
+                recheck_mach = conn.execute("SELECT is_enabled FROM machines WHERE id = ?", (worker_id,)).fetchone()
+                if not recheck_node or not bool(recheck_node["is_enabled"]) or (recheck_mach and not bool(recheck_mach["is_enabled"])):
+                    conn.rollback()
+                    raise TaskAuthorizationError(
+                        f"Worker '{worker_id}' was administratively disabled during lease assignment transaction.",
+                        status_code=403,
+                    )
+
+                # Atomic CAS claim on tasks row: guarantees at most ONE concurrent worker claims cand_id
+                cas_cur = conn.execute(
+                    """
+                    UPDATE tasks
+                    SET status = 'in_progress',
+                        assigned_worker = ?,
+                        idempotency_key = COALESCE(idempotency_key, ?),
+                        updated_at = ?
+                    WHERE id = ?
+                      AND status IN ('queued', 'pending', 'approved')
+                      AND (approval_required = 0 OR status IN ('queued', 'approved'))
+                      AND (assigned_worker IS NULL OR assigned_worker = ?)
+                      AND id NOT IN (
+                          SELECT task_id FROM worker_task_leases WHERE status IN ('leased', 'active')
+                      )
+                    """,
+                    (worker_id, cand_idem_key, now_iso, cand_id, worker_id),
                 )
+                if cas_cur.rowcount != 1:
+                    # Another concurrent worker claimed or invalidated this candidate first; try next candidate
+                    conn.rollback()
+                    continue
 
-            if task_row['task_type']=='research_fetch':
-                from app.services.research.retrieval_attempts import reserve,RetrievalBudgetError
-                scopes=conn.execute('''SELECT rr.id FROM research_runs rr
-                    JOIN orchestration_tasks ot ON ot.run_id=rr.orchestration_run_id
-                    WHERE ot.current_task_id=? AND rr.project_id=? AND rr.status='active' ''',
-                    (task_id,task_row['project_id'])).fetchall()
-                if len(scopes)!=1:
-                    raise TaskAuthorizationError('Native retrieval scope is missing or ambiguous',status_code=403)
-                try:
-                    retrieval_reservation=reserve(conn,task_row['project_id'],scopes[0]['id'],'worker',task_id,
-                        worker_lease_id=lease_id)
-                    retrieval_reservation['io_deadline_at']=(datetime.fromisoformat(retrieval_reservation['started_at'])+timedelta(seconds=8)).isoformat()
-                except RetrievalBudgetError as exc:
-                    raise TaskAuthorizationError(str(exc),status_code=403)
+                #Re-check project/path active state inside transaction
+                if cand["project_id"]:
+                    p_chk = conn.execute("SELECT status FROM projects WHERE id = ?", (cand["project_id"],)).fetchone()
+                    if p_chk and p_chk["status"] in ("paused", "cancelled", "archived"):
+                        conn.rollback()
+                        continue
+                if cand["path_id"]:
+                    pp_chk = conn.execute("SELECT status FROM project_paths WHERE id = ?", (cand["path_id"],)).fetchone()
+                    if pp_chk and pp_chk["status"] == "superseded":
+                        conn.rollback()
+                        continue
 
-            # Insert lease
-            conn.execute(
-                """
-                INSERT INTO worker_task_leases (
-                    id, task_id, worker_id, idempotency_key, status,
-                    leased_at, lease_expires_at, heartbeat_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 'leased', ?, ?, ?, ?, ?)
-                """,
-                (lease_id, task_id, worker_id, idempotency_key, now_iso, expires_iso, now_iso, now_iso, now_iso),
-            )
+                if cand['task_type']=='research_fetch':
+                    from app.services.research.retrieval_attempts import reserve,RetrievalBudgetError
+                    scopes=conn.execute('''SELECT rr.id FROM research_runs rr
+                        JOIN orchestration_tasks ot ON ot.run_id=rr.orchestration_run_id
+                        WHERE ot.current_task_id=? AND rr.project_id=? AND rr.status='active' ''',
+                        (cand_id,cand['project_id'])).fetchall()
+                    if len(scopes)!=1:
+                        conn.rollback()
+                        raise TaskAuthorizationError('Native retrieval scope is missing or ambiguous',status_code=403)
+                    try:
+                        retrieval_reservation=reserve(conn,cand['project_id'],scopes[0]['id'],'worker',cand_id,
+                            worker_lease_id=cand_lease_id)
+                        retrieval_reservation['io_deadline_at']=(datetime.fromisoformat(retrieval_reservation['started_at'])+timedelta(seconds=8)).isoformat()
+                    except RetrievalBudgetError as exc:
+                        conn.rollback()
+                        raise TaskAuthorizationError(str(exc),status_code=403)
 
-            # Update task status
-            conn.execute(
-                """
-                UPDATE tasks
-                SET status = 'in_progress',
-                    assigned_worker = ?,
-                    idempotency_key = COALESCE(idempotency_key, ?),
-                    updated_at = ?
-                WHERE id = ?
-                """,
-                (worker_id, idempotency_key, now_iso, task_row["id"]),
-            )
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+                # Monotonic fencing generation across lease attempts for this task
+                prev_max_row = conn.execute(
+                    "SELECT COALESCE(MAX(attempt_count), 0) FROM worker_task_leases WHERE task_id = ?",
+                    (cand_id,),
+                ).fetchone()
+                t_att_row = conn.execute(
+                    "SELECT COALESCE(attempt_count, 0) FROM tasks WHERE id = ?",
+                    (cand_id,),
+                ).fetchone()
+                fencing_attempt = max(int(prev_max_row[0] or 0) + 1, int(t_att_row[0] or 0) + 1)
+
+                conn.execute(
+                    """
+                    INSERT INTO worker_task_leases (
+                        id, task_id, worker_id, idempotency_key, status,
+                        attempt_count, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, 'leased', ?, ?, ?, ?, ?, ?)
+                    """,
+                    (cand_lease_id, cand_id, worker_id, cand_idem_key, fencing_attempt, now_iso, expires_iso, now_iso, now_iso, now_iso),
+                )
+                conn.commit()
+                task_row = cand
+                task_id = cand_id
+                lease_id = cand_lease_id
+                idempotency_key = cand_idem_key
+                break
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
+
+        if not task_row:
+            return None
 
         logger.info("Leased task %s to worker %s (Lease: %s, Expires: %s)", task_id, worker_id, lease_id, expires_iso)
 
@@ -1830,18 +1896,26 @@ def submit_task_result(
                 "message": f"Task was already in terminal state '{task_row['status']}'; result preserved as conflicting evidence without modifying task status.",
             }
 
-        # 1. Update lease status if exists
+        # 1. Atomically fence lease status transition before any artifact writes
         lease_status = "cancelled" if is_cancel_ack else ("completed" if status == "success" else "failed")
         if actual_lease_id:
-            conn.execute(
+            lease_cas = conn.execute(
                 """
                 UPDATE worker_task_leases
                 SET status = ?,
                     updated_at = ?
-                WHERE id = ? AND worker_id = ?
+                WHERE id = ?
+                  AND worker_id = ?
+                  AND status IN ('leased', 'active')
+                  AND lease_expires_at > ?
                 """,
-                (lease_status, now, actual_lease_id, worker_id),
+                (lease_status, now, actual_lease_id, worker_id, now),
             )
+            if lease_cas.rowcount == 0:
+                raise TaskAuthorizationError(
+                    f"Task lease '{actual_lease_id}' expired or transitioned concurrently before submission could commit.",
+                    status_code=409,
+                )
             if was_expired_lease:
                 conn.execute(
                     """

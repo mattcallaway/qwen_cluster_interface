@@ -634,12 +634,14 @@ def validate_and_confine_workspace_path(
         )
 
     data_root = settings.data_dir.resolve()
-    ws_root = settings.workspaces_dir.resolve()
-    in_managed_workspaces = resolved == ws_root or ws_root in resolved.parents
-    if not in_managed_workspaces and (
+    protected_data_subdirs = [
+        data_root / sub
+        for sub in ("knowledge", "artifacts", "evidence", "backups", "ssh_keys", "logs", "uploads", "cas", "db")
+    ]
+    if (
         resolved == data_root
-        or data_root in resolved.parents
         or resolved in data_root.parents
+        or any(resolved == p_sub or p_sub in resolved.parents for p_sub in protected_data_subdirs)
     ):
         raise PermissionError(
             f"Controller data directory cannot be used as a mutable workspace: {resolved}"

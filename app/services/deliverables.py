@@ -259,37 +259,64 @@ def review_deliverable(
         if new_status not in DELIVERABLE_TRANSITIONS.get(cur["status"], set()):
             raise ValidationError(f"Cannot transition deliverable from '{cur['status']}' to '{new_status}'.")
 
-        # AUD-04: Deliverable acceptance requires verified artifact provenance or evaluated orchestration approval
+        # AUD-04 & CIS-AUD-0037: Deliverable acceptance requires verified provenance bound to THIS deliverable
         if new_status == "accepted" and reviewer != "orchestrator (auto)":
             target_art_id = cur.get("primary_artifact_id")
             has_valid_art = False
             if target_art_id:
                 art_row = conn.execute(
-                    "SELECT id, validation_status FROM artifacts WHERE id = ?",
+                    "SELECT id, status, validation_status, validation_detail, visibility FROM artifacts WHERE id = ?",
                     (target_art_id,),
                 ).fetchone()
-                if art_row and art_row["validation_status"] in ("valid", "verified"):
+                is_revoked = bool(
+                    art_row
+                    and (
+                        art_row["status"] in ("failed", "missing")
+                        or art_row["visibility"] == "revoked"
+                        or (art_row["status"] == "archived" and art_row["validation_detail"] == "revoked")
+                    )
+                )
+                if art_row and not is_revoked and art_row["validation_status"] in ("valid", "verified"):
                     has_valid_art = True
-            if not has_valid_art:
-                try:
-                    orch_art = conn.execute(
-                        "SELECT id FROM orchestration_artifacts WHERE project_id = ? AND validation_state = 'valid' LIMIT 1",
-                        (cur["project_id"],),
+            else:
+                # No primary_artifact_id: only accept provenance explicitly linked to this deliverable or its artifact_references
+                art_refs_str = str(cur.get("artifact_references") or "")
+                import re as _re
+                ref_art_ids = _re.findall(r"(art[-_][A-Za-z0-9]{6,32})", art_refs_str)
+                for ref_aid in ref_art_ids:
+                    a_chk = conn.execute(
+                        "SELECT validation_status, status, validation_detail FROM artifacts WHERE id = ? AND origin_project_id = ?",
+                        (ref_aid, cur["project_id"]),
                     ).fetchone()
-                except sqlite3.OperationalError:
-                    orch_art = None
-                try:
-                    ver_tc = conn.execute(
-                        "SELECT id FROM project_task_contracts WHERE project_id = ? AND status = 'verified' LIMIT 1",
-                        (cur["project_id"],),
+                    if a_chk and a_chk["validation_status"] in ("valid", "verified") and a_chk["status"] not in ("failed", "missing") and a_chk["validation_detail"] != "revoked":
+                        has_valid_art = True
+                        break
+                    am_chk = conn.execute(
+                        "SELECT validation_state FROM artifact_metadata WHERE id = ? AND project_id = ?",
+                        (ref_aid, cur["project_id"]),
                     ).fetchone()
-                except sqlite3.OperationalError:
-                    ver_tc = None
-                if orch_art or ver_tc:
-                    has_valid_art = True
+                    if am_chk and am_chk["validation_state"] == "valid":
+                        has_valid_art = True
+                        break
+
+                if not has_valid_art:
+                    linked_valid = conn.execute(
+                        """
+                        SELECT 1
+                        FROM tasks t
+                        LEFT JOIN artifact_metadata am ON am.task_id = t.id AND am.validation_state = 'valid'
+                        LEFT JOIN project_task_contracts ptc ON ptc.worker_task_id = t.id AND ptc.status = 'verified'
+                        WHERE t.deliverable_id = ? AND (am.id IS NOT NULL OR ptc.id IS NOT NULL)
+                        LIMIT 1
+                        """,
+                        (deliverable_id,),
+                    ).fetchone()
+                    if linked_valid:
+                        has_valid_art = True
+
             if not has_valid_art:
                 raise ValidationError(
-                    f"Cannot mark deliverable '{deliverable_id}' as 'accepted' without a verified backing artifact or completed verification contract."
+                    f"Cannot mark deliverable '{deliverable_id}' as 'accepted' without a verified backing artifact or completed verification contract bound to this deliverable."
                 )
 
         now = _now()
