@@ -9,10 +9,15 @@ from app.database import get_db_connection
 logger = logging.getLogger("qwen_collective.vps")
 
 def get_vps_nodes() -> List[Dict[str, Any]]:
+    from app.services.node_health import effective_health
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM vps_nodes ORDER BY created_at DESC")
     rows = cursor.fetchall()
+    infra_rows = {
+        r["id"]: dict(r)
+        for r in conn.execute("SELECT id, role, health_status, last_contact_at, is_enabled FROM infrastructure_nodes").fetchall()
+    }
     conn.close()
     results = []
     for r in rows:
@@ -21,6 +26,14 @@ def get_vps_nodes() -> List[Dict[str, Any]]:
             d["capabilities"] = json.loads(d.get("capabilities_json", "[]"))
         except Exception:
             d["capabilities"] = []
+        n = infra_rows.get(d["id"])
+        if n and n.get("last_contact_at"):
+            if not bool(n.get("is_enabled", 1)):
+                d["status"] = "disabled"
+            else:
+                eff = effective_health(n["role"], n["health_status"], n["last_contact_at"])
+                d["status"] = "online" if eff == "online" else "offline"
+            d["last_checked_at"] = n["last_contact_at"]
         results.append(d)
     return results
 

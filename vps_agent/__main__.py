@@ -81,19 +81,36 @@ def parse_args(args=None) -> argparse.Namespace:
 
 
 def _is_pid_running(pid: int) -> bool:
+    """Verify that `pid` is still alive AND belongs to a Python/vps_agent process (immune to OS PID recycling)."""
     if pid <= 0:
         return False
     if sys.platform == "win32":
         import ctypes
         kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)
-        if handle:
-            kernel32.CloseHandle(handle)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong(0)
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)) or exit_code.value != 259:
+                return False
+            buf = ctypes.create_unicode_buffer(1024)
+            size = ctypes.c_ulong(1024)
+            if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                img_lower = buf.value.lower()
+                if img_lower and "python" not in img_lower:
+                    return False
             return True
-        return False
+        finally:
+            kernel32.CloseHandle(handle)
     else:
         try:
             os.kill(pid, 0)
+            cmdline_path = Path(f"/proc/{int(pid)}/cmdline")
+            if cmdline_path.is_file():
+                cmd_txt = cmdline_path.read_bytes().replace(b"\x00", b" ").decode("utf-8", errors="replace").lower()
+                if cmd_txt.strip() and "python" not in cmd_txt and "vps_agent" not in cmd_txt:
+                    return False
             return True
         except Exception:
             return False
