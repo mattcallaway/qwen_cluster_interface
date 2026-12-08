@@ -323,7 +323,7 @@ class VPSWorkerAgent:
         if self.config.allow_script_execution:
             categories.append('python_execution')
         if self.config.allow_web_fetch:
-            categories.append('research_fetch')
+            categories.extend(['research_fetch', 'standing_watch_probe'])
         if "model_inference" in hardware_info.get("declared_capabilities", []):
             categories.extend(["inference", "model_inference", "local_inference"])
         payload = {
@@ -377,7 +377,7 @@ class VPSWorkerAgent:
                 else:
                     exec_outcome=execute_task(task,timeout_seconds=self.config.default_task_timeout,
                         script_permit=permit,cancel_event=cancel_execution)
-            elif task.get('task_type')=='research_fetch':
+            elif task.get('task_type') in ('research_fetch', 'standing_watch_probe'):
                 exec_outcome = execute_task(task, timeout_seconds=self.config.default_task_timeout,
                     allow_web_fetch=self.config.allow_web_fetch, cancel_event=cancel_execution)
             else:

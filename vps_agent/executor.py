@@ -788,6 +788,9 @@ def execute_task(
     if task_type == 'research_fetch':
         from vps_agent.research_fetch import execute_retrieval
         return execute_retrieval(task, timeout_seconds, allow_web_fetch=allow_web_fetch, cancel_event=cancel_event)
+    if task_type == 'standing_watch_probe':
+        from vps_agent.standing_watch_probe import execute_standing_watch_probe
+        return execute_standing_watch_probe(task, timeout_seconds, allow_web_fetch=allow_web_fetch, cancel_event=cancel_event)
 
     # ---------------------------------------------------------------------------
     # Class A: Built-in Safe Operations

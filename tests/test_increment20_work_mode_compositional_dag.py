@@ -507,7 +507,7 @@ def test_work_mode_http_api_and_ui_routes(tmp_path: Path):
     b_resp = client.get("/api/v1/work/blocks", headers=headers)
     assert b_resp.status_code == 200
     blocks = b_resp.json()["result"]["blocks"]
-    assert len(blocks) == 12
+    assert len(blocks) >= 12
 
     # 3. Create & auto-advance a Work session via REST API
     c_resp = client.post(

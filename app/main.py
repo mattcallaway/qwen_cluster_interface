@@ -23,6 +23,7 @@ from app.routes import (
     research,
     deliverables,
     work,
+    watches,
     settings as settings_route
 )
 
@@ -114,6 +115,7 @@ app.include_router(observatory.router)
 app.include_router(research.router)
 app.include_router(deliverables.router)
 app.include_router(work.router)
+app.include_router(watches.router)
 app.include_router(settings_route.router)
 
 import os

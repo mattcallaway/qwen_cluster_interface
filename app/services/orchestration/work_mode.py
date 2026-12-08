@@ -1607,6 +1607,27 @@ def _run_single_dag_block(
             md_bytes,
         )
 
+    if block_id == "configure_standing_watch":
+        from app.services.orchestration import standing_watch as sw_svc
+        created_sw = sw_svc.create_standing_watch(
+            name=str(inputs["name"]),
+            target_kind=str(inputs["target_kind"]),
+            target_ref=str(inputs["target_ref"]),
+            topic_category=str(inputs.get("topic_category") or "general"),
+            diff_strategy=inputs.get("diff_strategy"),
+            selector_expr=str(inputs.get("selector_expr") or ""),
+            cadence_seconds=int(inputs.get("cadence_seconds") or 3600),
+            on_change_action=str(inputs.get("on_change_action") or "publish_verified_alert"),
+            linked_work_session_id=session_id if inputs.get("link_current_work_session") else None,
+            actor=f"work_session:{session_id}",
+        )
+        return (
+            created_sw,
+            f"Registered Standing Watch '{created_sw['name']}' ({created_sw['id']}) on topic '{created_sw['topic_category']}'.",
+            "verified_artifact",
+            json.dumps(created_sw, indent=2, sort_keys=True).encode("utf-8"),
+        )
+
     raise WorkModeError(f"Unsupported compositional DAG block_id '{block_id}'.")
 
 

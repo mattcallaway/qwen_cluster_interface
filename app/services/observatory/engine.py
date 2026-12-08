@@ -28,6 +28,7 @@ def _background_loop(stop_event: threading.Event) -> None:
 
     last_local_sample = 0.0
     last_heartbeat_check = 0.0
+    last_standing_watch_tick = 0.0
     last_minute_rollup = 0.0
     last_hourly_rollup = 0.0
     last_retention_prune = 0.0
@@ -52,6 +53,16 @@ def _background_loop(stop_event: threading.Event) -> None:
                 last_heartbeat_check = now
             except Exception as e:
                 logger.debug("Cluster heartbeat check error: %s", e)
+
+        # 2b. Standing Watch due-subscription checks (every 30 seconds, hash-gated before any GPU wakeup)
+        if now - last_standing_watch_tick >= 30.0:
+            try:
+                from app.services.orchestration import standing_watch as sw_svc
+                sw_svc.tick_due_standing_watches(max_watches=3)
+                last_standing_watch_tick = now
+            except Exception as e:
+                logger.debug("Standing watch scheduler tick error: %s", e)
+                last_standing_watch_tick = now
 
         # 3. Minute rollups (every 60 seconds)
         if now - last_minute_rollup >= 60.0:

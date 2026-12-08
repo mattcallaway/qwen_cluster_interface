@@ -61,6 +61,54 @@
   </div>
 {% endif %}
 
+<div class="grid-cols-2" style="margin-bottom: 20px;">
+  <!-- Autonomous Work Mode Quick Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Autonomous Work Mode</span>
+      <a href="/work" class="btn btn-primary btn-sm">Open Work Mode</a>
+    </div>
+    <div class="card-subtitle">Multi-stage local workspace &amp; internet projects powered by Compositional DAGs.</div>
+    {% if recent_work_sessions %}
+      <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+        {% for ws in recent_work_sessions %}
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:#f8fafc; border-radius:4px; border:1px solid var(--border-color); font-size:0.82rem;">
+          <div>
+            <a href="/work/{{ ws.id }}" style="font-weight:600;">{{ ws.title }}</a>
+            <span style="color:var(--text-muted);">({{ ws.verified_node_count }}/{{ ws.node_count }} steps)</span>
+          </div>
+          <span class="badge {% if ws.status == 'completed' %}badge-role{% elif ws.status == 'awaiting_approval' %}badge-warning{% else %}badge-online{% endif %}">{{ ws.status|upper }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="font-size:0.85rem; color:var(--text-muted); margin-top:8px;">No Work sessions yet. Launch a multi-stage Work project to inspect local folders and web sources.</p>
+    {% endif %}
+  </div>
+
+  <!-- Configurable Standing Watch Quick Card -->
+  <div class="card">
+    <div class="card-title">
+      <span>Standing Watch ({{ active_watches_count or 0 }} active)</span>
+      <a href="/watches" class="btn btn-secondary btn-sm">Configure Watches</a>
+    </div>
+    <div class="card-subtitle">Topic-agnostic 24/7 SHA-256 sentinels across web pages, feeds, APIs, GitHub, and folders.</div>
+    {% if unack_watch_alerts %}
+      <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+        {% for wa in unack_watch_alerts %}
+        <div style="padding:8px 10px; background:#f8fafc; border-left:3px solid var(--primary); border-radius:4px; font-size:0.82rem;">
+          <span class="badge badge-primary">{{ wa.topic_category }}</span>
+          <a href="/watches/{{ wa.watch_id }}" style="font-weight:600; margin-left:4px;">{{ wa.title }}</a>
+          <div style="color:var(--text-muted); font-size:0.78rem; margin-top:2px;">{{ wa.diff_summary[:100] }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="font-size:0.85rem; color:var(--text-muted); margin-top:8px;">No unacknowledged watch alerts. Configure watches on any topic from <a href="/watches">/watches</a>.</p>
+    {% endif %}
+  </div>
+</div>
+
 <div class="grid-cols-2">
   <!-- Tasks & Approvals Card -->
   <div class="card">

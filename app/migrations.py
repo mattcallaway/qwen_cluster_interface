@@ -2649,6 +2649,94 @@ MIGRATIONS: List[Migration] = [
         """,
         "CREATE INDEX IF NOT EXISTS idx_work_change_events_session ON work_change_events(session_id, detected_at DESC);",
     ]),
+    (26, "topic-agnostic configurable standing watch subsystem and linux sentinel alerts", [
+        """
+        CREATE TABLE IF NOT EXISTS standing_watches (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            topic_category TEXT NOT NULL DEFAULT 'general',
+            topic_tags_json TEXT NOT NULL DEFAULT '[]',
+            description TEXT NOT NULL DEFAULT '',
+            target_kind TEXT NOT NULL CHECK (target_kind IN (
+                'https_url', 'rss_atom_feed', 'json_api', 'github_releases', 'local_directory'
+            )),
+            target_ref TEXT NOT NULL,
+            diff_strategy TEXT NOT NULL DEFAULT 'extracted_text_sha256' CHECK (diff_strategy IN (
+                'raw_sha256', 'extracted_text_sha256', 'json_path', 'regex_match', 'feed_entries', 'directory_manifest'
+            )),
+            selector_expr TEXT NOT NULL DEFAULT '',
+            cadence_seconds INTEGER NOT NULL DEFAULT 3600 CHECK (cadence_seconds >= 60),
+            quiet_hours_json TEXT NOT NULL DEFAULT '{}',
+            daily_check_budget INTEGER NOT NULL DEFAULT 48 CHECK (daily_check_budget >= 1),
+            checks_today INTEGER NOT NULL DEFAULT 0,
+            budget_day_utc TEXT NOT NULL DEFAULT '',
+            execution_route TEXT NOT NULL DEFAULT 'prefer_linux_sentinel' CHECK (execution_route IN (
+                'prefer_linux_sentinel', 'controller_local', 'require_linux_sentinel'
+            )),
+            on_change_action TEXT NOT NULL DEFAULT 'publish_verified_alert' CHECK (on_change_action IN (
+                'record_only', 'publish_verified_alert', 'summarize_with_local_gpu', 'trigger_work_session'
+            )),
+            linked_work_session_id TEXT REFERENCES work_sessions(id) ON DELETE SET NULL,
+            work_template_json TEXT NOT NULL DEFAULT '{}',
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN (
+                'idle', 'checking', 'healthy', 'changed', 'degraded', 'circuit_open_paused', 'paused'
+            )),
+            consecutive_failures INTEGER NOT NULL DEFAULT 0,
+            max_consecutive_failures INTEGER NOT NULL DEFAULT 5,
+            baseline_sha256 TEXT,
+            latest_sha256 TEXT,
+            last_checked_at TEXT,
+            next_due_at TEXT,
+            last_changed_at TEXT,
+            last_sentinel_node_id TEXT,
+            last_error TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_standing_watches_due ON standing_watches(enabled, next_due_at);",
+        "CREATE INDEX IF NOT EXISTS idx_standing_watches_topic ON standing_watches(topic_category, status);",
+        """
+        CREATE TABLE IF NOT EXISTS standing_watch_snapshots (
+            id TEXT PRIMARY KEY,
+            watch_id TEXT NOT NULL REFERENCES standing_watches(id) ON DELETE CASCADE,
+            content_sha256 TEXT NOT NULL,
+            raw_sha256 TEXT,
+            extracted_excerpt TEXT NOT NULL DEFAULT '',
+            structured_value_json TEXT NOT NULL DEFAULT '{}',
+            sentinel_node_id TEXT NOT NULL DEFAULT 'controller-local',
+            http_status INTEGER,
+            runtime_ms REAL NOT NULL DEFAULT 0.0,
+            captured_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_standing_watch_snaps_watch ON standing_watch_snapshots(watch_id, captured_at DESC);",
+        """
+        CREATE TABLE IF NOT EXISTS standing_watch_alerts (
+            id TEXT PRIMARY KEY,
+            watch_id TEXT NOT NULL REFERENCES standing_watches(id) ON DELETE CASCADE,
+            previous_snapshot_id TEXT REFERENCES standing_watch_snapshots(id) ON DELETE SET NULL,
+            current_snapshot_id TEXT NOT NULL REFERENCES standing_watch_snapshots(id) ON DELETE CASCADE,
+            topic_category TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'notice' CHECK (severity IN ('info', 'notice', 'warning', 'critical')),
+            title TEXT NOT NULL,
+            diff_summary TEXT NOT NULL,
+            unified_diff TEXT NOT NULL DEFAULT '',
+            gpu_synthesis TEXT NOT NULL DEFAULT '',
+            gpu_woken INTEGER NOT NULL DEFAULT 0 CHECK (gpu_woken IN (0, 1)),
+            triggered_work_session_id TEXT REFERENCES work_sessions(id) ON DELETE SET NULL,
+            citations_json TEXT NOT NULL DEFAULT '[]',
+            acknowledged INTEGER NOT NULL DEFAULT 0 CHECK (acknowledged IN (0, 1)),
+            acknowledged_by TEXT,
+            acknowledged_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_standing_watch_alerts_unack ON standing_watch_alerts(acknowledged, created_at DESC);",
+        "CREATE INDEX IF NOT EXISTS idx_standing_watch_alerts_watch ON standing_watch_alerts(watch_id, created_at DESC);",
+    ]),
 ]
 
 

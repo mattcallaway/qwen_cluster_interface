@@ -1058,6 +1058,14 @@ def check_worker_leasing_authority(
     if restrictions.get("allow_web_fetch") is not True or vps_hold or not allow_ops:
         blocked_types.add("research_fetch")
 
+    # Low-memory SSRF-pinned Standing Watch sentinel probes require explicit allow_standing_watch or allow_web_fetch
+    allow_watch_sentinel = bool(
+        restrictions.get("allow_standing_watch") is True
+        or (restrictions.get("allow_web_fetch") is True and not vps_hold and allow_ops)
+    )
+    if not allow_watch_sentinel:
+        blocked_types.add("standing_watch_probe")
+
     # Enforce worker class boundaries:
     # VPS: Operational execution remains on HOLD
     if is_vps or vps_hold or not allow_ops:
@@ -1068,6 +1076,8 @@ def check_worker_leasing_authority(
         blocked_types.update(OPERATIONAL_TASK_TYPES)
         if not allowed_types:
             allowed_types.update(INFERENCE_TASK_TYPES)
+            if allow_watch_sentinel:
+                allowed_types.add("standing_watch_probe")
 
     # Raspberry Pi: Approved lightweight inference and diagnostics only
     if is_pi and not allow_scripts:

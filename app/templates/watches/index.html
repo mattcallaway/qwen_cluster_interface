@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+
+{% block title %}Standing Watch - Qwen Collective{% endblock %}
+{% block page_title %}Standing Watch — Configurable Topic Intelligence{% endblock %}
+
+{% macro status_badge(s) -%}
+  {%- set cls = {
+    'healthy':'badge-online',
+    'changed':'badge-role',
+    'idle':'badge-primary',
+    'checking':'badge-primary',
+    'paused':'badge-offline',
+    'degraded':'badge-warning',
+    'circuit_open_paused':'badge-error'
+  }.get(s, 'badge-primary') -%}
+  <span class="badge {{ cls }}">{{ s|replace('_',' ')|upper }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:18px; gap:12px; flex-wrap:wrap;">
+  <div>
+    <h2 style="font-size:1.25rem; font-weight:600;">Standing Watch — Any Topic, Zero Wasted GPU Cycles</h2>
+    <p style="font-size:0.85rem; color:var(--text-muted);">
+      Monitor any HTTPS page, RSS/Atom feed, JSON API, GitHub repository, or local directory on your schedule. Linux sentinels filter SHA-256 hashes first and only wake local GPU inference or Work Mode DAGs when real changes occur.
+    </p>
+  </div>
+</div>
+
+<!-- Topic Filter Bar & Sentinel Readiness -->
+<div class="card" style="margin-bottom:18px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    <strong style="font-size:0.82rem;">Topics:</strong>
+    <a href="/watches" class="btn {% if not selected_topic %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">All Topics</a>
+    {% for t in topics %}
+      <a href="/watches?topic={{ t.topic_category }}"
+         class="btn {% if selected_topic == t.topic_category %}btn-primary{% else %}btn-secondary{% endif %} btn-sm">
+        {{ t.topic_category }} ({{ t.watch_count }})
+      </a>
+    {% endfor %}
+  </div>
+  <div style="font-size:0.8rem; color:var(--text-muted);">
+    <strong>Linux Sentinels:</strong>
+    {% if sentinels %}
+      {% for sn in sentinels %}
+        <span class="badge {% if sn.ready_for_dispatch %}badge-online{% else %}badge-offline{% endif %}" style="margin-left:4px;">
+          {{ sn.node_id }}: {% if sn.ready_for_dispatch %}READY{% else %}{{ sn.status or 'standby' }}{% endif %}
+        </span>
+      {% endfor %}
+    {% else %}
+      <span class="badge badge-primary">Local SSRF-Pinned Fallback Active</span>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Configurable Watch Builder -->
+<details class="card" id="configure-new-watch" style="margin-bottom:20px;" {% if not watches %}open{% endif %}>
+  <summary style="cursor:pointer; font-weight:600;">Configure New Standing Watch (Any Topic)</summary>
+
+  <div style="margin-top:12px; margin-bottom:14px;">
+    <span style="font-size:0.8rem; color:var(--text-muted); margin-right:6px;">Quick-Fill Starter Presets (100% customizable):</span>
+    {% for p in presets %}
+      <button type="button" class="btn btn-secondary btn-sm" style="margin:2px;"
+              onclick="applyWatchPreset({{ p|tojson|forceescape }})">
+        {{ p.label }}
+      </button>
+    {% endfor %}
+  </div>
+
+  <form action="/watches/create" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+      <div class="form-group">
+        <label class="form-label" for="sw_name">Watch Name *</label>
+        <input class="form-control" id="sw_name" name="name" maxlength="160" required placeholder="e.g. Ollama Releases or Rust Sec Feed">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_topic">Topic Category (type any custom topic) *</label>
+        <input class="form-control" id="sw_topic" name="topic_category" value="general" maxlength="64" required
+               placeholder="e.g. ai_releases, market_prices, security, local_docs">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_tags">Topic Tags (optional, comma-separated)</label>
+        <input class="form-control" id="sw_tags" name="topic_tags_csv" placeholder="e.g. python, releases, dependencies">
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:1fr 2fr; gap:14px;">
+      <div class="form-group">
+        <label class="form-label" for="sw_kind">Source Kind</label>
+        <select class="form-control" id="sw_kind" name="target_kind">
+          <option value="https_url">HTTPS Webpage / Document</option>
+          <option value="rss_atom_feed">RSS 2.0 / Atom Feed</option>
+          <option value="json_api">JSON API Endpoint</option>
+          <option value="github_releases">GitHub Releases (owner/repo or HTTPS)</option>
+          <option value="local_directory">Local Workspace Directory</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_ref">Target URL, Repo (`owner/repo`), or Local Folder *</label>
+        <input class="form-control" id="sw_ref" name="target_ref" required placeholder="https://example.org/changelog or ollama/ollama">
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px;">
+      <div class="form-group">
+        <label class="form-label" for="sw_strategy">Change Detection Strategy</label>
+        <select class="form-control" id="sw_strategy" name="diff_strategy">
+          <option value="extracted_text_sha256">Clean Readable Text SHA-256</option>
+          <option value="feed_entries">RSS / Atom Entry List Diff</option>
+          <option value="json_path">JSON Dotted Path Extract</option>
+          <option value="regex_match">Regex Pattern Match Diff</option>
+          <option value="raw_sha256">Exact Raw Payload SHA-256</option>
+          <option value="directory_manifest">Local Directory SHA-256 Manifest</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_selector">Selector / JSON Path / Regex / File Globs (optional)</label>
+        <input class="form-control" id="sw_selector" name="selector_expr" placeholder="e.g. tag_name or v\d+\.\d+\.\d+ or *.py,*.md">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_cadence">Check Cadence</label>
+        <select class="form-control" id="sw_cadence" name="cadence_seconds">
+          <option value="300">Every 5 minutes</option>
+          <option value="900">Every 15 minutes</option>
+          <option value="1800">Every 30 minutes</option>
+          <option value="3600" selected>Every 1 hour</option>
+          <option value="21600">Every 6 hours</option>
+          <option value="86400">Every 24 hours</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_budget">Daily Check Cap</label>
+        <input class="form-control" type="number" id="sw_budget" name="daily_check_budget" value="48" min="1" max="1440">
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+      <div class="form-group">
+        <label class="form-label" for="sw_route">Sentinel Execution Route</label>
+        <select class="form-control" id="sw_route" name="execution_route">
+          <option value="prefer_linux_sentinel" selected>Prefer Always-On Linux Sentinel (Fallback Local)</option>
+          <option value="controller_local">Local Controller SSRF-Pinned Fetch</option>
+          <option value="require_linux_sentinel">Require Linux Sentinel Only</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_action">When SHA-256 Changes</label>
+        <select class="form-control" id="sw_action" name="on_change_action">
+          <option value="publish_verified_alert" selected>Publish Diffed Citation Alert (0 GPU)</option>
+          <option value="summarize_with_local_gpu">Wake Local GPU to Summarize Diff</option>
+          <option value="trigger_work_session">Trigger / Wake Work Mode Project DAG</option>
+          <option value="record_only">Silent Snapshot Record Only</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="sw_work">Linked Work Mode Session (optional)</label>
+        <select class="form-control" id="sw_work" name="linked_work_session_id">
+          <option value="">— Auto-create new Work session if triggered —</option>
+          {% for ws in work_sessions %}
+            <option value="{{ ws.id }}">{{ ws.title }} ({{ ws.id }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="sw_desc">Notes / Context (optional)</label>
+      <input class="form-control" id="sw_desc" name="description" maxlength="600" placeholder="Why this source matters or what downstream Work session should focus on">
+    </div>
+
+    <div style="display:flex; align-items:center; gap:14px;">
+      <button type="submit" class="btn btn-primary" id="sw_submit">Create Standing Watch</button>
+      <label style="font-size:0.82rem; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+        <input type="checkbox" name="check_immediately" value="1" checked> Capture baseline snapshot immediately
+      </label>
+    </div>
+  </form>
+</details>
+
+<!-- Active Watches Table -->
+<div class="card" style="padding:0; margin-bottom:20px;">
+  {% if watches %}
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Standing Watch</th>
+          <th>Topic</th>
+          <th>Strategy</th>
+          <th>On Change</th>
+          <th>Status</th>
+          <th>Last Checked / Sentinel</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in watches %}
+        <tr>
+          <td>
+            <a href="/watches/{{ w.id }}" style="font-weight:600; color:var(--accent-primary); text-decoration:none;">{{ w.name }}</a>
+            <div style="font-size:0.76rem; color:var(--text-muted);">{{ w.target_kind }} &middot; <code>{{ w.target_ref[:68] }}</code></div>
+          </td>
+          <td>
+            <span class="badge badge-primary">{{ w.topic_category }}</span>
+            {% if w.unacknowledged_alerts_count > 0 %}
+              <span class="badge badge-warning">{{ w.unacknowledged_alerts_count }} new</span>
+            {% endif %}
+          </td>
+          <td style="font-size:0.78rem;">
+            <code>{{ w.diff_strategy }}</code>
+            {% if w.selector_expr %}<div style="color:var(--text-muted);"><code>{{ w.selector_expr[:28] }}</code></div>{% endif %}
+          </td>
+          <td style="font-size:0.78rem;">{{ w.on_change_action|replace('_',' ') }}</td>
+          <td>{{ status_badge(w.status if w.enabled else 'paused') }}</td>
+          <td style="font-size:0.78rem; color:var(--text-muted);">
+            {% if w.last_checked_at %}
+              {{ w.last_checked_at[:19]|replace('T',' ') }}<br>
+              via <code>{{ w.last_sentinel_node_id or 'local' }}</code>
+            {% else %}
+              Not checked yet
+            {% endif %}
+          </td>
+          <td>
+            <form action="/watches/{{ w.id }}/check" method="post" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Check Now</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div style="padding:28px; text-align:center; color:var(--text-muted);">
+    No Standing Watches configured{% if selected_topic %} for topic <strong>{{ selected_topic }}</strong>{% endif %}. Use the configurator above to watch any topic.
+  </div>
+  {% endif %}
+</div>
+
+<!-- Verified Diff Alerts Feed -->
+<div class="card">
+  <h3 style="font-size:1rem; font-weight:600; margin-bottom:10px;">Recent Diff &amp; Intelligence Alerts ({{ alerts|length }})</h3>
+  {% if alerts %}
+    {% for a in alerts %}
+    <div style="padding:12px; border:1px solid var(--border-color); border-radius:6px; margin-bottom:10px; {% if not a.acknowledged %}border-left:4px solid var(--primary);{% endif %}">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <span class="badge badge-primary">{{ a.topic_category }}</span>
+          <a href="/watches/{{ a.watch_id }}" style="font-weight:600; margin-left:6px;">{{ a.title }}</a>
+          <span class="badge {% if a.gpu_woken %}badge-role{% else %}badge-online{% endif %}" style="margin-left:6px;">
+            {% if a.gpu_woken %}GPU Woken for Delta{% else %}0 GPU (Hash-Verified){% endif %}
+          </span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:0.75rem; color:var(--text-muted);">{{ a.created_at[:19]|replace('T',' ') }}</span>
+          {% if not a.acknowledged %}
+          <form action="/watches/alerts/{{ a.id }}/acknowledge" method="post" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="redirect_to" value="/watches">
+            <button type="submit" class="btn btn-secondary btn-sm">Acknowledge</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <div style="font-size:0.82rem; color:var(--text-muted); margin-top:6px;">{{ a.diff_summary }}</div>
+      {% if a.gpu_synthesis %}
+        <div style="font-size:0.82rem; margin-top:8px; padding:8px; background:#f8fafc; border-radius:4px;">
+          <strong>Local Qwen Synthesis:</strong> {{ a.gpu_synthesis }}
+        </div>
+      {% endif %}
+      {% if a.triggered_work_session_id %}
+        <div style="font-size:0.8rem; margin-top:6px;">
+          Triggered Work Mode Session: <a href="/work/{{ a.triggered_work_session_id }}"><code>{{ a.triggered_work_session_id }}</code></a>
+        </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p style="font-size:0.85rem; color:var(--text-muted);">No change alerts fired yet. Unchanged periodic checks stay silent and wake zero GPU resources.</p>
+  {% endif %}
+</div>
+
+<script>
+function applyWatchPreset(p) {
+  document.getElementById('sw_topic').value = p.default_topic_category || 'general';
+  document.getElementById('sw_kind').value = p.target_kind;
+  document.getElementById('sw_strategy').value = p.diff_strategy;
+  document.getElementById('sw_selector').value = p.selector_expr || '';
+  document.getElementById('sw_cadence').value = String(p.cadence_seconds || 3600);
+  document.getElementById('sw_action').value = p.on_change_action || 'publish_verified_alert';
+  var refEl = document.getElementById('sw_ref');
+  refEl.placeholder = p.placeholder_target || '';
+  if (!document.getElementById('sw_name').value) {
+    document.getElementById('sw_name').placeholder = p.label;
+  }
+}
+</script>
+{% endblock %}

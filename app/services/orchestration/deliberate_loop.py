@@ -1531,6 +1531,22 @@ def _verify_work_deliverable_synthesis(pkt: Dict[str, Any], raw: Dict[str, Any],
     }
 
 
+def _verify_work_standing_watch(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_configure_watch"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "watch_id_registered", "passed": str(obs.get("id") or "").startswith("swt-")},
+        {"name": "watch_enabled", "passed": bool(obs.get("enabled") is True)},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
 REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, Any], Dict[str, Any]], Dict[str, Any]]] = {
     "verifier:quote_reconciliation_v1": _verify_quote_reconciliation,
     "verifier:option_constraint_comparison_v1": _verify_option_constraint_comparison,
@@ -1550,6 +1566,7 @@ REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, A
     "verifier:work_workspace_write_v1": _verify_work_workspace_write,
     "verifier:work_bounded_command_v1": _verify_work_bounded_command,
     "verifier:work_deliverable_synthesis_v1": _verify_work_deliverable_synthesis,
+    "verifier:work_standing_watch_v1": _verify_work_standing_watch,
 }
 
 

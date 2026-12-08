@@ -287,6 +287,22 @@ STEP_BLOCK_REGISTRY: Dict[str, StepBlockSpec] = {
         permitted_effects=("read_only", "worker_inference", "write_project_artifact"),
         default_output_ext="md",
     ),
+    "configure_standing_watch": StepBlockSpec(
+        block_id="configure_standing_watch",
+        category="monitoring",
+        title="Configure Topic-Agnostic Standing Watch",
+        description="Register a recurring Standing Watch on any HTTPS page, RSS/Atom feed, JSON API, GitHub repo, or local folder.",
+        base_autonomy_tier=1,
+        accepted_input_ports=("*",),
+        output_port_type="standing_watch_subscription",
+        required_inputs=("name", "target_kind", "target_ref"),
+        optional_inputs=("topic_category", "diff_strategy", "selector_expr", "cadence_seconds", "on_change_action", "link_current_work_session"),
+        selected_tool="create_or_revise_artifact",
+        verifier_id="verifier:work_standing_watch_v1",
+        verification_method="deterministic_tool_check",
+        authority_scope="artifact_publication",
+        permitted_effects=("read_only", "write_project_artifact"),
+    ),
 }
 
 

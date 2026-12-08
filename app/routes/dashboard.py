@@ -39,6 +39,13 @@ def dashboard_view(request: Request):
     recent_events = [dict(r) for r in cursor.fetchall()]
     conn.close()
 
+    # Load Work Mode & Standing Watch quick summaries
+    from app.services.orchestration import standing_watch as sw_svc
+    from app.services.orchestration import work_mode as wm_work
+    recent_work_sessions = wm_work.list_work_sessions(limit=4)
+    active_watches = sw_svc.list_standing_watches(enabled_only=True)
+    unack_watch_alerts = sw_svc.list_watch_alerts(unacknowledged_only=True, limit=4)
+
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -56,5 +63,8 @@ def dashboard_view(request: Request):
             "task_counts": task_counts,
             "pending_tasks": pending_tasks,
             "recent_events": recent_events,
+            "recent_work_sessions": recent_work_sessions,
+            "active_watches_count": len(active_watches),
+            "unack_watch_alerts": unack_watch_alerts,
         }
     )

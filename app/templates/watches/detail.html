@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}{{ watch.name }} - Standing Watch{% endblock %}
+{% block page_title %}Standing Watch: {{ watch.name }}{% endblock %}
+
+{% macro status_badge(s) -%}
+  {%- set cls = {
+    'healthy':'badge-online',
+    'changed':'badge-role',
+    'idle':'badge-primary',
+    'paused':'badge-offline',
+    'degraded':'badge-warning',
+    'circuit_open_paused':'badge-error'
+  }.get(s, 'badge-primary') -%}
+  <span class="badge {{ cls }}">{{ s|replace('_',' ')|upper }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:18px; flex-wrap:wrap;">
+  <div>
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+      {{ status_badge(watch.status if watch.enabled else 'paused') }}
+      <span class="badge badge-primary">Topic: {{ watch.topic_category }}</span>
+      <span class="badge badge-role">{{ watch.target_kind }}</span>
+      <span style="font-size:0.8rem; color:var(--text-muted);">
+        Checks today: {{ watch.checks_today }}/{{ watch.daily_check_budget }} &middot; Cadence: every {{ (watch.cadence_seconds // 60) }}m
+      </span>
+    </div>
+    <div style="font-size:0.85rem;">
+      Target: <code>{{ watch.target_ref }}</code>
+      {% if watch.selector_expr %} &middot; Selector: <code>{{ watch.selector_expr }}</code>{% endif %}
+    </div>
+    {% if watch.description %}
+      <p style="font-size:0.85rem; color:var(--text-muted); margin-top:4px;">{{ watch.description }}</p>
+    {% endif %}
+    {% if watch.last_error %}
+      <div style="font-size:0.8rem; color:#ef4444; margin-top:6px;">Last error ({{ watch.consecutive_failures }}/{{ watch.max_consecutive_failures }}): {{ watch.last_error }}</div>
+    {% endif %}
+  </div>
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <form action="/watches/{{ watch.id }}/check" method="post" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-primary btn-sm">Check Now</button>
+    </form>
+    <a href="/watches" class="btn btn-secondary btn-sm">&larr; All Watches</a>
+  </div>
+</div>
+
+<!-- Reconfigure Watch Drawer -->
+<details class="card" style="margin-bottom:18px;">
+  <summary style="cursor:pointer; font-weight:600;">Edit Configuration / Topic / Trigger / Pause</summary>
+  <form action="/watches/{{ watch.id }}/update" method="post" style="margin-top:14px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+      <div class="form-group">
+        <label class="form-label">Name</label>
+        <input class="form-control" name="name" value="{{ watch.name }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Topic Category</label>
+        <input class="form-control" name="topic_category" value="{{ watch.topic_category }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Source Kind</label>
+        <select class="form-control" name="target_kind">
+          {% for k in ['https_url','rss_atom_feed','json_api','github_releases','local_directory'] %}
+            <option value="{{ k }}" {% if watch.target_kind == k %}selected{% endif %}>{{ k }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Target Ref</label>
+        <input class="form-control" name="target_ref" value="{{ watch.target_ref }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Diff Strategy</label>
+        <select class="form-control" name="diff_strategy">
+          {% for ds in ['extracted_text_sha256','feed_entries','json_path','regex_match','raw_sha256','directory_manifest'] %}
+            <option value="{{ ds }}" {% if watch.diff_strategy == ds %}selected{% endif %}>{{ ds }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Selector / JSON Path / Regex</label>
+        <input class="form-control" name="selector_expr" value="{{ watch.selector_expr }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Cadence (seconds, &ge;60)</label>
+        <input class="form-control" type="number" name="cadence_seconds" value="{{ watch.cadence_seconds }}" min="60">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Daily Check Cap</label>
+        <input class="form-control" type="number" name="daily_check_budget" value="{{ watch.daily_check_budget }}" min="1" max="1440">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Execution Route</label>
+        <select class="form-control" name="execution_route">
+          {% for er in ['prefer_linux_sentinel','controller_local','require_linux_sentinel'] %}
+            <option value="{{ er }}" {% if watch.execution_route == er %}selected{% endif %}>{{ er }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">On Change Action</label>
+        <select class="form-control" name="on_change_action">
+          {% for oa in ['publish_verified_alert','summarize_with_local_gpu','trigger_work_session','record_only'] %}
+            <option value="{{ oa }}" {% if watch.on_change_action == oa %}selected{% endif %}>{{ oa }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Linked Work Session</label>
+        <select class="form-control" name="linked_work_session_id">
+          <option value="">— Auto-create if triggered —</option>
+          {% for ws in work_sessions %}
+            <option value="{{ ws.id }}" {% if watch.linked_work_session_id == ws.id %}selected{% endif %}>{{ ws.title }} ({{ ws.id }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">State</label>
+        <select class="form-control" name="enabled">
+          <option value="1" {% if watch.enabled %}selected{% endif %}>Enabled (Active)</option>
+          <option value="0" {% if not watch.enabled %}selected{% endif %}>Paused</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+      <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+    </div>
+  </form>
+  <form action="/watches/{{ watch.id }}/delete" method="post" style="margin-top:10px;" onsubmit="return confirm('Delete this Standing Watch and its snapshot history?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn-secondary btn-sm" style="color:#ef4444;">Delete Watch</button>
+  </form>
+</details>
+
+<!-- Diffed Alerts & Citation Receipts -->
+<div class="card" style="margin-bottom:18px;">
+  <h3 style="font-size:1rem; font-weight:600; margin-bottom:10px;">Verified Change Alerts &amp; Unified Diffs ({{ watch.alerts|length }})</h3>
+  {% if watch.alerts %}
+    {% for a in watch.alerts %}
+    <div style="padding:12px; border:1px solid var(--border-color); border-radius:6px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <strong>{{ a.title }}</strong>
+          <span class="badge {% if a.gpu_woken %}badge-role{% else %}badge-online{% endif %}" style="margin-left:6px;">
+            {% if a.gpu_woken %}GPU Woken: Yes{% else %}GPU Woken: No (Hash-Only){% endif %}
+          </span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span style="font-size:0.75rem; color:var(--text-muted);">{{ a.created_at[:19]|replace('T',' ') }}</span>
+          {% if not a.acknowledged %}
+          <form action="/watches/alerts/{{ a.id }}/acknowledge" method="post" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="redirect_to" value="/watches/{{ watch.id }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Acknowledge</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <div style="font-size:0.82rem; color:var(--text-muted); margin-top:4px;">{{ a.diff_summary }}</div>
+      {% if a.gpu_synthesis %}
+        <div style="margin-top:8px; padding:10px; background:#f8fafc; border-radius:4px; font-size:0.84rem;">
+          <strong>Local Qwen Delta Summary:</strong><br>{{ a.gpu_synthesis }}
+        </div>
+      {% endif %}
+      {% if a.triggered_work_session_id %}
+        <div style="margin-top:6px; font-size:0.82rem;">
+          Triggered Work Mode Project: <a href="/work/{{ a.triggered_work_session_id }}"><code>{{ a.triggered_work_session_id }}</code></a>
+        </div>
+      {% endif %}
+      {% if a.unified_diff %}
+        <pre style="margin-top:8px; padding:10px; background:#0f172a; color:#e2e8f0; border-radius:6px; font-size:0.76rem; overflow-x:auto; max-height:260px;">{{ a.unified_diff }}</pre>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p style="font-size:0.85rem; color:var(--text-muted);">No diffs triggered yet—source SHA-256 matches baseline `{{ (watch.latest_sha256 or 'pending')[:16] }}`.</p>
+  {% endif %}
+</div>
+
+<!-- Bounded Snapshot History (Max 20 Retained) -->
+<div class="card" style="padding:0;">
+  <div style="padding:12px 16px; border-bottom:1px solid var(--border-color);">
+    <strong>Captured Snapshot History ({{ watch.snapshots|length }} / 20 retained)</strong>
+  </div>
+  {% if watch.snapshots %}
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Captured At</th>
+          <th>Sentinel Node</th>
+          <th>Normalized SHA-256</th>
+          <th>Latency</th>
+          <th>Excerpt Preview</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sn in watch.snapshots %}
+        <tr>
+          <td style="font-size:0.78rem;">{{ sn.captured_at[:19]|replace('T',' ') }}</td>
+          <td><code>{{ sn.sentinel_node_id }}</code></td>
+          <td><code>{{ sn.content_sha256[:16] }}...</code></td>
+          <td style="font-size:0.78rem;">{{ sn.runtime_ms }} ms</td>
+          <td style="font-size:0.78rem; color:var(--text-muted);"><code>{{ sn.extracted_excerpt[:100] }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div style="padding:20px; font-size:0.85rem; color:var(--text-muted);">Click <strong>Check Now</strong> above to capture the baseline SHA-256 snapshot.</div>
+  {% endif %}
+</div>
+{% endblock %}
