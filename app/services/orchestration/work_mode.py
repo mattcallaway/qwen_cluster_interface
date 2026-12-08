@@ -1574,8 +1574,8 @@ def _run_single_dag_block(
 
         if inputs.get("use_model_synthesis"):
             try:
-                from app.services.inference import send_chat_completion
-                resp = send_chat_completion(
+                from app.services.inference import send_chat_completion_sync
+                resp = send_chat_completion_sync(
                     [
                         {
                             "role": "system",

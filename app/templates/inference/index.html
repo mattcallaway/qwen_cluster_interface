@@ -16,6 +16,49 @@
   </div>
 
   <div style="display: flex; flex-direction: column; gap: 20px;">
+    <!-- Phase 4: First-Party GPU Accelerator (qc_gpu_worker) Card -->
+    <div class="card">
+      <div class="card-title">
+        <span>First-Party Local GPU Accelerator (<code>qc_gpu_worker</code> &bull; CUDA 12)</span>
+        {% if gpu_worker_status and gpu_worker_status.online %}
+          <span class="badge badge-online">ONLINE ({{ gpu_worker_status.endpoint_url }})</span>
+        {% else %}
+          <span class="badge badge-offline">STANDBY ({{ (gpu_worker_status or {}).get('endpoint_url', 'http://127.0.0.1:8091') }})</span>
+        {% endif %}
+      </div>
+      {% if gpu_worker_status and gpu_worker_status.online and gpu_worker_status.vram_plan %}
+        <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; margin-top:10px; font-size:0.83rem;">
+          <div style="padding:10px; background:#f8fafc; border-radius:6px; border:1px solid var(--border-color);">
+            <div style="font-size:0.72rem; color:var(--text-muted);">GPU &amp; ACTIVE GGUF</div>
+            <div style="font-weight:700;">{{ gpu_worker_status.vram_plan.gpu_name }}</div>
+            <div style="color:var(--text-muted);"><code>{{ gpu_worker_status.vram_plan.model_tag }}</code> (-ngl {{ gpu_worker_status.vram_plan.n_gpu_layers }})</div>
+          </div>
+          <div style="padding:10px; background:#f8fafc; border-radius:6px; border:1px solid var(--border-color);">
+            <div style="font-size:0.72rem; color:var(--text-muted);">16-TOKEN RADIX CUDA REUSE</div>
+            <div style="font-weight:700;">{{ gpu_worker_status.paged_kv.hardware_cuda_kv.hardware_kv_reuse_percent }}% cached</div>
+            <div style="color:var(--text-muted);">{{ gpu_worker_status.paged_kv.hardware_cuda_kv.hardware_kv_cached_tokens }} GPU KV tokens reused</div>
+          </div>
+          <div style="padding:10px; background:#f8fafc; border-radius:6px; border:1px solid var(--border-color);">
+            <div style="font-size:0.72rem; color:var(--text-muted);">SCHEMA-CONSTRAINED JSON</div>
+            <div style="font-weight:700;">{{ gpu_worker_status.schema_decoding.schema_verified_requests }} / {{ gpu_worker_status.schema_decoding.constrained_requests }} valid</div>
+            <div style="color:var(--text-muted);">C++ token logit grammar</div>
+          </div>
+          <div style="padding:10px; background:#f8fafc; border-radius:6px; border:1px solid var(--border-color);">
+            <div style="font-size:0.72rem; color:var(--text-muted);">&lt;50 MS HARDWARE CANCEL</div>
+            <div style="font-weight:700;">
+              {% if gpu_worker_status.cancellation.avg_cancel_latency_ms is not none %}
+                {{ gpu_worker_status.cancellation.avg_cancel_latency_ms }} ms avg
+              {% else %}
+                Ready (&lt;50 ms)
+              {% endif %}
+            </div>
+            <div style="color:var(--text-muted);">{{ gpu_worker_status.cancellation.total_cancelled }} cancelled</div>
+          </div>
+        </div>
+      {% else %}
+        <div class="card-subtitle">Start <code>python -m qc_gpu_worker</code> (or Scheduled Task <code>QwenGpuWorker</code>) to enable 16-token Radix CUDA KV sharing, C++ JSON-schema logit constraints, and &lt;50 ms hardware cancellation.</div>
+      {% endif %}
+    </div>
     {% include "inference/pipeline_widget.html" %}
     {% include "inference/paged_kv_widget.html" %}
   </div>

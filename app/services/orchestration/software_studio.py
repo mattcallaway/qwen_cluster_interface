@@ -1124,9 +1124,10 @@ def _extract_json_bundle_from_llm(raw_text: str) -> List[Dict[str, str]]:
 
 
 def _default_llm_multifile_proposer(prompt: str) -> List[Dict[str, str]]:
-    from app.services.inference import send_chat_completion
+    from app.services.inference import send_chat_completion_sync
+    from qc_gpu_worker.schema_constraints import STUDIO_MULTIFILE_JSON_SCHEMA
 
-    resp = send_chat_completion(
+    resp = send_chat_completion_sync(
         [
             {
                 "role": "system",
@@ -1142,6 +1143,7 @@ def _default_llm_multifile_proposer(prompt: str) -> List[Dict[str, str]]:
         ],
         temperature=0.1,
         max_tokens=2400,
+        json_schema=STUDIO_MULTIFILE_JSON_SCHEMA,
     )
     if not resp.get("success") or not resp.get("content"):
         raise SoftwareStudioError(f"Local model inference failed during Software Studio synthesis: {resp.get('error')}")

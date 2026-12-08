@@ -424,7 +424,13 @@ def get_benchmarks() -> List[Dict[str, Any]]:
 async def send_chat_completion(
     messages: List[Dict[str, str]],
     target_tier: Optional[str] = None,
-    enable_fallback: bool = True
+    enable_fallback: bool = True,
+    *,
+    temperature: float = 0.7,
+    max_tokens: int = 1024,
+    json_schema: Optional[Dict[str, Any]] = None,
+    request_id: Optional[str] = None,
+    tenant_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Execute a chat query against ordered inference backends with automatic multi-tier fallback.
@@ -496,6 +502,10 @@ async def send_chat_completion(
             headers = {}
             if backend.get("api_key"):
                 headers["Authorization"] = f"Bearer {backend['api_key']}"
+            if request_id:
+                headers["X-QC-Request-Id"] = str(request_id)
+            if tenant_id:
+                headers["X-QC-Tenant-Id"] = str(tenant_id)
 
             logger.info(
                 "Attempting inference on backend %s [%s] (priority %s, tier %s, timeout %.1fs)...",
@@ -508,9 +518,15 @@ async def send_chat_completion(
                         payload = {
                             "model": backend.get("model_name", "qwen2.5:3b"),
                             "messages": messages,
-                            "options": {"num_ctx": min(backend.get("context_window") or 8192, 8192)},
+                            "options": {
+                                "num_ctx": min(backend.get("context_window") or 8192, 8192),
+                                "temperature": float(temperature),
+                                "num_predict": int(max_tokens),
+                            },
                             "stream": False
                         }
+                        if json_schema is not None:
+                            payload["format"] = json_schema
                         resp = await client.post(f"{url}/api/chat", json=payload, headers=headers)
                         if resp.status_code == 200:
                             data = resp.json()
@@ -549,13 +565,19 @@ async def send_chat_completion(
                             attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
 
                     else:
-                        # llama.cpp server / OpenAI API
+                        # First-party qc_gpu_worker / llama.cpp server / OpenAI API
                         payload = {
                             "messages": messages,
-                            "temperature": 0.7,
-                            "max_tokens": 1024,
+                            "temperature": float(temperature),
+                            "max_tokens": int(max_tokens),
                             "stream": False
                         }
+                        if json_schema is not None:
+                            payload["json_schema"] = json_schema
+                        if request_id:
+                            payload["request_id"] = str(request_id)
+                        if tenant_id:
+                            payload["tenant_id"] = str(tenant_id)
                         resp = await client.post(f"{url}/v1/chat/completions", json=payload, headers=headers)
                         if resp.status_code == 200:
                             data = resp.json()
@@ -564,7 +586,7 @@ async def send_chat_completion(
                             if not content:
                                 raise ValueError("llama-server returned empty choices.")
 
-                            update_backend_status(backend_id, "ready", error_details=None)
+                            update_backend_status(backend_id, "ready", model_name=data.get("model") or backend.get("model_name"), error_details=None)
 
                             # Cache completion continuation in paged KV store if active
                             if paged_kv is not None and tokens:
@@ -580,13 +602,14 @@ async def send_chat_completion(
                             return {
                                 "success": True,
                                 "content": content,
-                                "model": backend.get("model_name"),
+                                "model": data.get("model") or backend.get("model_name"),
                                 "backend": backend_name,
                                 "backend_id": backend_id,
                                 "tier": tier,
                                 "fallback_occurred": (idx > 0),
                                 "attempts": attempts_log,
                                 "paged_kv": paged_kv_report,
+                                "qc_gpu_metrics": data.get("qc_gpu_metrics"),
                             }
                         else:
                             err_msg = f"HTTP {resp.status_code} from {backend_name}: {resp.text[:200]}"
@@ -620,3 +643,70 @@ async def send_chat_completion(
         # Deterministically clean up the transient prompt sequence table entry
         if paged_kv is not None:
             paged_kv.release_sequence(seq_id)
+
+
+def send_chat_completion_sync(
+    messages: List[Dict[str, str]],
+    target_tier: Optional[str] = None,
+    enable_fallback: bool = True,
+    *,
+    temperature: float = 0.2,
+    max_tokens: int = 1024,
+    json_schema: Optional[Dict[str, Any]] = None,
+    request_id: Optional[str] = None,
+    tenant_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Thread-safe synchronous bridge to `send_chat_completion` for orchestration & threadpool workers."""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _run_coro() -> Dict[str, Any]:
+        return asyncio.run(
+            send_chat_completion(
+                messages,
+                target_tier=target_tier,
+                enable_fallback=enable_fallback,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                json_schema=json_schema,
+                request_id=request_id,
+                tenant_id=tenant_id,
+            )
+        )
+
+    try:
+        asyncio.get_running_loop()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(_run_coro).result(timeout=130)
+    except RuntimeError:
+        return _run_coro()
+
+
+def get_gpu_worker_status(endpoint_url: Optional[str] = None) -> Dict[str, Any]:
+    """Probe the local First-Party GPU Worker (`qc_gpu_worker`, default `http://127.0.0.1:8091`)."""
+    url = (endpoint_url or os.getenv("QC_GPU_WORKER_URL", "http://127.0.0.1:8091")).rstrip("/")
+    is_safe, reason = validate_endpoint_url(url, allow_localhost=True)
+    if not is_safe:
+        return {"online": False, "endpoint_url": url, "error": reason}
+    try:
+        with httpx.Client(timeout=2.5) as client:
+            resp = client.get(f"{url}/v1/gpu/status")
+            if resp.status_code == 200:
+                data = resp.json()
+                data["online"] = True
+                data["endpoint_url"] = url
+                return data
+            return {"online": False, "endpoint_url": url, "error": f"HTTP {resp.status_code}"}
+    except Exception as exc:
+        return {"online": False, "endpoint_url": url, "error": str(exc)}
+
+
+def cancel_gpu_worker_request(request_id: str, endpoint_url: Optional[str] = None) -> Dict[str, Any]:
+    """Trigger `<50 ms` hardware token-loop cancellation on `qc_gpu_worker`."""
+    url = (endpoint_url or os.getenv("QC_GPU_WORKER_URL", "http://127.0.0.1:8091")).rstrip("/")
+    is_safe, reason = validate_endpoint_url(url, allow_localhost=True)
+    if not is_safe:
+        return {"cancelled": False, "request_id": request_id, "error": reason}
+    with httpx.Client(timeout=3.0) as client:
+        resp = client.post(f"{url}/v1/requests/{request_id}/cancel")
+        return resp.json()

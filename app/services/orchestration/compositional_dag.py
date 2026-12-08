@@ -1018,7 +1018,8 @@ def propose_compositional_dag(
 
     if use_model_planner:
         try:
-            from app.services.inference import send_chat_completion
+            from app.services.inference import send_chat_completion_sync
+            from qc_gpu_worker.schema_constraints import WORK_DAG_JSON_SCHEMA
             blocks_summary = [
                 {
                     "block_id": b.block_id,
@@ -1044,7 +1045,12 @@ def propose_compositional_dag(
                 {"role": "user", "content": f"Compose a minimal verified DAG for objective:\n{objective}"},
             ]
             for attempt in range(2):
-                resp = send_chat_completion(messages, temperature=0.1, max_tokens=1400)
+                resp = send_chat_completion_sync(
+                    messages,
+                    temperature=0.1,
+                    max_tokens=1400,
+                    json_schema=WORK_DAG_JSON_SCHEMA,
+                )
                 if not resp.get("success"):
                     break
                 raw_txt = str(resp.get("content") or "").strip()

@@ -16,6 +16,8 @@ from app.services.inference import (
     get_benchmarks,
     add_benchmark_result,
     get_paged_kv_metrics,
+    get_gpu_worker_status,
+    cancel_gpu_worker_request,
 )
 from app.services.pipeline_parallel.topology import get_active_pipeline_topologies
 from app.services.machine_registry import get_all_machines, get_machine_by_id
@@ -35,6 +37,7 @@ def inference_index(request: Request):
     machines = get_all_machines()
     paged_kv_metrics = get_paged_kv_metrics()
     pipeline_topologies = get_active_pipeline_topologies()
+    gpu_worker_status = get_gpu_worker_status()
 
     return templates.TemplateResponse(request=request, name="inference/index.html", context={
         "active_nav": "inference",
@@ -46,6 +49,7 @@ def inference_index(request: Request):
         "machines": machines,
         "paged_kv_metrics": paged_kv_metrics,
         "pipeline_topologies": pipeline_topologies,
+        "gpu_worker_status": gpu_worker_status,
     })
 
 @router.post("/inference/backends/add")
@@ -235,6 +239,25 @@ def api_pipeline_stages(request: Request):
     """Returns active cluster pipeline topologies, stage slices, and latency baselines."""
     _require_inference_api_auth(request)
     return get_active_pipeline_topologies()
+
+
+@router.get("/api/v1/inference/gpu-worker/status")
+def api_gpu_worker_status(request: Request):
+    """Returns live First-Party GPU Worker (`qc_gpu_worker`) VRAM plan, 16-token Radix CUDA reuse, and cancel metrics."""
+    _require_inference_api_auth(request)
+    return get_gpu_worker_status()
+
+
+@router.post("/api/v1/inference/gpu-worker/cancel/{request_id}")
+def api_gpu_worker_cancel(request_id: str, request: Request):
+    """Triggers `<50 ms` hardware token-loop cancellation on `qc_gpu_worker`."""
+    _require_inference_api_auth(request)
+    if "qc_session" in request.cookies and not request.headers.get("Authorization"):
+        csrf = request.headers.get("X-CSRF-Token", "")
+        if not verify_csrf(request, csrf):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF token verification failed.")
+    return cancel_gpu_worker_request(request_id)
 
 
 @router.get("/inference/paged-kv/widget", response_class=HTMLResponse)

@@ -830,8 +830,8 @@ def is_within_quiet_hours(quiet_hours: Dict[str, Any], now_utc: Optional[datetim
 
 
 def _default_gpu_diff_summarizer(watch_name: str, topic: str, target_ref: str, unified_diff_text: str) -> str:
-    from app.services.inference import send_chat_completion
-    resp = send_chat_completion(
+    from app.services.inference import send_chat_completion_sync
+    resp = send_chat_completion_sync(
         [
             {
                 "role": "system",
