@@ -1,0 +1,52 @@
+{
+  "cis_version": "1.0.0",
+  "schema_version": 1,
+  "meta": {
+    "cis_version": "1.0.0",
+    "schema_version": "1",
+    "indexed_commit": "22e7f8f5f4455691c080c3f876a3b68838f47bca",
+    "indexed_branch": "feat/codebase-intelligence",
+    "indexed_at": "2026-12-08T12:37:44.185725+00:00",
+    "repo_root_name": "qwen-collective"
+  },
+  "table_counts": {
+    "files": 1874,
+    "directories": 35,
+    "symbols": 5211,
+    "imports": 6186,
+    "routes": 285,
+    "edges": 23014,
+    "unresolved_references": 26,
+    "data_models": 122,
+    "data_access": 1958,
+    "configurations": 121,
+    "tests_catalog": 1333,
+    "ui_interactions": 164,
+    "concurrency_primitives": 330,
+    "features": 18,
+    "git_commits": 136,
+    "git_cochanges": 90,
+    "audit_findings": 69,
+    "audit_coverage": 569
+  },
+  "exports": {
+    "files": "files.jsonl",
+    "directories": "directories.jsonl",
+    "symbols": "symbols.jsonl",
+    "imports": "dependencies.jsonl",
+    "routes": "routes.jsonl",
+    "edges": "call_edges.jsonl",
+    "unresolved_references": "unresolved_references.jsonl",
+    "data_models": "data_models.jsonl",
+    "data_access": "data_access.jsonl",
+    "configurations": "configurations.jsonl",
+    "tests_catalog": "tests.jsonl",
+    "ui_interactions": "ui_interactions.jsonl",
+    "concurrency_primitives": "concurrency.jsonl",
+    "features": "features.jsonl",
+    "git_commits": "history.jsonl",
+    "git_cochanges": "cochanges.jsonl",
+    "audit_findings": "audit_findings.jsonl",
+    "audit_coverage": "audit_coverage.jsonl"
+  }
+}

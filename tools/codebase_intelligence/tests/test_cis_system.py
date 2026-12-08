@@ -1,0 +1,82 @@
+"""Automated pytest verification suite for the Codebase Intelligence System (CIS)."""
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+
+from tools.codebase_intelligence.query_index import build_arg_parser, execute_query
+from tools.codebase_intelligence.schema import DATA_DIR, DOCS_CIS_DIR, ensure_query_db, hydrate_sqlite_from_jsonl
+from tools.codebase_intelligence.validate_index import _test_incremental_lifecycle
+
+
+def test_cis_artifacts_and_atlases_exist() -> None:
+    assert (DATA_DIR / "manifest.json").is_file()
+    manifest = json.loads((DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["table_counts"]["routes"] >= 285
+    assert manifest["table_counts"]["symbols"] >= 5000
+    assert manifest["table_counts"]["files"] >= 1800
+
+    required_docs = [
+        "README.md",
+        "START_HERE.md",
+        "SYSTEM_OVERVIEW.md",
+        "ARCHITECTURE_ATLAS.md",
+        "TECHNOLOGY_CATALOG.md",
+        "DIRECTORY_ATLAS.md",
+        "SYMBOL_DICTIONARY.md",
+        "ROUTE_REGISTRY.md",
+        "FEATURE_ATLAS.md",
+        "DATA_DICTIONARY.md",
+        "DEPENDENCY_ATLAS.md",
+        "CONFIGURATION_REGISTRY.md",
+        "TEST_ATLAS.md",
+        "GIT_HISTORY_ATLAS.md",
+        "CONCURRENCY_MAP.md",
+        "AUDIT_COVERAGE_LEDGER.md",
+        "KNOWN_BLIND_SPOTS.md",
+        "AGENT_NAVIGATION_GUIDE.md",
+        "INDEX_VALIDATION_REPORT.md",
+    ]
+    for doc in required_docs:
+        p = DOCS_CIS_DIR / doc
+        assert p.is_file(), f"Missing CIS atlas: {doc}"
+        assert p.stat().st_size > 200, f"Empty CIS atlas: {doc}"
+
+
+def test_cis_auto_hydration_and_queries() -> None:
+    """Verify a fresh clone without index.sqlite auto-hydrates from data/*.jsonl and answers all query types."""
+    with tempfile.TemporaryDirectory(prefix="cis_pytest_hyd_") as tmp:
+        temp_db = Path(tmp) / "fresh_clone.sqlite"
+        assert not temp_db.exists()
+        conn = ensure_query_db(db_path=temp_db, data_dir=DATA_DIR)
+        try:
+            assert temp_db.is_file()
+            parser = build_arg_parser()
+
+            routes = execute_query(conn, parser.parse_args(["route", "/work/create"]))
+            assert any(r["method"] == "POST" and r["path"] == "/work/create" for r in routes)
+
+            orch_start = execute_query(conn, parser.parse_args(["route", "/api/v1/projects/{project_id}/orchestration/start"]))
+            assert len(orch_start) == 1 and orch_start[0]["method"] == "POST"
+
+            trace = execute_query(conn, parser.parse_args(["trace-feature", "multiformat-file-ingestion-and-comparison"]))
+            assert trace["feature_id"] == "multiformat-file-ingestion-and-comparison"
+            assert len(trace["routes"]) >= 4
+
+            impact = execute_query(conn, parser.parse_args(["impact", "app/services/metrics.py"]))
+            assert "AUD-0001" in " ".join(impact["prior_audit_findings"])
+
+            gaps = execute_query(conn, parser.parse_args(["audit-gaps", "--kind", "file", "--limit", "5"]))
+            assert len(gaps) == 5
+            assert all(g["logic_review_level"] < 3 for g in gaps)
+
+            fts = execute_query(conn, parser.parse_args(["search", "defusedxml feed standing watch"]))
+            assert len(fts) >= 1
+        finally:
+            conn.close()
+
+
+def test_cis_incremental_add_modify_rename_delete_and_stale_review() -> None:
+    res = _test_incremental_lifecycle()
+    assert res["passed"] is True

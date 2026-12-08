@@ -1,0 +1,117 @@
+{
+  "all_passed": true,
+  "checks_total": 9,
+  "checks_passed": 9,
+  "checks": [
+    {
+      "check": "inventory_reconciliation",
+      "passed": true,
+      "git_tracked_count": 972,
+      "indexed_tracked_count": 972,
+      "missing_tracked": [],
+      "extra_tracked": []
+    },
+    {
+      "check": "zero_active_parser_errors",
+      "passed": true,
+      "parse_error_count": 0,
+      "errors": []
+    },
+    {
+      "check": "independent_ast_symbol_reconciliation",
+      "passed": true,
+      "sampled_files": 30,
+      "verified_top_level_defs": 693,
+      "missing_defs": []
+    },
+    {
+      "check": "fastapi_live_route_reconciliation",
+      "passed": true,
+      "apps": {
+        "control_server": {
+          "live_count": 273,
+          "static_count": 273,
+          "missing_in_static": [],
+          "extra_in_static": []
+        },
+        "qc_gpu_worker": {
+          "live_count": 9,
+          "static_count": 9,
+          "missing_in_static": [],
+          "extra_in_static": []
+        },
+        "legacy_vps_worker": {
+          "live_count": 3,
+          "static_count": 3,
+          "missing_in_static": [],
+          "extra_in_static": []
+        }
+      }
+    },
+    {
+      "check": "graph_and_line_range_integrity",
+      "passed": true,
+      "invalid_line_ranges": 0,
+      "dangling_symbol_edges": 0,
+      "dangling_route_edges": 0
+    },
+    {
+      "check": "audit_coverage_no_false_promotion",
+      "passed": true,
+      "falsely_promoted_count": 0
+    },
+    {
+      "check": "query_engine_smoke_suite",
+      "passed": true,
+      "queries_tested": 10,
+      "failed_queries": []
+    },
+    {
+      "check": "jsonl_sqlite_roundtrip_parity",
+      "passed": true,
+      "tables_verified": 18,
+      "hydrated_fts_rows": 5826,
+      "mismatches": {}
+    },
+    {
+      "check": "incremental_add_modify_rename_delete_and_stale_review",
+      "passed": true,
+      "details": {
+        "added": [
+          "app/beta.py",
+          "cis_data/audit_coverage.jsonl",
+          "cis_data/audit_findings.jsonl",
+          "cis_data/call_edges.jsonl",
+          "cis_data/cochanges.jsonl",
+          "cis_data/concurrency.jsonl",
+          "cis_data/configurations.jsonl",
+          "cis_data/data_access.jsonl",
+          "cis_data/data_models.jsonl",
+          "cis_data/dependencies.jsonl",
+          "cis_data/directories.jsonl",
+          "cis_data/features.jsonl",
+          "cis_data/files.jsonl",
+          "cis_data/history.jsonl",
+          "cis_data/manifest.json",
+          "cis_data/routes.jsonl",
+          "cis_data/symbols.jsonl",
+          "cis_data/tests.jsonl",
+          "cis_data/ui_interactions.jsonl",
+          "cis_data/unresolved_references.jsonl"
+        ],
+        "modified": [
+          "app/alpha.py"
+        ],
+        "renamed": [
+          {
+            "from": "app/beta.py",
+            "to": "app/gamma.py"
+          }
+        ],
+        "deleted": [
+          "app/gamma.py"
+        ]
+      }
+    }
+  ]
+}

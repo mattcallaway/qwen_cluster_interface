@@ -1,0 +1,4 @@
+# Generated binary SQLite database (deterministically rebuilt by build_index.py or auto-hydrated by query_index.py from *.jsonl)
+index.sqlite
+index.sqlite-wal
+index.sqlite-shm

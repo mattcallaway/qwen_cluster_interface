@@ -1,0 +1,25 @@
+# INDEX PROGRESS — Codebase Intelligence System (CIS)
+
+- **Indexed Branch:** `feat/codebase-intelligence`
+- **Indexed Commit:** `22e7f8f5f4455691c080c3f876a3b68838f47bca`
+- **Started (UTC):** `2026-12-08T12:16:49.025797+00:00`
+- **Last Updated (UTC):** `2026-12-08T12:38:27.061382+00:00`
+
+## Batch Execution Ledger
+
+| Batch | Status | Updated (UTC) | Key Metrics |
+|---|---|---|---|
+| Batch 1 — Discovery, Filesystem Inventory & Storage Foundation | **COMPLETED** | `2026-12-08T12:37:45.651314+00:00` | `total_entries=1874`, `tracked_files=972`, `untracked_files=821`, `ignored_entries=81`, `directories_cataloged=35` |
+| Batch 2 — AST Symbol Dictionary, Imports & JS/Template Symbols | **COMPLETED** | `2026-12-08T12:37:58.456849+00:00` | `python_files_parsed=400`, `python_parse_errors=0`, `symbols_extracted=5159`, `imports_extracted=6186`, `ast_edges_extracted=15597`, `unresolved_dynamic_refs=19`, `js_template_files_scanned=40`, `js_symbols_extracted=52`, `ui_interactions_extracted=164` |
+| Batch 3 — Route, Middleware & Auth/CSRF Security Chain Extraction | **COMPLETED** | `2026-12-08T12:37:59.127161+00:00` | `routes_extracted=285`, `control_server_routes=273`, `qc_gpu_worker_routes=9`, `legacy_vps_worker_routes=3`, `ui_controls_wired_to_routes=138`, `unresolved_route_decorators=0` |
+| Batch 4 — Database Schema, SQL Data-Access, Configuration & Tests | **COMPLETED** | `2026-12-08T12:38:11.245424+00:00` | `data_models_cataloged=122`, `sqlite_tables=118`, `filesystem_stores=4`, `sql_data_access_sites=1958`, `unresolved_dynamic_sql=7`, `configurations_cataloged=121`, `env_vars=75`, `settings_fields=16`, `cli_args=30`, `config_consumer_edges=271`, `test_files_indexed=156`, `test_cases_indexed=1333`, `tests_passed_last_run=1235`, `tests_failed_last_run=69`, `tests_skipped_last_run=5`, `routes_with_direct_tests=132`, `files_with_coverage_pct=168` |
+| Batch 5 — Feature & Workflow Atlas, UI Interactions & Concurrency Map | **COMPLETED** | `2026-12-08T12:38:16.584117+00:00` | `concurrency_primitives_total=330`, `concurrency_asyncio_task=65`, `concurrency_background_thread=10`, `concurrency_cancellation_token=3`, `concurrency_db_immediate_txn=198`, `concurrency_subprocess_job=23`, `concurrency_thread_lock=30`, `concurrency_worker_lease=1`, `features_mapped=18`, `feature_implementation_edges=468`, `routes_linked_to_features=285`, `tests_linked_to_features=1201` |
+| Batch 6 — Git Evolution History, Co-Change Coupling & Multi-Era Audit Import | **COMPLETED** | `2026-12-08T12:38:12.542636+00:00` | `git_commits_indexed=136`, `tracked_files_with_git_history=972`, `cochange_coupled_pairs=90`, `hidden_cochanges_without_direct_import=51`, `audit_findings_imported_total=69`, `code_audit_2026_12=35`, `verified_work_2026_11=16`, `remediation_2026_10=18` |
+| Batch 7 — Unified Execution Graph, Reachability, Audit Coverage Ledger & FTS5 | **COMPLETED** | `2026-12-08T12:38:17.186930+00:00` | `test_only=2207`, `reachable=1851`, `indirectly_reachable=1064`, `potentially_orphaned=85`, `dynamically_reachable_or_unresolved=4`, `coverage_records_total=569`, `files_logic_reviewed_L3_plus=26`, `files_awaiting_logic_review=240`, `routes_tracked_for_auth_audit=285`, `features_tracked=18`, `fts_documents=5826` |
+| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-08T12:38:27.061382+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=9/9` |
+
+## Resumability
+
+- Re-running `python -m tools.codebase_intelligence.build_index --resume` skips completed batches when `HEAD` matches `commit_sha`.
+- Running `python -m tools.codebase_intelligence.build_index` performs a clean deterministic rebuild.
+- Running `python -m tools.codebase_intelligence.update_index` performs an incremental file-hash refresh.
