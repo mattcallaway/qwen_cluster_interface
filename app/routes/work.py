@@ -292,35 +292,48 @@ async def work_create_form(
                         "content_bytes": raw_b,
                         "mime_type": str(getattr(item, "content_type", "") or "application/octet-stream"),
                     })
-    except Exception:
-        pass
+    except Exception as exc:  # surface instead of silently launching a session without the attachments (AUD-0019)
+        from urllib.parse import quote_plus
+        return RedirectResponse(
+            url=f"/work?error={quote_plus('Could not read the uploaded files: ' + str(exc))}",
+            status_code=303,
+        )
 
     def go():
         from app.services.orchestration import file_ingestion as file_svc
 
         ingested_ids: List[str] = []
-        for p in uploaded_payloads:
-            rec = file_svc.ingest_uploaded_file(
-                p["filename"],
-                p["content_bytes"],
-                mime_type=p["mime_type"],
-                actor=user,
-                bind_working_memory=False,
-            )
-            ingested_ids.append(rec["id"])
+        try:
+            for p in uploaded_payloads:
+                rec = file_svc.ingest_uploaded_file(
+                    p["filename"],
+                    p["content_bytes"],
+                    mime_type=p["mime_type"],
+                    actor=user,
+                    bind_working_memory=False,
+                )
+                ingested_ids.append(rec["id"])
 
-        sess = wm_work.create_work_session(
-            title=title,
-            objective=objective,
-            actor=user,
-            autonomy_tier=int(autonomy_tier),
-            allow_web_access=(allow_web_access == "1"),
-            workspace_leases=leases,
-            watched_urls=urls,
-            attached_file_ids=ingested_ids,
-            explicit_dag=explicit_dag,
-            use_model_planner=(use_model_planner == "1"),
-        )
+            sess = wm_work.create_work_session(
+                title=title,
+                objective=objective,
+                actor=user,
+                autonomy_tier=int(autonomy_tier),
+                allow_web_access=(allow_web_access == "1"),
+                workspace_leases=leases,
+                watched_urls=urls,
+                attached_file_ids=ingested_ids,
+                explicit_dag=explicit_dag,
+                use_model_planner=(use_model_planner == "1"),
+            )
+        except Exception:
+            # Create-or-nothing: do not leave freshly ingested files orphaned in the global workbench (AUD-0020).
+            for fid in ingested_ids:
+                try:
+                    file_svc.delete_ingested_file(fid)
+                except Exception:
+                    pass
+            raise
         if auto_advance == "1":
             wm_work.advance_work_session(sess["id"], max_steps=8, actor=user)
         return sess["id"]

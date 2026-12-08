@@ -1953,11 +1953,52 @@ def delete_ingested_file(file_id: str) -> Dict[str, Any]:
 # 5. Token-Budgeted Retrieval for Context Packets, Chat & Work Mode
 # ---------------------------------------------------------------------------
 
-def _fts_safe_query(raw_query: str) -> str:
-    tokens = [
+def _query_tokens(raw_query: str) -> List[str]:
+    return [
         t for t in re.findall(r"[A-Za-z0-9_]{2,}", str(raw_query or ""))
         if t.lower() not in {"the", "and", "for", "with", "from", "that", "this", "what", "compare", "analyze", "file", "files"}
     ]
+
+
+def _excerpt_for_query(body: str, query: str, cap: int) -> str:
+    """Return up to `cap` chars of `body`, windowed around the densest cluster of query terms.
+
+    Retrieval ranks whole sections (up to ~12k chars) but only `cap` chars fit in the prompt; always taking the
+    leading chars lost passages that sit deep inside a matching section (audit AUD-0018).
+    """
+    text = str(body or "")
+    if len(text) <= cap:
+        return text.strip()
+    toks = [t.lower() for t in _query_tokens(query)][:12]
+    low = text.lower()
+    positions: List[int] = []
+    for t in toks:
+        start = 0
+        while len(positions) < 400:
+            i = low.find(t, start)
+            if i < 0:
+                break
+            positions.append(i)
+            start = i + max(1, len(t))
+    if not positions:
+        return text[:cap].strip()
+    best_pos, best_score = positions[0], -1
+    for pos in sorted(set(positions)):
+        w0, w1 = max(0, pos - cap // 4), max(0, pos - cap // 4) + cap
+        window = low[w0:w1]
+        score = sum(1 for t in set(toks) if t in window)
+        if score > best_score:
+            best_pos, best_score = pos, score
+    w0 = max(0, best_pos - cap // 4)
+    w1 = min(len(text), w0 + cap)
+    w0 = max(0, w1 - cap)
+    prefix = "... " if w0 > 0 else ""
+    suffix = " ..." if w1 < len(text) else ""
+    return (prefix + text[w0:w1].strip() + suffix)
+
+
+def _fts_safe_query(raw_query: str) -> str:
+    tokens = _query_tokens(raw_query)
     if not tokens:
         return ""
     return " OR ".join(f'"{t}"' for t in tokens[:12])
@@ -2047,13 +2088,17 @@ def query_ingested_files_context(
         fts_q = _fts_safe_query(query)
         if fts_q:
             try:
+                # Scope the BM25 ranking to the requested files *inside SQL* so that matches from other
+                # projects cannot consume the LIMIT before the in-scope filter runs (AUD-0018).
+                scope_ph = ",".join("?" for _ in target_ids)
                 fts_rows = c.execute(
-                    """SELECT file_id, filename, locator, heading, body_text
+                    f"""SELECT file_id, filename, locator, heading, body_text
                          FROM ingested_files_fts
                         WHERE ingested_files_fts MATCH ?
+                          AND file_id IN ({scope_ph})
                         ORDER BY bm25(ingested_files_fts)
                         LIMIT 24""",
-                    (fts_q,),
+                    (fts_q, *target_ids),
                 ).fetchall()
                 for fr in fts_rows:
                     if fr["file_id"] in id_set:
@@ -2081,12 +2126,12 @@ def query_ingested_files_context(
             per_excerpt_cap = max(350, min(1600, (char_budget - used_chars) // max(1, min(6, len(matched_snippets)))))
             for fid, fname, loc, body in matched_snippets[:8]:
                 cite_header = f"[File: {fname} | {loc}]"
-                excerpt = body[:per_excerpt_cap].strip()
+                excerpt = _excerpt_for_query(body, query, per_excerpt_cap)
                 entry = f"{cite_header}\n```\n{excerpt}\n```"
                 if used_chars + len(entry) > char_budget:
                     rem = char_budget - used_chars - len(cite_header) - 20
                     if rem > 160:
-                        lines.append(f"{cite_header}\n```\n{body[:rem].strip()}...\n```")
+                        lines.append(f"{cite_header}\n```\n{_excerpt_for_query(body, query, rem)}\n```")
                         citations.append({"file_id": fid, "filename": fname, "locator": loc})
                     break
                 lines.append(entry)
