@@ -123,6 +123,50 @@ def run_audit_import(conn: sqlite3.Connection, repo_root: Path) -> Dict[str, int
                 (item.get("what", "") + " " + item.get("resolution_note", "")).strip()[:500],
             ))
 
+    # 1b. Import 2026-12 CIS Intelligence-Driven Deep Audit (`docs/code-audit/intelligence-driven-2026-12-08-0442/`)
+    cis_dir = repo_root / "docs" / "code-audit" / "intelligence-driven-2026-12-08-0442"
+    cis_findings_p = cis_dir / "findings.json"
+    cis_tasks_p = cis_dir / "repair_tasks.json"
+    cis_tasks_by_finding: Dict[str, List[str]] = defaultdict(list)
+    if cis_tasks_p.is_file():
+        ctdoc = json.loads(cis_tasks_p.read_text(encoding="utf-8-sig"))
+        for t in ctdoc.get("tasks", []):
+            t_label = f"{t['id']} ({t.get('status', 'not_started')})"
+            for fid in t.get("findings", []):
+                cis_tasks_by_finding[fid].append(t_label)
+
+    if cis_findings_p.is_file():
+        cfdoc = json.loads(cis_findings_p.read_text(encoding="utf-8-sig"))
+        for item in cfdoc.get("findings", []):
+            fid = item["id"]
+            afiles, asyms, aroutes = _resolve_refs(item.get("files", []))
+            subsys = item.get("subsystem") or (infer_subsystem(afiles[0]) if afiles else "core_control_server")
+            rep_status = item.get("status", "open")
+            ver_state = item.get("verification_level") or (
+                "behavior_reproduced_L5"
+                if item.get("empirically_reproduced")
+                else "execution_traced_L4"
+            )
+            aff_feats = [item["affected_feature"]] if item.get("affected_feature") else []
+            finding_rows.append((
+                fid,
+                "cis_deep_audit_2026_12",
+                item["title"],
+                item["severity"],
+                item.get("category", ""),
+                subsys,
+                rep_status,
+                ver_state,
+                json.dumps(afiles),
+                json.dumps(asyms),
+                json.dumps(aroutes),
+                json.dumps(aff_feats),
+                json.dumps(cis_tasks_by_finding.get(fid, [])),
+                "[]",
+                "docs/code-audit/intelligence-driven-2026-12-08-0442/03_COMPLETE_FINDINGS.md",
+                (item.get("description") or item.get("observed_behavior") or "")[:500],
+            ))
+
     # 2. Import 2026-11 Verified-Work Audit (`docs/verified-work/AUDIT_FINDINGS_REGISTER.json`)
     vw_p = repo_root / "docs" / "verified-work" / "AUDIT_FINDINGS_REGISTER.json"
     if vw_p.is_file():

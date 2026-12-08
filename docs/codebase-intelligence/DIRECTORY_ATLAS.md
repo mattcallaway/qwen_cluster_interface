@@ -1,6 +1,6 @@
 # DIRECTORY ATLAS
 
-> Indexed Commit `22e7f8f5f445` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Directory Inventory & Ownership
 
@@ -49,10 +49,11 @@
 | `ignored` | `generated_outputs` | 43 |
 | `ignored` | `temporary_artifacts` | 26 |
 | `ignored` | `sensitive_or_local_only` | 12 |
-| `tracked` | `tracked_first_party` | 972 |
+| `tracked` | `tracked_first_party` | 1027 |
+| `tracked` | `relevant_first_party_source` | 25 |
+| `tracked` | `documentation` | 20 |
 | `untracked` | `temporary_artifacts` | 526 |
 | `untracked` | `potentially_abandoned_code` | 120 |
-| `untracked` | `documentation` | 99 |
+| `untracked` | `documentation` | 79 |
 | `untracked` | `generated_outputs` | 49 |
-| `untracked` | `relevant_first_party_source` | 25 |
 | `untracked` | `tests` | 2 |

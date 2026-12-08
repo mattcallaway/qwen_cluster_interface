@@ -6,8 +6,8 @@
     {
       "check": "inventory_reconciliation",
       "passed": true,
-      "git_tracked_count": 972,
-      "indexed_tracked_count": 972,
+      "git_tracked_count": 1072,
+      "indexed_tracked_count": 1072,
       "missing_tracked": [],
       "extra_tracked": []
     },
@@ -70,7 +70,7 @@
       "check": "jsonl_sqlite_roundtrip_parity",
       "passed": true,
       "tables_verified": 18,
-      "hydrated_fts_rows": 5826,
+      "hydrated_fts_rows": 5913,
       "mismatches": {}
     },
     {

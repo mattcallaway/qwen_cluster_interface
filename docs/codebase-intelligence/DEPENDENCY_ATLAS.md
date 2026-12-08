@@ -1,58 +1,60 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `22e7f8f5f445` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
 | Module File | Production Importer Files |
 |---|---:|
-| `app/database.py` | **69** |
+| `app/database.py` | **70** |
 | `app/config.py` | **40** |
-| `app/services/projects.py` | **30** |
+| `app/services/projects.py` | **31** |
 | `app/services/orchestration/common.py` | **28** |
 | `app/auth.py` | **24** |
 | `app/services/artifacts/__init__.py` | **12** |
+| `app/services/deliverables.py` | **12** |
 | `app/services/tasks.py` | **12** |
-| `app/services/deliverables.py` | **11** |
 | `app/services/orchestration/engine.py` | **11** |
 | `app/services/orchestration/intake.py` | **11** |
+| `app/services/inference.py` | **10** |
+| `app/services/orchestration/file_ingestion.py` | **10** |
 | `app/services/orchestration/telemetry.py` | **10** |
-| `app/services/inference.py` | **9** |
+| `app/services/orchestration/working_memory.py` | **10** |
+| `app/services/knowledge.py` | **9** |
 | `app/services/observatory/storage.py` | **9** |
-| `app/services/orchestration/file_ingestion.py` | **9** |
 | `app/services/orchestration/model_router.py` | **9** |
-| `app/services/orchestration/working_memory.py` | **9** |
+| `app/services/orchestration/work_mode.py` | **9** |
 | `app/services/research/retrieval.py` | **9** |
-| `app/services/knowledge.py` | **8** |
+| `app/services/knowledge_store.py` | **8** |
 | `app/services/orchestration/artifact_manager.py` | **8** |
-| `app/services/orchestration/work_mode.py` | **8** |
 | `app/services/research/extraction.py` | **8** |
-| `app/services/knowledge_store.py` | **7** |
+| `app/services/worker.py` | **8** |
+| `tools/codebase_intelligence/schema.py` | **8** |
 | `app/services/orchestration/context_manager.py` | **7** |
-| `app/services/orchestration/task_graph.py` | **7** |
-| `app/services/paged_kv/hasher.py` | **7** |
 
 ## 2. Cross-Subsystem Import Matrix (Top 35 Directed Edges)
 
 | Source Subsystem | Target Subsystem | Import Statements |
 |---|---|---:|
 | `orchestration` | `core_control_server` | 38 |
+| `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
-| `audit_and_docs` | `core_control_server` | 23 |
 | `knowledge_memory` | `core_control_server` | 15 |
 | `file_ingestion` | `orchestration` | 14 |
+| `audit_and_docs` | `projects_tasks_metrics` | 13 |
 | `orchestration` | `knowledge_memory` | 13 |
 | `orchestration` | `projects_tasks_metrics` | 13 |
 | `research` | `core_control_server` | 13 |
 | `standing_watch` | `orchestration` | 13 |
 | `studio_verifier` | `orchestration` | 13 |
 | `orchestration` | `artifacts_deliverables` | 12 |
+| `audit_and_docs` | `codebase_intelligence` | 11 |
 | `orchestration` | `research` | 11 |
 | `studio_verifier` | `vps_agent` | 11 |
-| `audit_and_docs` | `projects_tasks_metrics` | 10 |
 | `knowledge_memory` | `projects_tasks_metrics` | 10 |
 | `machines_infrastructure` | `core_control_server` | 10 |
 | `orchestration` | `studio_verifier` | 10 |
+| `audit_and_docs` | `orchestration` | 9 |
 | `artifacts_deliverables` | `core_control_server` | 8 |
 | `inference_routing` | `auth_security` | 8 |
 | `projects_tasks_metrics` | `knowledge_memory` | 8 |
@@ -69,8 +71,6 @@
 | `machines_infrastructure` | `projects_tasks_metrics` | 6 |
 | `projects_tasks_metrics` | `auth_security` | 6 |
 | `research` | `orchestration` | 6 |
-| `root_misc` | `core_control_server` | 6 |
-| `work_mode` | `file_ingestion` | 6 |
 
 ## 3. Third-Party Package Imports in Non-Test Code
 
@@ -106,10 +106,13 @@
 | `torch.nn` | 1 | Yes |
 | `test_orchestrator_units` | 1 | No |
 | `starlette.types` | 1 | No |
+| `starlette.requests` | 1 | No |
+| `repair_tasks_data` | 1 | No |
 | `playwright.sync_api` | 1 | Yes |
 | `markdown.treeprocessors` | 1 | No |
 | `markdown.extensions` | 1 | No |
 | `markdown` | 1 | No |
+| `findings_data_part2` | 1 | No |
+| `findings_data_part1` | 1 | No |
 | `fastapi.staticfiles` | 1 | No |
 | `duckduckgo_search` | 1 | Yes |
-| `ddgs` | 1 | Yes |

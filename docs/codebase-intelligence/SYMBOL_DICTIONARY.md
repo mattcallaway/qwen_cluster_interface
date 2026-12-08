@@ -1,18 +1,18 @@
 # SYMBOL DICTIONARY
 
-> Indexed Commit `22e7f8f5f445` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Full machine-readable catalog (`5,211` records): `docs/codebase-intelligence/data/symbols.jsonl`.
+Full machine-readable catalog (`5,257` records): `docs/codebase-intelligence/data/symbols.jsonl`.
 Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index symbol <name>`.
 
 ## 1. Symbol Counts by Kind
 
 | Symbol Kind | Count |
 |---|---:|
-| `function` | 2,879 |
+| `function` | 2,904 |
 | `method` | 689 |
-| `constant` | 591 |
-| `module` | 400 |
+| `constant` | 606 |
+| `module` | 406 |
 | `class` | 251 |
 | `async_function` | 208 |
 | `fixture` | 110 |
@@ -24,7 +24,7 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 
 | Reachability Classification | Symbol Count | Meaning |
 |---|---:|---|
-| `test_only` | 2,207 | Conservative static graph reachability from production vs test roots |
+| `test_only` | 2,253 | Conservative static graph reachability from production vs test roots |
 | `reachable` | 1,851 | Conservative static graph reachability from production vs test roots |
 | `indirectly_reachable` | 1,064 | Conservative static graph reachability from production vs test roots |
 | `potentially_orphaned` | 85 | Conservative static graph reachability from production vs test roots |
@@ -48,6 +48,7 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `app.services.research.entailment.verify_claim_against_source` | `function` | `app/services/research/entailment.py:124-370` | 247 | **102** | `reachable` |
 | `app.services.orchestration.engine._evaluate_deliverables` | `function` | `app/services/orchestration/engine.py:1479-1788` | 310 | **100** | `reachable` |
 | `app.services.orchestration.task_graph.validate_plan` | `function` | `app/services/orchestration/task_graph.py:299-479` | 181 | **99** | `reachable` |
+| `docs.code-audit.intelligence-driven-2026-12-08-0442.raw.generate_audit_deliverables.generate_markdown_reports` | `function` | `docs/code-audit/intelligence-driven-2026-12-08-0442/raw/generate_audit_deliverables.py:339-1054` | 716 | **98** | `test_only` |
 | `vps_agent.executor.execute_task` | `function` | `vps_agent/executor.py:764-1313` | 550 | **98** | `reachable` |
 | `app.services.worker.submit_task_result` | `function` | `app/services/worker.py:1717-2089` | 373 | **96** | `reachable` |
 | `app.services.orchestration.working_memory.execute_checkpointed_work_boundary` | `function` | `app/services/orchestration/working_memory.py:1599-2168` | 570 | **93** | `reachable` |
@@ -63,7 +64,6 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `app.services.research.citations.CitationEngine` | `class` | `app/services/research/citations.py:64-342` | 279 | **79** | `reachable` |
 | `app.services.orchestration.financial_ledger.reconcile` | `function` | `app/services/orchestration/financial_ledger.py:70-211` | 142 | **78** | `reachable` |
 | `vps_agent.agent.VPSWorkerAgent` | `class` | `vps_agent/agent.py:62-534` | 473 | **77** | `reachable` |
-| `app.services.orchestration.evaluator.evaluate_inference` | `function` | `app/services/orchestration/evaluator.py:126-298` | 173 | **76** | `reachable` |
 
 ## 4. Duplicate / Shadowed Sibling Definitions (`#2` Disambiguated IDs)
 

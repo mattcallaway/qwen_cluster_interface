@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `22e7f8f5f445` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -38,12 +38,13 @@
 | `cli_arg` | `vps_agent/__main__.py:--version` | `vps_agent/__main__.py:75` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:-c` | `vps_agent/__main__.py:58` | `None` | `optional` | 1 | 0 | — |
 | `env_var` | `ARTIFACTS_DIR` | `docs/remediation/evidence/verify_worker_upload.py:29` | `—` | `optional` | 1 | 0 | — |
+| `env_var` | `CIS_TEST_CANARY_SECRET` | `docs/code-audit/intelligence-driven-2026-12-08-0442/raw/verify_cis_findings.py:30` | `—` | `optional` | 1 | 0 | — |
 | `env_var` | `DATABASE_PATH` | `docs/remediation/evidence/verify_worker_upload.py:27` | `—` | `optional` | 1 | 0 | — |
 | `env_var` | `EVIDENCE_DIR` | `docs/remediation/evidence/verify_worker_upload.py:28` | `—` | `optional` | 1 | 0 | — |
-| `env_var` | `PAGED_KV_STORAGE_KEY` | `app/services/inference.py:67` | `` | `optional` | 2 | 4 | — |
+| `env_var` | `PAGED_KV_STORAGE_KEY` | `app/services/inference.py:67` | `` | `optional` | 3 | 4 | — |
 | `env_var` | `PATH` | `scripts/qwen-sandbox-runner.py:140` | `—` | `optional` | 1 | 0 | — |
 | `env_var` | `PYTEST_CURRENT_TEST` | `vps_agent/executor.py:687` | `—` | `optional` | 2 | 0 | — |
-| `env_var` | `QC_ADMIN_PASSWORD` | `app/config.py:29` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 2 | 0 | Bootstraps/rotates default `admin` PBKDF2 password hash on startup and authorizes `Bearer <admin_password>` API calls. |
+| `env_var` | `QC_ADMIN_PASSWORD` | `app/config.py:29` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 3 | 0 | Bootstraps/rotates default `admin` PBKDF2 password hash on startup and authorizes `Bearer <admin_password>` API calls. |
 | `env_var` | `QC_ALLOWED_TEST_WORKSPACE` | `scripts/qwen-sandbox-runner.py:66` | `—` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_ALLOWED_WORKSPACE_ROOTS` | `app/config.py:36` | `` | `optional` | 2 | 1 | Restricts host filesystem directories eligible for Software Studio & workspace coding leases. |
 | `env_var` | `QC_ALLOW_ALT_ISOLATION` | `vps_agent/executor.py:671` | `—` | `optional` | 1 | 0 | — |
@@ -57,7 +58,7 @@
 | `env_var` | `QC_CONFIG_FILE` | `app/config.py:9` | `C:\Users\Matt C\.qwen-collective\qwen-collective.env` | `optional` | 5 | 0 | — |
 | `env_var` | `QC_CONTROLLER_URL` | `vps_agent/config.py:30` | `https://desktop-44h6qvp.tailb5d90b.ts.net` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_CUDA_DLL_DIR` | `qc_gpu_worker/vram_planner.py:140` | `` | `optional` | 1 | 1 | — |
-| `env_var` | `QC_DATA_DIR` | `app/config.py:25` | `./data` | `optional` | 12 | 0 | Redirects all SQLite (`qwen_collective.db`), CAS artifacts, Markdown knowledge vault, evidence, and workspaces to a custom directory. |
+| `env_var` | `QC_DATA_DIR` | `app/config.py:25` | `./data` | `optional` | 13 | 0 | Redirects all SQLite (`qwen_collective.db`), CAS artifacts, Markdown knowledge vault, evidence, and workspaces to a custom directory. |
 | `env_var` | `QC_DEV_RELOAD` | `app/main.py:223` | `0` | `optional` | 1 | 0 | Development-only toggle enabling `uvicorn` auto-reload when `QC_ENV=development`. |
 | `env_var` | `QC_ENROLLMENT_TOKEN` | `vps_agent/config.py:35` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_ENV` | `app/config.py:32` | `production` | `optional` | 6 | 0 | Deployment mode (`development` vs `production`): enables fail-closed startup secret/password length enforcement and forbids `uvicorn --reload`. |
@@ -93,7 +94,7 @@
 | `env_var` | `QC_SANDBOX_RUNNER` | `vps_agent/executor.py:662` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_SANDBOX_SSH_KEY_PATH` | `app/services/orchestration/software_studio.py:802` | `` | `optional` | 1 | 1 | — |
 | `env_var` | `QC_SCRIPT_AUTHORIZATION_ENABLED` | `app/services/orchestration/script_authorization.py:35` | `—` | `optional` | 2 | 2 | — |
-| `env_var` | `QC_SECRET_KEY` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 3 | 0 | HMAC-SHA256 signing key for `qc_session` cookies and deterministic CSRF tokens (>=32 chars required in production). |
+| `env_var` | `QC_SECRET_KEY` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 4 | 0 | HMAC-SHA256 signing key for `qc_session` cookies and deterministic CSRF tokens (>=32 chars required in production). |
 | `env_var` | `QC_SESSION_EXPIRE_HOURS` | `app/config.py:30` | `72` | `optional` | 1 | 0 | Controls `verify_session_token` server-side token max-age (default 72h). |
 | `env_var` | `QC_TASK_TIMEOUT` | `vps_agent/config.py:43` | `600` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_TEST_CONNECT_DELAY_MS` | `vps_agent/executor.py:203` | `0` | `optional` | 1 | 18 | — |

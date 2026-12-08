@@ -66,7 +66,7 @@ def export_all_docs(db_path: Path = DEFAULT_DB_PATH, data_dir: Path = DATA_DIR) 
         ("TEST_ATLAS.md", f"{total_tests:,} test functions, latest pass/fail outcomes, fixtures, and coverage map"),
         ("GIT_HISTORY_ATLAS.md", f"{total_commits} commits, architectural milestones, churn hotspots, and co-change coupling"),
         ("CONCURRENCY_MAP.md", f"{total_conc} background threads, async tasks, locks, Job Objects, leases, and SQLite transactions"),
-        ("AUDIT_COVERAGE_LEDGER.md", "L0–L5 coverage tracking, prioritized unreviewed audit gaps, and 69 historical findings"),
+        ("AUDIT_COVERAGE_LEDGER.md", f"L0–L5 coverage tracking, prioritized unreviewed audit gaps, and {total_findings} multi-era audit findings"),
         ("KNOWN_BLIND_SPOTS.md", f"Explicit accounting of exclusions, {total_unresolved} dynamic unresolved refs, and unverified areas"),
         ("INDEX_VALIDATION_REPORT.md", "9 independent reconciliation & round-trip validation checks"),
         ("INDEX_PROGRESS.md", "Resumable batch execution ledger"),
@@ -689,7 +689,7 @@ def export_all_docs(db_path: Path = DEFAULT_DB_PATH, data_dir: Path = DATA_DIR) 
             for i, g in enumerate(top_file_gaps)
         ],
         "",
-        "## 3. Imported Multi-Era Historical Audit Findings (`69` Total)",
+        f"## 3. Imported Multi-Era Audit Findings (`{total_findings}` Total)",
         "",
         "| Audit Corpus | Reported Status | Count |",
         "|---|---|---:|",

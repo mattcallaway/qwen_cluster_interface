@@ -1,0 +1,455 @@
+{
+  "run_id": "intelligence-driven-2026-12-08-0442",
+  "base_commit": "33e96f7a144a96edf5b4a5173935f16454c724d9",
+  "branch": "audit/cis-deep-2026-12-08",
+  "units": [
+    {
+      "id": "IQ-01",
+      "target": "All 285 HTTP Routes: Authentication, Principal Scope (Worker vs Human Operator), CSRF, Input Validation & Error Leakage",
+      "subsystems": [
+        "auth_security",
+        "core_control_server",
+        "orchestration",
+        "work_mode",
+        "standing_watch",
+        "studio_verifier",
+        "file_ingestion",
+        "worker_leases",
+        "qc_gpu_worker",
+        "legacy_vps_worker"
+      ],
+      "associated_files": [
+        "app/main.py",
+        "app/auth.py",
+        "app/routes/*.py (19 files)",
+        "qc_gpu_worker/daemon.py",
+        "worker/vps_worker.py"
+      ],
+      "related_routes_count": 285,
+      "prior_coverage": "L2 static security extraction (0/285 routes had L3 principal-scope authorization review)",
+      "historical_findings": [
+        "AUD-0006",
+        "AUD-0007",
+        "AUD-0008",
+        "AUD-0019",
+        "AUD-0020",
+        "F-15"
+      ],
+      "risk_indicators": [
+        "75 `_auth(...)` endpoints accept `node:<id>` worker bearer tokens unless `_ensure_human_operator` is called",
+        "State-mutating routes, file downloads/uploads, admin settings"
+      ],
+      "verification_method": "Full route-by-route source inspection + isolated FastAPI TestClient privilege-escalation & CSRF verification",
+      "complexity": "XL",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0002",
+        "CIS-AUD-0015",
+        "CIS-AUD-0029",
+        "CIS-AUD-0030"
+      ]
+    },
+    {
+      "id": "IQ-02",
+      "target": "Inference Routing, Tiered Failover, Model Router, Deliberate Chat & Context Packet Pipeline",
+      "subsystems": [
+        "inference_routing",
+        "knowledge_memory"
+      ],
+      "associated_files": [
+        "app/services/inference.py",
+        "app/routes/inference.py",
+        "app/routes/chat.py",
+        "app/services/orchestration/model_router.py",
+        "app/services/context_packet.py"
+      ],
+      "related_routes_count": 28,
+      "prior_coverage": "L2 only (`app/services/inference.py` is #1 CIS audit gap at score 125.0; `app/routes/chat.py` is #7 at 94.0)",
+      "historical_findings": [
+        "AUD-09",
+        "AUD-0013",
+        "AUD-0038",
+        "F-18"
+      ],
+      "risk_indicators": [
+        "15 dependent modules",
+        "5 SQL write sites",
+        "CC=82-103 giant functions",
+        "Blocking HTTP inside async/DB paths"
+      ],
+      "verification_method": "CIS caller/callee contract trace + source inspection + controlled reproduction",
+      "complexity": "L",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0008",
+        "CIS-AUD-0009",
+        "CIS-AUD-0027",
+        "CIS-AUD-0031",
+        "CIS-AUD-0032",
+        "CIS-AUD-0033"
+      ]
+    },
+    {
+      "id": "IQ-03",
+      "target": "Autonomous Project Orchestrator, Deliberate Loop, Planner, Task Graph, Intake, Evaluator, Approval & Working Memory",
+      "subsystems": [
+        "orchestration"
+      ],
+      "associated_files": [
+        "app/services/orchestration/engine.py",
+        "app/services/orchestration/deliberate_loop.py",
+        "app/services/orchestration/planner.py",
+        "app/services/orchestration/task_graph.py",
+        "app/services/orchestration/intake.py",
+        "app/services/orchestration/evaluator.py",
+        "app/services/orchestration/approval_manager.py",
+        "app/services/orchestration/working_memory.py",
+        "app/services/orchestration/context_manager.py",
+        "app/services/orchestration/action_registry.py",
+        "app/services/orchestration/artifact_manager.py",
+        "app/services/orchestration/telemetry.py",
+        "app/services/orchestration/common.py"
+      ],
+      "related_routes_count": 37,
+      "prior_coverage": "32/34 orchestration files at L2 only (`engine.py` score 95.0 with 43 dependents & 26 concurrency sites; `deliberate_loop.py` score 95.0 with CC=238)",
+      "historical_findings": [
+        "AUD-0013",
+        "AUD-0031",
+        "AUD-0032",
+        "AUD-01",
+        "AUD-02",
+        "AUD-04",
+        "F-01..F-05"
+      ],
+      "risk_indicators": [
+        "Background daemon thread + manual API ticks",
+        "BEGIN IMMEDIATE transactions vs outbound LLM/HTTP calls",
+        "State machine transitions & replan/cancel cleanup"
+      ],
+      "verification_method": "State-transition & transaction-boundary trace + isolated SQLite reproduction",
+      "complexity": "XL",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0010",
+        "CIS-AUD-0021",
+        "CIS-AUD-0022",
+        "CIS-AUD-0023",
+        "CIS-AUD-0035"
+      ]
+    },
+    {
+      "id": "IQ-04",
+      "target": "Work Mode Compositional DAG, Standing Watch, Multi-Format File Ingestion & Software Studio Verifier",
+      "subsystems": [
+        "work_mode",
+        "standing_watch",
+        "file_ingestion",
+        "studio_verifier"
+      ],
+      "associated_files": [
+        "app/services/orchestration/work_mode.py",
+        "app/services/orchestration/compositional_dag.py",
+        "app/services/orchestration/standing_watch.py",
+        "app/services/orchestration/file_ingestion.py",
+        "app/services/orchestration/protected_repo_verifier.py",
+        "app/services/orchestration/software_studio.py",
+        "app/services/orchestration/code_proposals.py",
+        "app/services/orchestration/code_sandbox.py"
+      ],
+      "related_routes_count": 56,
+      "prior_coverage": "Partial L3 on repaired slices; `code_sandbox.py` (89.0), `software_studio.py`, `code_proposals.py`, and `_run_single_dag_block` (662 lines) unreviewed",
+      "historical_findings": [
+        "AUD-0002",
+        "AUD-0015",
+        "AUD-0016",
+        "AUD-0017",
+        "AUD-0018",
+        "AUD-0019",
+        "AUD-0020"
+      ],
+      "risk_indicators": [
+        "Workspace path confinement & lease rollback",
+        "SSRF/DNS rebinding on watch & DAG web blocks",
+        "Untrusted archive/document bombs & parser edge cases"
+      ],
+      "verification_method": "Cross-module contract check + boundary/adversarial input reproduction",
+      "complexity": "L",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0003",
+        "CIS-AUD-0006",
+        "CIS-AUD-0007",
+        "CIS-AUD-0021",
+        "CIS-AUD-0022",
+        "CIS-AUD-0035",
+        "CIS-AUD-0036"
+      ]
+    },
+    {
+      "id": "IQ-05",
+      "target": "Worker Lease Protocol, Remote `vps_agent` Daemon, OS Sandboxes & Local CUDA `qc_gpu_worker` Concurrency",
+      "subsystems": [
+        "worker_leases",
+        "vps_agent",
+        "qc_gpu_worker",
+        "legacy_vps_worker"
+      ],
+      "associated_files": [
+        "app/services/worker.py",
+        "vps_agent/agent.py",
+        "vps_agent/executor.py",
+        "vps_agent/buffer.py",
+        "vps_agent/capabilities.py",
+        "vps_agent/linux_sandbox.py",
+        "vps_agent/windows_job.py",
+        "vps_agent/script_authorization.py",
+        "vps_agent/bounded_process.py",
+        "vps_agent/process_job.py",
+        "qc_gpu_worker/daemon.py",
+        "qc_gpu_worker/radix_slot_router.py",
+        "qc_gpu_worker/vram_planner.py",
+        "qc_gpu_worker/schema_constraints.py",
+        "worker/vps_worker.py"
+      ],
+      "related_routes_count": 29,
+      "prior_coverage": "22/23 `vps_agent` files and 5/6 `qc_gpu_worker` files at L2 only (`vps_agent/agent.py` is #2 CIS audit gap at 110.0; `executor.py` is 95.0)",
+      "historical_findings": [
+        "AUD-0008",
+        "AUD-0022",
+        "AUD-0040",
+        "AUD-03",
+        "AUD-05",
+        "AUD-11a",
+        "F-10"
+      ],
+      "risk_indicators": [
+        "Lease expiry vs late result submission fencing",
+        "OfflineBuffer retry/quarantine loop",
+        "Radix KV slot release under concurrent stream abort",
+        "Script nonce replay & sandbox escape"
+      ],
+      "verification_method": "Concurrency interleaving analysis + isolated unit/state-machine reproduction",
+      "complexity": "XL",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0017",
+        "CIS-AUD-0018",
+        "CIS-AUD-0019",
+        "CIS-AUD-0020"
+      ]
+    },
+    {
+      "id": "IQ-06",
+      "target": "Autonomous Web Research, Search Providers, Crawler/SSRF Policy, Extraction, Citations & Checkpoints",
+      "subsystems": [
+        "research"
+      ],
+      "associated_files": [
+        "app/services/research/*.py (26 files)",
+        "app/services/research/providers/*.py (5 files)",
+        "app/routes/research.py",
+        "app/services/orchestration/research_checkpoint.py",
+        "vps_agent/research_job.py",
+        "vps_agent/research_fetch.py",
+        "vps_agent/research_runtime/*.py"
+      ],
+      "related_routes_count": 26,
+      "prior_coverage": "0/33 files had L3 manual logic review (`retrieval.py` score 90.0, `manager.py` score 78.0)",
+      "historical_findings": [
+        "F-05",
+        "F-06",
+        "F-07",
+        "F-08",
+        "F-09",
+        "F-14"
+      ],
+      "risk_indicators": [
+        "SSRF / DNS-rebinding / redirect bypasses when fetching untrusted URLs",
+        "FOREIGN KEY constraint errors observed in `search.py:286` during pytest run!",
+        "Provider error handling & cache poisoning"
+      ],
+      "verification_method": "Full source inspection + reproduction of `search.py` FK failure & redirect/SSRF edge cases",
+      "complexity": "L",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0010",
+        "CIS-AUD-0011",
+        "CIS-AUD-0012",
+        "CIS-AUD-0013",
+        "CIS-AUD-0034"
+      ]
+    },
+    {
+      "id": "IQ-07",
+      "target": "Project Intelligence: Projects, Tasks, Metrics, Proposals, Learning, Knowledge Store & CAS Artifacts/Deliverables",
+      "subsystems": [
+        "projects_tasks_metrics",
+        "knowledge_memory",
+        "artifacts_deliverables"
+      ],
+      "associated_files": [
+        "app/services/projects.py",
+        "app/services/tasks.py",
+        "app/services/metrics.py",
+        "app/services/proposals.py",
+        "app/services/learning.py",
+        "app/services/knowledge.py",
+        "app/services/knowledge_meta.py",
+        "app/services/knowledge_store.py",
+        "app/services/deliverables.py",
+        "app/services/artifacts/*.py",
+        "app/services/upload_security.py"
+      ],
+      "related_routes_count": 88,
+      "prior_coverage": "26/30 files at L2 only (`tasks.py` score 87.0, `projects.py` 80.0, `knowledge_meta.py` 80.0)",
+      "historical_findings": [
+        "AUD-0001",
+        "AUD-0010",
+        "AUD-0033",
+        "F-10",
+        "F-11",
+        "F-12"
+      ],
+      "risk_indicators": [
+        "Shadowed duplicate `record_contradiction`",
+        "CAS path traversal / quota / orphan cleanup",
+        "SQLite trigger & FK integrity across project/path/stage/task transitions"
+      ],
+      "verification_method": "Schema vs SQL query contract verification + isolated DB invariant tests",
+      "complexity": "L",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0004",
+        "CIS-AUD-0014",
+        "CIS-AUD-0016",
+        "CIS-AUD-0027",
+        "CIS-AUD-0028",
+        "CIS-AUD-0037",
+        "CIS-AUD-0040"
+      ]
+    },
+    {
+      "id": "IQ-08",
+      "target": "System Observatory, Fleet Machines, Infrastructure SSH Probes, Backups, Database Transactions & Operational Scripts",
+      "subsystems": [
+        "observatory",
+        "machines_infrastructure",
+        "core_control_server",
+        "scripts_ops",
+        "service_deployment"
+      ],
+      "associated_files": [
+        "app/services/observatory/*.py (7 files)",
+        "app/services/machines.py",
+        "app/services/infrastructure.py",
+        "app/services/hardware_probe.py",
+        "app/services/backup.py",
+        "app/database.py",
+        "app/migrations.py",
+        "app/config.py",
+        "scripts/*.py"
+      ],
+      "related_routes_count": 46,
+      "prior_coverage": "8/9 observatory and 8/9 infrastructure files at L2 only",
+      "historical_findings": [
+        "AUD-0012",
+        "AUD-0034",
+        "F-17"
+      ],
+      "risk_indicators": [
+        "Online backup/restore consistency with WAL + CAS blobs",
+        "Observatory background sampler thread safety & retention pruning",
+        "SSH command injection or host-key handling in probes"
+      ],
+      "verification_method": "Source inspection + isolated backup/restore & rollup verification",
+      "complexity": "M",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0001",
+        "CIS-AUD-0005",
+        "CIS-AUD-0024",
+        "CIS-AUD-0027",
+        "CIS-AUD-0038",
+        "CIS-AUD-0039",
+        "CIS-AUD-0040"
+      ]
+    },
+    {
+      "id": "IQ-09",
+      "target": "Paged KV Cache Manager & Distributed Pipeline-Parallel Inference Runtime",
+      "subsystems": [
+        "paged_kv",
+        "pipeline_parallel"
+      ],
+      "associated_files": [
+        "app/services/paged_kv/*.py (8 files)",
+        "app/services/pipeline_parallel/*.py (7 files)"
+      ],
+      "related_routes_count": 6,
+      "prior_coverage": "0/15 files had L3 manual logic review (`paged_kv/manager.py` score 95.0)",
+      "historical_findings": [
+        "AUD-0003",
+        "AUD-0022",
+        "AUD-09"
+      ],
+      "risk_indicators": [
+        "Network stage-server bind & unauthenticated tensor/activation deserialization or payload bounds",
+        "Block eviction reference-count leaks & tenant prefix isolation",
+        "UI/API integration vs standalone simulation"
+      ],
+      "verification_method": "Full source inspection of all 15 files + boundary/invariant reproduction",
+      "complexity": "M",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0025",
+        "CIS-AUD-0026"
+      ]
+    },
+    {
+      "id": "IQ-10",
+      "target": "Frontend UI Templates & JS Client Contracts, Orphaned Code Verification & Test Suite Failure Forensics",
+      "subsystems": [
+        "web_ui",
+        "tests"
+      ],
+      "associated_files": [
+        "app/templates/**/*.html (36 files)",
+        "app/static/js/orchestrator.js",
+        "app/static/js/orchestrator_new.js",
+        "85 CIS `potentially_orphaned` symbols"
+      ],
+      "related_routes_count": 138,
+      "prior_coverage": "34/36 templates and both JS bundles at L1/L2 only",
+      "historical_findings": [
+        "AUD-0021",
+        "AUD-0030..0036",
+        "AUD-0038"
+      ],
+      "risk_indicators": [
+        "Remaining unescaped `innerHTML` or `|safe` Jinja sinks across the other 34 templates + 2 JS files",
+        "Broken fetch/form URLs or mismatched JSON response envelopes",
+        "Orphaned modules vs dynamically registered tools"
+      ],
+      "verification_method": "Full scan + manual read of templates/JS + CIS dead-code 10-step protocol",
+      "complexity": "M",
+      "status": "completed",
+      "completed_at": "2026-12-08T05:35:00Z",
+      "findings_discovered": [
+        "CIS-AUD-0011",
+        "CIS-AUD-0030",
+        "CIS-AUD-0040"
+      ]
+    }
+  ],
+  "status": "completed",
+  "completed_at": "2026-12-08T05:35:00Z"
+}

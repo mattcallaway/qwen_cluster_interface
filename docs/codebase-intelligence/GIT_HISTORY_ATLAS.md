@@ -1,8 +1,8 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `22e7f8f5f445` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `136` Git commits across all `972` tracked files.
+Indexes `136` Git commits across all `1072` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 

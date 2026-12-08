@@ -86,6 +86,7 @@ def incremental_update(
         "SELECT path, content_hash, git_state FROM files WHERE git_state IN ('tracked', 'untracked')"
     ).fetchall()
     old_hashes: Dict[str, Optional[str]] = {r["path"]: r["content_hash"] for r in indexed_rows}
+    old_states: Dict[str, str] = {r["path"]: r["git_state"] for r in indexed_rows}
 
     old_paths = set(old_hashes.keys())
     new_paths = set(disk.keys())
@@ -94,6 +95,7 @@ def incremental_update(
     raw_added = sorted(new_paths - old_paths)
     common = sorted(old_paths & new_paths)
     modified = [p for p in common if disk[p][0] != old_hashes[p]]
+    state_changed = [p for p in common if p not in modified and disk[p][3] != old_states[p]]
 
     # Detect file renames by matching deleted content_hash -> added content_hash
     deleted_by_hash: Dict[str, List[str]] = {}
@@ -139,8 +141,8 @@ def incremental_update(
             (f"file:{mp}",),
         )
 
-    # 2. Insert or update `files` rows for added, renamed, and modified files
-    changed_all = added + [new_p for _, new_p in renames] + modified
+    # 2. Insert or update `files` rows for added, renamed, modified, and git-state-transitioned files
+    changed_all = added + [new_p for _, new_p in renames] + modified + state_changed
     for rel in changed_all:
         chash, size_b, line_cnt, gstate = disk[rel]
         ext = Path(rel).suffix.lower()

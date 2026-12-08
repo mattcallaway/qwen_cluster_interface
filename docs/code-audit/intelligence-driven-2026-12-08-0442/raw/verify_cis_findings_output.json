@@ -1,0 +1,168 @@
+{
+  "harness": "docs/code-audit/intelligence-driven-2026-12-08-0442/raw/verify_cis_findings.py",
+  "isolated_temp_dir_cleaned": true,
+  "total_checks": 15,
+  "verified_count": 15,
+  "results": [
+    {
+      "finding_id": "CIS-AUD-0001",
+      "check": "SSH probe %ENV_VAR% secret exfiltration",
+      "verified": true,
+      "detail": {
+        "success": false,
+        "echoed_error": "SSH private key file not found at path: C:\\Users\\Matt C\\Truckly___\\trukly-\\CANARY_SECRET_VALUE_98765\\nonexistent_id_rsa",
+        "confirmed": "os.path.expandvars expands %ENV_VAR% in key_path and echoes expanded secret in error message"
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0002",
+      "check": "Worker Bearer token orchestration & global artifact bypass",
+      "verified": true,
+      "detail": {
+        "orchestration_auth_principal": "node:cis-test-worker-01",
+        "deliverables_global_artifact_bypass": true,
+        "deliverables_global_project_bypass": true,
+        "operator_prefix_bypass": true
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0003",
+      "check": "Work Mode Tier-1 unsandboxed write + pytest execution",
+      "verified": true,
+      "detail": {
+        "approval_gated_task_keys": [],
+        "write_test_tier": 1,
+        "exec_pytest_tier": 1
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0005",
+      "check": "Backup restore over WAL DB stale -wal replay corruption",
+      "verified": true,
+      "detail": {
+        "wal_existed_before_restore": true,
+        "restore_error": "DatabaseError: database disk image is malformed",
+        "post_restore_sqlite_corruption": "DatabaseError: database disk image is malformed",
+        "db_row_after_restore": null
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0006",
+      "check": "Workspace confinement allows live controller app/ directory",
+      "verified": true,
+      "detail": {
+        "targeted_live_controller_subdir": "C:\\Users\\Matt C\\.gemini\\antigravity-ide\\scratch\\qwen-collective\\app",
+        "work_mode_permitted": true,
+        "tool_catalogue_permitted": true
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0008",
+      "check": "Port 8091 self-block in validate_endpoint_url & get_gpu_worker_status",
+      "verified": true,
+      "detail": {
+        "validate_endpoint_url_valid": false,
+        "validate_endpoint_url_error": "Port 8091 is prohibited for service endpoints. Allowed: [80, 443, 8000, 8080, 8081, 11434].",
+        "get_gpu_worker_status_result": {
+          "online": false,
+          "endpoint_url": "http://127.0.0.1:8091",
+          "error": "Port 8091 is prohibited for service endpoints. Allowed: [80, 443, 8000, 8080, 8081, 11434]."
+        }
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0010",
+      "check": "Research checkpoint orchestration_runs.id FK violation drops search rows",
+      "verified": true,
+      "detail": {
+        "passed_orchestration_run_id": "orch-run-not-in-research-runs",
+        "persisted_research_queries_rows": 0
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0013",
+      "check": "CitationEngine grouped [1, 2] marker bypasses entailment",
+      "verified": true,
+      "detail": {
+        "is_valid": true,
+        "total_markers_found": 2,
+        "contradicted_citations": [],
+        "insufficient_evidence_citations": []
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0014",
+      "check": "Knowledge vault category=../ directory traversal disclosure",
+      "verified": true,
+      "detail": {
+        "traversed_category": "../outside_dir",
+        "leaked_count": 1,
+        "leaked_items": [
+          "secret_outside_note.md"
+        ]
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0016",
+      "check": "Unscoped list_knowledge_records leaks private scope='project' records",
+      "verified": true,
+      "detail": {
+        "created_project_scoped_id": "kn-e70d15b487854924",
+        "returned_in_unscoped_global_list": true
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0022",
+      "check": "Cross-module signature & tuple-unpack crashes (working_memory, deliverables, verifier)",
+      "verified": true,
+      "detail": {
+        "detect_generation_truncation_params": [
+          "text",
+          "gen_tokens",
+          "num_predict",
+          "expected_format"
+        ],
+        "truncation_call_type_error": "detect_generation_truncation() got an unexpected keyword argument 'expect_json'",
+        "create_deliverable_call_type_error": "create_deliverable() got an unexpected keyword argument 'title'",
+        "load_protected_holdout_suite_tuple_len": 2,
+        "three_tuple_unpack_value_error": "not enough values to unpack (expected 3, got 2)"
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0025",
+      "check": "PagedKVManager disk-quota eviction crashes prefix match with ValueError",
+      "verified": true,
+      "detail": {
+        "raised_value_error": "Missing stored page for matched radix block ee353949409d1a490bf328d0795a45fd9df5df5030d457cfb20d467a99c97234"
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0026",
+      "check": "pipeline_cluster_stages SQL 'no such column: id' schema crash",
+      "verified": true,
+      "detail": {
+        "operational_error": "no such column: id"
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0028",
+      "check": "ArtifactService.list_artifacts('report.pdf') FTS5 OperationalError crash",
+      "verified": true,
+      "detail": {
+        "query": "report.pdf",
+        "operational_error": "fts5: syntax error near \".\""
+      }
+    },
+    {
+      "finding_id": "CIS-AUD-0036/0038",
+      "check": "RTF UTF-16 surrogate UnicodeEncodeError & Observatory settings.database_path bug",
+      "verified": true,
+      "detail": {
+        "rtf_surrogate_crash": "UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed",
+        "settings_has_database_path": false,
+        "settings_has_db_path": true,
+        "collected_db_size_mb": null
+      }
+    }
+  ]
+}

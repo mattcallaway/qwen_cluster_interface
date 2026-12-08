@@ -1,0 +1,883 @@
+{
+  "audit_id": "intelligence-driven-2026-12-08-0442",
+  "base_commit": "33e96f7a144a96edf5b4a5173935f16454c724d9",
+  "generated_at": "2026-12-08T05:35:00Z",
+  "total_tasks": 24,
+  "categories": {
+    "A": "Immediate Security & Data-Safety Fixes",
+    "B": "Runtime Crash & Broken Execution Fixes",
+    "C": "Functional & Business-Logic Repairs",
+    "D": "Concurrency, Locking & State-Consistency Repairs",
+    "E": "Architectural Consolidation & Dead-Code Cleanup",
+    "F": "Configuration, Packaging & Environment Hardening",
+    "G": "Automated Test & Verification Expansion",
+    "H": "CIS Maintenance & Audit Ledger Refresh"
+  },
+  "tasks": [
+    {
+      "id": "CIS-RT-A1",
+      "category": "A",
+      "category_name": "Immediate Security & Data-Safety Fixes",
+      "title": "Eliminate SSH Probe %ENV_VAR% Secret Exfiltration, File Oracle & SSRF Bypass",
+      "findings": [
+        "CIS-AUD-0001"
+      ],
+      "priority": "P0",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/hardware_probe.py",
+        "app/routes/machines.py"
+      ],
+      "symbols": [
+        "probe_remote_ssh",
+        "api_probe_ssh"
+      ],
+      "description": "Remove os.path.expandvars() on user-supplied ssh_key_path, confine SSH keys to an explicit allowlisted directory (or pre-registered key IDs) rejecting traversal/symlinks, strip host paths from error responses, and enforce validate_probe_target(host, port) on POST /api/machines/probe/ssh.",
+      "verification": "pytest test asserting '%QC_SECRET_KEY%' and '$QC_SECRET_KEY' in ssh_key_path are rejected without expansion or path echoing, and loopback/link-local SSH probe targets are blocked.",
+      "acceptance_criteria": [
+        "Zero environment variable expansion on caller-supplied SSH key paths.",
+        "validate_probe_target(host, port) enforced before SSH socket connect."
+      ]
+    },
+    {
+      "id": "CIS-RT-A2",
+      "category": "A",
+      "category_name": "Immediate Security & Data-Safety Fixes",
+      "title": "Revoke Worker Bearer Token (node:*) Access to Human Governance, Approval, Work Mode, Studio, Watch, Files & Global Artifact Endpoints + Centralize Constant-Time Throttled API Auth",
+      "findings": [
+        "CIS-AUD-0002",
+        "CIS-AUD-0029"
+      ],
+      "priority": "P0",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/auth.py",
+        "app/routes/orchestration.py",
+        "app/routes/deliverables.py",
+        "app/routes/files.py",
+        "app/routes/work.py",
+        "app/routes/studio.py",
+        "app/routes/watches.py",
+        "app/routes/chat.py",
+        "app/routes/knowledge.py",
+        "app/routes/observatory.py",
+        "app/routes/inference.py"
+      ],
+      "symbols": [
+        "_auth",
+        "_api_auth_or_401",
+        "_user_can_access_artifact",
+        "_user_can_access_project"
+      ],
+      "description": "Restrict verify_worker_token() strictly to /api/v1/workers/* (plus a lease-bound worker artifact upload route if needed); delete 'node:*', 'worker:*', and 'operator*' superuser bypasses in deliverables.py; and replace all 6 raw 'token == settings.admin_password' checks with a centralized app/auth.py helper using secrets.compare_digest() and shared failed-auth rate limiting.",
+      "verification": "Security matrix test sending a valid worker Bearer token across all 61 orchestration/deliverables/files/work/studio/watches endpoints and asserting HTTP 403, plus brute-force rate-limit test on invalid Bearer tokens.",
+      "acceptance_criteria": [
+        "Worker tokens cannot access any human governance, plan, approval, Work Mode, Studio, Watch, Files, or non-leased Artifact routes.",
+        "Zero prefix-based ('operator*') or non-constant-time password comparisons remain."
+      ]
+    },
+    {
+      "id": "CIS-RT-A3",
+      "category": "A",
+      "category_name": "Immediate Security & Data-Safety Fixes",
+      "title": "Gate Unsandboxed Host Execution in Work Mode Compositional DAG & Unify Canonical Workspace Confinement",
+      "findings": [
+        "CIS-AUD-0003",
+        "CIS-AUD-0006"
+      ],
+      "priority": "P0",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": true,
+      "design_decision_note": "Decide whether Work Mode Tier-1 test runs should pause for Tier-2 human approval on the controller host OR dispatch automatically to an isolated remote sandbox runner.",
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/orchestration/compositional_dag.py",
+        "app/services/orchestration/work_mode.py",
+        "app/services/orchestration/tool_catalogue.py",
+        "app/services/orchestration/software_studio.py",
+        "app/services/orchestration/standing_watch.py"
+      ],
+      "symbols": [
+        "_classify_command_tier",
+        "validate_and_resolve_workspace_root",
+        "validate_and_confine_workspace_path"
+      ],
+      "description": "Elevate local pytest/unittest/doctest execution to Tier 2+ (requires_human_approval=True unless routed to an isolated sandbox worker) and restrict Tier-1 git flags (banning --ext-diff, --output, -c, --exec); unify all 4 workspace validators on a single helper enforcing QC_ALLOWED_WORKSPACE_ROOTS, bidirectional exclusion of controller_repo_root and settings.data_dir, and Windows NTFS junction/reparse-point detection.",
+      "verification": "Verify compile_compositional_dag marks pytest/unittest Tier 2+ and unified confinement rejects <repo>, <repo>/app, <data_dir>, symlinks, and NTFS junctions.",
+      "acceptance_criteria": [
+        "Zero Tier-1 unapproved host code execution paths.",
+        "Live controller app/ directory rejected across Work Mode, Studio, Watch, and tool_catalogue."
+      ]
+    },
+    {
+      "id": "CIS-RT-A4",
+      "category": "A",
+      "category_name": "Immediate Security & Data-Safety Fixes",
+      "title": "Close Cross-Tenant Private/Revoked Artifact IDOR, Knowledge Vault Traversal, Private Knowledge Leak & Stored XSS in research/index.html",
+      "findings": [
+        "CIS-AUD-0004",
+        "CIS-AUD-0011",
+        "CIS-AUD-0014",
+        "CIS-AUD-0016"
+      ],
+      "priority": "P0",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [
+        "CIS-RT-A2"
+      ],
+      "files": [
+        "app/routes/deliverables.py",
+        "app/services/artifacts/service.py",
+        "app/templates/research/index.html",
+        "app/services/knowledge.py",
+        "app/services/knowledge_store.py"
+      ],
+      "symbols": [
+        "deliverable_create_project",
+        "deliverable_reuse",
+        "create_project_from_artifact",
+        "list_all_notes",
+        "list_knowledge_records",
+        "search_knowledge_records"
+      ],
+      "description": "Enforce _verify_artifact_access_or_raise, _user_can_access_project, and non-revoked checks across all deliverables SSR POST routes and create_project_from_artifact; replace inline onclick JS string interpolations in research/index.html with data-* attributes + http/https href filtering + correct list_claims field bindings; enforce Path.is_relative_to + .md extension + symlink skipping in knowledge.py; and default unscoped list/search_knowledge_records(project_id=None) to scope='collective' with SQL-joined FTS scoping.",
+      "verification": "Cross-user IDOR tests on /deliverables/{id}/*, XSS rendering tests on research/index.html with apostrophe/script titles, traversal tests on list_all_notes(category='../..'), and unscoped private knowledge isolation tests.",
+      "acceptance_criteria": [
+        "Private/revoked artifacts and private project knowledge cannot be read or linked across users/projects.",
+        "Zero inline onclick untrusted JS interpolations in research/index.html; zero path traversal in knowledge.py."
+      ]
+    },
+    {
+      "id": "CIS-RT-A5",
+      "category": "A",
+      "category_name": "Immediate Security & Data-Safety Fixes",
+      "title": "Fix Backup Restore Stale WAL Replay Corruption, Enforce Admin Role on Restore, and Restore Functional Offline Production CLI",
+      "findings": [
+        "CIS-AUD-0005",
+        "CIS-AUD-0024"
+      ],
+      "priority": "P0",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/backup.py"
+      ],
+      "symbols": [
+        "restore_backup",
+        "main"
+      ],
+      "description": "Check exclusive lock/offline DB state before restore, stage pre-restore DB + -wal + -shm into rollback backup, explicitly delete qwen_collective.db-wal and qwen_collective.db-shm before copying restored DB and opening verification connection, fix double-counted DB file stats, verify users.role == 'admin' on session_token restore, and add offline admin password / OperatorAuthority authorization to 'python -m app.services.backup restore --allow-production-overwrite'.",
+      "verification": "Re-run verify_0005_backup_restore_stale_wal_replay scenario asserting clean PRAGMA integrity_check and exact pre-backup rows, plus CLI subprocess test for --allow-production-overwrite.",
+      "acceptance_criteria": [
+        "Restoring over a WAL-mode data directory never replays stale -wal frames or corrupts SQLite.",
+        "Non-admin session tokens rejected; offline CLI production restore works cleanly."
+      ]
+    },
+    {
+      "id": "CIS-RT-A6",
+      "category": "A",
+      "category_name": "Immediate Security & Data-Safety Fixes",
+      "title": "Lock Down Outbound SSRF Across Software Studio (sandbox_host), Inference Routing (send_chat_completion), Research Browser Proxy (<-loopback>), and Chunked Upload Middleware",
+      "findings": [
+        "CIS-AUD-0007",
+        "CIS-AUD-0009",
+        "CIS-AUD-0012",
+        "CIS-AUD-0015"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": true,
+      "design_decision_note": "Confirm how trusted Studio verifier nodes should be registered/pinned (e.g. infrastructure_nodes allowlist + RejectPolicy known_hosts rather than caller-supplied sandbox_host).",
+      "status": "not_started",
+      "depends_on": [
+        "CIS-RT-B1"
+      ],
+      "files": [
+        "app/routes/studio.py",
+        "app/services/orchestration/software_studio.py",
+        "app/services/orchestration/protected_repo_verifier.py",
+        "app/services/inference.py",
+        "app/services/research/browser.py",
+        "app/services/research/retrieval.py",
+        "app/services/research/providers/api_provider.py",
+        "app/services/research/providers/searxng.py",
+        "app/services/upload_security.py",
+        "app/routes/orchestration.py",
+        "app/routes/research.py"
+      ],
+      "symbols": [
+        "make_laptop_ssh_verifier_transport",
+        "create_backend",
+        "send_chat_completion",
+        "BrowserRenderer.render_url",
+        "UploadSizeLimitMiddleware.__call__"
+      ],
+      "description": "Ban arbitrary caller sandbox_host in Studio, enforce RejectPolicy + SSHClient.close() in finally, and avoid sending receipt HMAC secrets to untrusted peers; validate endpoint_url before DB insert in create_backend/update_backend and use safe_execute_http in send_chat_completion; set proxy bypass='<-loopback>' in Playwright and enforce allowed_ports in PinningSyncBackend; re-raise PayloadTooLargeError in _body() helpers, add Connection: close on chunked 413s, and add /api/v1/files/upload to MULTIPART_UPLOAD_PATHS.",
+      "verification": "Unit + ASGI tests covering Studio host allowlisting, rejected inference backend non-persistence, Chromium '<-loopback>' config, port-checked redirects, and chunked >10MB 413 responses.",
+      "acceptance_criteria": [
+        "Zero unvalidated/unpinned outbound HTTP or SSH connections; oversized chunked requests deterministically return HTTP 413."
+      ]
+    },
+    {
+      "id": "CIS-RT-B1",
+      "category": "B",
+      "category_name": "Runtime Crash & Broken Execution Fixes",
+      "title": "Unblock Port 8091 in network_security.py & Sanitize GPU Worker Cancel Path",
+      "findings": [
+        "CIS-AUD-0008"
+      ],
+      "priority": "P0",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/network_security.py",
+        "app/services/inference.py"
+      ],
+      "symbols": [
+        "validate_endpoint_url",
+        "get_gpu_worker_status",
+        "cancel_gpu_worker_request"
+      ],
+      "description": "Add port 8091 to ALLOWED_LOCALHOST_PORTS (and ALLOWED_INFERENCE_PORTS if LAN GPU workers are used), validate request_id against ^[A-Za-z0-9._-]{1,128}$, and catch RequestException cleanly in cancel_gpu_worker_request.",
+      "verification": "Re-run verify_0008_port_8091_self_block asserting validate_endpoint_url('http://127.0.0.1:8091', allow_localhost=True) returns True and offline daemon returns clean dict without HTTP 500.",
+      "acceptance_criteria": [
+        "Controller status and <50ms cancel endpoints communicate cleanly with qc_gpu_worker on port 8091."
+      ]
+    },
+    {
+      "id": "CIS-RT-B2",
+      "category": "B",
+      "category_name": "Runtime Crash & Broken Execution Fixes",
+      "title": "Fix Deterministic Cross-Module Contract Crashes in Working Memory, Protected Verifier, and Work Mode Deliverable Synthesis",
+      "findings": [
+        "CIS-AUD-0022"
+      ],
+      "priority": "P0",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/orchestration/working_memory.py",
+        "app/services/orchestration/protected_repo_verifier.py",
+        "app/services/orchestration/work_mode.py"
+      ],
+      "symbols": [
+        "execute_checkpointed_work_boundary",
+        "verify_repository_public_suite_protected",
+        "_execute_synthesize_deliverable_step"
+      ],
+      "description": "Pass expected_format and read trunc_check['reason'] in working_memory.py:1676-1683; fix 2-tuple unpack of load_protected_holdout_suite at protected_repo_verifier.py:839 and sum multi-file unittest counts across all observations; and pass name=..., description=... to deliverables.create_deliverable in work_mode.py:1658.",
+      "verification": "Unit tests directly executing all 4 call sites without TypeError, KeyError, or ValueError.",
+      "acceptance_criteria": [
+        "All 4 cross-module boundaries pass runtime contract tests."
+      ]
+    },
+    {
+      "id": "CIS-RT-B3",
+      "category": "B",
+      "category_name": "Runtime Crash & Broken Execution Fixes",
+      "title": "Sanitize Artifacts FTS5 MATCH Queries, Fix RTF UTF-16 Surrogate Crash & Enforce Streaming ZIP Decompression Caps",
+      "findings": [
+        "CIS-AUD-0028",
+        "CIS-AUD-0036"
+      ],
+      "priority": "P1",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/artifacts/service.py",
+        "app/services/orchestration/file_ingestion.py"
+      ],
+      "symbols": [
+        "ArtifactService.list_artifacts",
+        "_strip_rtf_to_text",
+        "_open_verified_zip",
+        "delete_ingested_file"
+      ],
+      "description": "Tokenize/quote search_query safely before artifacts_fts MATCH (with LIKE fallback); decode UTF-16 surrogate pairs safely in _strip_rtf_to_text; stream ZIP entries with hard 32 MiB entry / 80 MiB total byte counters instead of trusting ZIP headers + zf.read(); and retract working-memory epistemic items + unlink unreferenced CAS blobs in delete_ingested_file.",
+      "verification": "Tests searching 'report.pdf' and 'a-b' in list_artifacts, ingesting emoji RTFs, rejecting spoofed-header ZIP bombs, and verifying epistemic retraction on delete.",
+      "acceptance_criteria": [
+        "Zero FTS5 syntax 500s on /deliverables; zero RTF surrogate crashes; bounded RAM on spoofed OOXML/ODF archives."
+      ]
+    },
+    {
+      "id": "CIS-RT-B4",
+      "category": "B",
+      "category_name": "Runtime Crash & Broken Execution Fixes",
+      "title": "Enable Cross-Platform Linux Process Supervision in vps_agent/bounded_process.py & Mask Worker Credentials Inside Sandboxes",
+      "findings": [
+        "CIS-AUD-0019"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "vps_agent/bounded_process.py",
+        "vps_agent/executor.py",
+        "scripts/qwen-sandbox-runner.py"
+      ],
+      "symbols": [
+        "run_bounded_subprocess",
+        "TaskExecutor._execute_script_task"
+      ],
+      "description": "Dispatch WindowsJob only when os.name == 'nt' and use POSIX process-group / cgroup / bubblewrap supervision on Linux so Class B script tasks succeed instead of failing with exit_code=126; mask /etc/qwen-collective (--tmpfs) and isolate worker_token.json permissions from task subprocesses.",
+      "verification": "Linux/POSIX and Windows subprocess tree-kill and credential-isolation tests.",
+      "acceptance_criteria": [
+        "Class B bounded subprocesses execute and enforce timeouts on both Linux and Windows without exposing worker tokens."
+      ]
+    },
+    {
+      "id": "CIS-RT-B5",
+      "category": "B",
+      "category_name": "Runtime Crash & Broken Execution Fixes",
+      "title": "Synchronize PagedKVStore Disk Eviction With PrefixRadixTree & Fix pipeline_cluster_stages SQL Column Mismatch",
+      "findings": [
+        "CIS-AUD-0025",
+        "CIS-AUD-0026"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/paged_kv/store.py",
+        "app/services/paged_kv/manager.py",
+        "app/services/paged_kv/hasher.py",
+        "app/services/pipeline_parallel/topology.py",
+        "app/services/inference.py"
+      ],
+      "symbols": [
+        "PagedKVStore._enforce_disk_quota",
+        "PagedKVManager.ingest_prompt",
+        "PrefixRadixTree.remove_branch",
+        "get_active_pipeline_topologies"
+      ],
+      "description": "Skip ref_count > 0 pages, evict by LRU, and prune PrefixRadixTree (plus gracefully truncate matched_blocks on missing disk pages) in paged_kv; preserve shared ancestors in remove_branch; and query actual M19 columns (stage_id, COUNT(*), MAX(layer_end)) in topology.py while fixing/removing non-existent stage1_worker.py launch instructions.",
+      "verification": "Re-run verify_0025 and verify_0026 checks asserting zero ValueError after disk quota eviction and real DB rows returned from pipeline_cluster_stages.",
+      "acceptance_criteria": [
+        "Disk-quota eviction never crashes subsequent prefix matches; pipeline_cluster_stages queries succeed without OperationalError."
+      ]
+    },
+    {
+      "id": "CIS-RT-C1",
+      "category": "C",
+      "category_name": "Functional & Business-Logic Repairs",
+      "title": "Unify Research Checkpoint Run Creation (Fix FK Drops), Fix Citation Entailment Grouping/Provenance, and Align Coverage/Currency Contracts",
+      "findings": [
+        "CIS-AUD-0010",
+        "CIS-AUD-0013",
+        "CIS-AUD-0034"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/orchestration/research_checkpoint.py",
+        "app/services/research/search.py",
+        "app/services/research/citations.py",
+        "app/services/research/synthesis.py",
+        "app/services/research/repair.py",
+        "app/services/research/coverage.py",
+        "app/services/research/entailment.py",
+        "app/services/research/sources.py",
+        "app/migrations.py"
+      ],
+      "symbols": [
+        "execute_research_checkpoint",
+        "evaluate_research_need",
+        "CitationEngine.validate_citations",
+        "ClaimSourceEntailment.verify_claim_against_source"
+      ],
+      "description": "Create a real research_runs parent record in execute_research_checkpoint, inspect subject/statement/summary in evaluate_research_need, and stop auto-promoting single-sentence scrapes to 'supported'; entailment-check every occurrence of single and comma-grouped [1, 2] markers, eliminate modulo fallback citation fabrication, fix record_citations & repair.py bibliography formatting; fix '(?<!\\w)\\$' currency regex, reliability_score/CORROBORATED mapping, project-scoped get_source_versions, and wire ResearchSecurityScanner.",
+      "verification": "End-to-end research checkpoint + report synthesis test verifying persisted research_queries/sources/citations, rejected '[1, 2]' unsupported claims, and caught '$500' vs '$900' contradictions.",
+      "acceptance_criteria": [
+        "Zero FK drops in research checkpoints; 100% of citation markers entailment-checked; currency contradictions detected."
+      ]
+    },
+    {
+      "id": "CIS-RT-C2",
+      "category": "C",
+      "category_name": "Functional & Business-Logic Repairs",
+      "title": "Fix VPSWorkerAgent Offline Buffer 409/404 Deadlock & HTTP 403 Credential Self-Brick Livelock",
+      "findings": [
+        "CIS-AUD-0017"
+      ],
+      "priority": "P0",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [
+        "CIS-RT-D1"
+      ],
+      "files": [
+        "vps_agent/agent.py",
+        "app/services/worker.py",
+        "app/routes/worker.py"
+      ],
+      "symbols": [
+        "VPSWorkerAgent.flush_offline_buffer",
+        "VPSWorkerAgent._post",
+        "register_worker_node"
+      ],
+      "description": "Pop/mark terminal 404/409/410 and lease-mismatch 403 items as reconciled in flush_offline_buffer so FIFO replay advances; stop deleting worker_token.json on task-level HTTP 403; and verify enrollment token validity in register_worker_node BEFORE revoking existing worker_auth_tokens.",
+      "verification": "Run tests/test_worker_protocol.py::test_offline_buffer_flush_reconciled_conflict_clears_queue and test 403 lease mismatch preserves worker credentials.",
+      "acceptance_criteria": [
+        "Offline buffer never deadlocks on expired leases; workers never self-brick credentials on reassigned-task 403s."
+      ]
+    },
+    {
+      "id": "CIS-RT-C3",
+      "category": "C",
+      "category_name": "Functional & Business-Logic Repairs",
+      "title": "Terminate Infinite EVALUATING Orchestrator Loops, Bind Work Mode Approvals to Input Digests, Fix Post-Write Lease Globs & Planner Coverage Check",
+      "findings": [
+        "CIS-AUD-0023",
+        "CIS-AUD-0035"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/orchestration/engine.py",
+        "app/services/orchestration/planner.py",
+        "app/services/orchestration/work_mode.py",
+        "app/services/orchestration/compositional_dag.py",
+        "app/services/orchestration/standing_watch.py"
+      ],
+      "symbols": [
+        "OrchestrationEngine._evaluate_deliverables",
+        "edit_plan",
+        "advance_work_session",
+        "generate_plan"
+      ],
+      "description": "Transition EVALUATING runs to AWAITING_APPROVAL or FAILED/BLOCKED when replans are exhausted/gated; make edit_plan revision replacement atomic; bind Work Mode action approvals to SHA-256(resolved_inputs) and enforce runtime HTTPS + allowed_domains on $ref: URLs; parse include_globs_json/exclude_globs_json after writes; make trigger_work_session re-queue/create an actionable run; and fix planner.py's 'and not deliverables' bug + 't3' template dependency.",
+      "verification": "Tests asserting single-tick exit from exhausted EVALUATING state, invalidated approval on replanned argv, preserved custom globs after write, and active deliverable coverage validation.",
+      "acceptance_criteria": [
+        "Zero infinite EVALUATING loops; approvals bound to resolved inputs; custom workspace globs and deliverable checks functional."
+      ]
+    },
+    {
+      "id": "CIS-RT-C4",
+      "category": "C",
+      "category_name": "Functional & Business-Logic Repairs",
+      "title": "Repair Broken UI-to-Backend Contracts (/observatory CSRF, /projects Promote URL, /knowledge Modal, /tasks Filter, Topbar Context)",
+      "findings": [
+        "CIS-AUD-0030"
+      ],
+      "priority": "P1",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/routes/observatory.py",
+        "app/templates/observatory.html",
+        "app/templates/projects/detail.html",
+        "app/templates/knowledge/index.html",
+        "app/routes/knowledge.py",
+        "app/routes/tasks.py",
+        "app/routes/deliverables.py",
+        "app/routes/research.py"
+      ],
+      "symbols": [
+        "observatory_dashboard",
+        "add_knowledge_record_web",
+        "tasks_list"
+      ],
+      "description": "Inject current_user and csrf_token across all SSR TemplateResponses; fix observatory.html active_tab escaping and deep-link tab loading; fix projects/detail.html promote action URL; add project/scope handling to knowledge/index.html modal; support ?status= on GET /tasks; and return HTTP 404 on NotFound in routes/research.py.",
+      "verification": "TestClient suite verifying CSRF meta tags, topbar user rendering, alert acknowledgement POST 200, knowledge promote/create forms, and /tasks?status= filtering.",
+      "acceptance_criteria": [
+        "All 5 broken UI workflows operate end-to-end without 403, 404, 500, or silent no-ops."
+      ]
+    },
+    {
+      "id": "CIS-RT-C5",
+      "category": "C",
+      "category_name": "Functional & Business-Logic Repairs",
+      "title": "Isolate Standalone Chat Sessions, Migrate Context Packet to M13 Artifacts With Token-Budget Compliance, and Fix OpenAI Payload & Model-Specific Probe Routing",
+      "findings": [
+        "CIS-AUD-0031",
+        "CIS-AUD-0032",
+        "CIS-AUD-0033"
+      ],
+      "priority": "P2",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/routes/chat.py",
+        "app/services/context_packet.py",
+        "app/services/inference.py",
+        "app/services/orchestration/model_router.py"
+      ],
+      "symbols": [
+        "_assemble_context_for_query",
+        "chat_deliberate_api",
+        "build_project_context_packet",
+        "send_chat_completion",
+        "eligible_nodes"
+      ],
+      "description": "Scope standalone chat retrieval strictly to collective knowledge and session-bound files, bind chat_sessions per user with unique UUIDs, and validate dict/bounds in chat_deliberate_api; read validated M13 artifacts via ArtifactService in context_packet.py while trimming artifact previews before dropping core decisions; send standard OpenAI /v1/chat/completions payloads (moving custom IDs to headers); and key worker model verification by (node_id, model) in one batched query.",
+      "verification": "Tests verifying standalone chat excludes foreign project files, context_packet honors token_budget with M13 artifacts, OpenAI strict schema validation passes, and per-model node probes do not bleed across tags.",
+      "acceptance_criteria": [
+        "Clean tenant/project isolation in chat; accurate M13 context packets within token budget; standard OpenAI payload compliance."
+      ]
+    },
+    {
+      "id": "CIS-RT-C6",
+      "category": "C",
+      "category_name": "Functional & Business-Logic Repairs",
+      "title": "Repair Observatory DB-Bloat Telemetry, Win32 Handle Closure, Alert Auto-Resolution/Dedup, Analytics Queries, and Truthful Fleet Sync/Scripts",
+      "findings": [
+        "CIS-AUD-0038",
+        "CIS-AUD-0039"
+      ],
+      "priority": "P2",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/observatory/collector.py",
+        "app/services/observatory/storage.py",
+        "app/services/observatory/analytics.py",
+        "app/services/infrastructure.py",
+        "scripts/backup-windows.ps1",
+        "scripts/rotate-credentials.ps1"
+      ],
+      "symbols": [
+        "collect_controller_telemetry",
+        "collect_process_memory_mb",
+        "create_or_update_alert",
+        "resolve_alert_by_key",
+        "sync_from_existing_machines_and_vps"
+      ],
+      "description": "Replace settings.database_path with settings.db_path and fix Win32 HANDLE argtypes/restype + finally CloseHandle; fix NULL node_id matching and acknowledged-alert dedup in observatory/storage.py; align task status enums, dict keys, ISO timestamps, and incremental rollup watermarks in analytics.py; remove hardcoded 4-node allowlist and fake local verification in infrastructure.py; and update backup-windows.ps1 & rotate-credentials.ps1.",
+      "verification": "Unit tests verifying positive db_size_mb, zero duplicate alerts after acknowledgement, auto-resolution of controller-local alerts, and syncing of newly added 'node-*' machines.",
+      "acceptance_criteria": [
+        "Observatory DB bloat, task counts, alert resolution, and fleet machine syncing operate truthfully without handle leaks."
+      ]
+    },
+    {
+      "id": "CIS-RT-D1",
+      "category": "D",
+      "category_name": "Concurrency, Locking & State-Consistency Repairs",
+      "title": "Make Worker Lease Claim Atomic (CAS), Increment attempt_count Fencing, Require Active Non-Expired lease_id Before Artifact Writes, and Gate Paused/Cancelled Projects",
+      "findings": [
+        "CIS-AUD-0018",
+        "CIS-AUD-0037"
+      ],
+      "priority": "P0",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/worker.py",
+        "app/services/projects.py",
+        "app/services/deliverables.py",
+        "app/services/proposals.py",
+        "app/routes/projects.py",
+        "app/services/artifacts/storage.py"
+      ],
+      "symbols": [
+        "lease_task_for_worker",
+        "record_worker_heartbeat",
+        "complete_leased_task",
+        "review_deliverable",
+        "review_proposal"
+      ],
+      "description": "Execute atomic BEGIN IMMEDIATE 'UPDATE tasks SET status=\"in_progress\", attempt_count=COALESCE(attempt_count,0)+1 WHERE id=? AND status=\"queued\"' checking rowcount==1 while joining projects/project_paths to exclude paused/cancelled projects and superseded paths; require valid active non-expired lease_id before storing completion artifacts and in record_worker_heartbeat; fix project-wide review_deliverable fallback, make review_proposal atomic and immutable once terminal, and validate float() + child project_id in routes/projects.py.",
+      "verification": "8-thread concurrent lease race test, paused-project lease exclusion test, and tests/test_worker_protocol.py expired-lease suite.",
+      "acceptance_criteria": [
+        "Zero double-claims under concurrent worker polling; paused/cancelled projects never lease tasks; expired leases cannot extend or complete."
+      ]
+    },
+    {
+      "id": "CIS-RT-D2",
+      "category": "D",
+      "category_name": "Concurrency, Locking & State-Consistency Repairs",
+      "title": "Serialize Orchestrator Ticks & Work Mode Advances via Atomic 'running' Claims, Preserve Studio Rollback Snapshots, and Add Busy-Slot Reservation to qc_gpu_worker",
+      "findings": [
+        "CIS-AUD-0020",
+        "CIS-AUD-0021"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Medium",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/orchestration/engine.py",
+        "app/routes/orchestration.py",
+        "app/services/orchestration/work_mode.py",
+        "app/services/orchestration/software_studio.py",
+        "qc_gpu_worker/radix_slot_router.py",
+        "qc_gpu_worker/daemon.py"
+      ],
+      "symbols": [
+        "OrchestrationEngine.tick",
+        "advance_work_session",
+        "apply_studio_run_to_workspace",
+        "RadixSlotRouter.route_and_commit"
+      ],
+      "description": "Acquire per-project scheduler lock on /tick and /step and add atomic pending->running CAS in engine._dispatch_one and work_mode.advance_work_session; preserve pre-apply software_studio_snapshots and auto-rollback partial writes on error; and add acquire_slot/release_slot busy tracking, drained model switching, /api/generate tenant_id binding, and truthful stream-stop cancellation timing in qc_gpu_worker.",
+      "verification": "Parallel /advance and parallel GPU streaming slot tests asserting zero double-execution, zero mid-stream slot erases, and intact Studio rollback snapshots on mid-apply I/O faults.",
+      "acceptance_criteria": [
+        "Concurrent ticks/advances/GPU streams are race-free; Studio multi-file apply is atomic."
+      ]
+    },
+    {
+      "id": "CIS-RT-D3",
+      "category": "D",
+      "category_name": "Concurrency, Locking & State-Consistency Repairs",
+      "title": "Eliminate All 80+ SQLite Connection Leak Sites Across app/ & Offload Blocking I/O From async def Route Handlers",
+      "findings": [
+        "CIS-AUD-0027"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": false,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/database.py",
+        "app/services/context_packet.py",
+        "app/services/infrastructure.py",
+        "app/services/learning.py",
+        "app/services/metrics.py",
+        "app/services/proposals.py",
+        "app/services/inference.py",
+        "app/routes/chat.py",
+        "app/routes/research.py",
+        "app/services/observatory/analytics.py",
+        "app/services/tasks.py",
+        "app/services/machine_registry.py",
+        "app/services/vps.py"
+      ],
+      "symbols": [
+        "get_db_connection",
+        "trigger_project_research_run"
+      ],
+      "description": "Add a @contextmanager db_connection() helper that deterministically calls conn.close() in finally, replace all 31 'with get_db_connection() as conn:' blocks and 50+ unguarded bare connections, and wrap blocking synchronous calls inside async def handlers with starlette.concurrency.run_in_threadpool.",
+      "verification": "AST lint test asserting zero unclosed get_db_connection() patterns + concurrent /health responsiveness check while /projects/{id}/research/run executes.",
+      "acceptance_criteria": [
+        "Zero leaked SQLite connections on normal or exception paths; responsive asyncio event loop during research/chat operations."
+      ]
+    },
+    {
+      "id": "CIS-RT-E1",
+      "category": "E",
+      "category_name": "Architectural Consolidation & Dead-Code Cleanup",
+      "title": "Safely Resolve AUD-0010 Preserving Stage-7 record_knowledge_conflict Governance, Relocate Test-Only Harnesses Out of app/services/, and Make HTTP GET Routes Side-Effect-Free",
+      "findings": [
+        "CIS-AUD-0040",
+        "CIS-AUD-0026"
+      ],
+      "priority": "P2",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": true,
+      "design_decision_note": "Decide whether unwired Increment-17 prototypes (PyTorchPagedKVAdapter, Stage1SocketServer, PipelineStageRunner, LocalSplitPipelineEngine, ApiSearchProvider) should move to an explicit experimental/ package or remain clearly gated behind prototype flags.",
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/services/knowledge_store.py",
+        "app/services/orchestration/acceptance_harness.py",
+        "app/routes/infrastructure.py",
+        "app/routes/studio.py",
+        "app/routes/chat.py",
+        "vps_agent/agent.py"
+      ],
+      "symbols": [
+        "record_contradiction"
+      ],
+      "description": "Delete the second (obsolete) record_contradiction stub at knowledge_store.py:896-910 while preserving the Stage-7 governance-compliant first implementation (lines 807-809 delegating to record_knowledge_conflict); relocate 1,636-line synthetic acceptance_harness.py under tests/benchmarks/; remove DB writes and outbound SSH probes from GET /infrastructure, GET /studio*, and GET /chat*; and use thread-local requests.Session in VPSWorkerAgent.",
+      "verification": "Verify record_contradiction demotes trust_tier and writes knowledge_conflicts; verify GET routes perform zero DB writes or SSH handshakes.",
+      "acceptance_criteria": [
+        "Stage-7 conflict demotion preserved; GET handlers idempotent; test harnesses separated from production services."
+      ]
+    },
+    {
+      "id": "CIS-RT-F1",
+      "category": "F",
+      "category_name": "Configuration, Packaging & Environment Hardening",
+      "title": "Harden At-Rest Secret Storage in SQLite/Backups, Fail Closed on Missing Stage-1 HMAC Secret, and Sync VPS Retrieval Worker Manifest",
+      "findings": [
+        "CIS-AUD-0026",
+        "CIS-AUD-0034",
+        "CIS-AUD-0039"
+      ],
+      "priority": "P2",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": false,
+      "requires_design_decision": true,
+      "design_decision_note": "Choose between encrypting inference_backends.api_key and vps_nodes.auth_token at rest using a key derived from QC_SECRET_KEY vs excluding secret columns from non-encrypted backup exports.",
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "app/database.py",
+        "app/services/backup.py",
+        "app/services/pipeline_parallel/stage1_server.py",
+        "vps_agent/research_runtime/runtime-manifest.json"
+      ],
+      "symbols": [
+        "Stage1SocketServer.__init__"
+      ],
+      "description": "Encrypt or redact plaintext inference_backends.api_key and vps_nodes.auth_token at rest / in backup archives (and align backup.py security documentation + archive file ACLs); remove the hardcoded default HMAC key in Stage1SocketServer; and regenerate vps_agent/research_runtime/runtime-manifest.json via scripts/build_retrieval_worker.py.",
+      "verification": "Verify Stage1SocketServer raises ValueError without explicit auth_secret and runtime-manifest.json SHA-256 digests match current vps_agent/research_runtime/*.py files.",
+      "acceptance_criteria": [
+        "Zero hardcoded transport secrets; at-rest API keys protected; worker runtime manifest hashes verified."
+      ]
+    },
+    {
+      "id": "CIS-RT-G1",
+      "category": "G",
+      "category_name": "Automated Test & Verification Expansion",
+      "title": "Promote Phase 12 CIS Reproduction Harness Into Permanent Regression Tests & Fix Stale Migration Test Assertion",
+      "findings": [
+        "CIS-AUD-0001",
+        "CIS-AUD-0002",
+        "CIS-AUD-0003",
+        "CIS-AUD-0004",
+        "CIS-AUD-0005",
+        "CIS-AUD-0006",
+        "CIS-AUD-0008",
+        "CIS-AUD-0010",
+        "CIS-AUD-0011",
+        "CIS-AUD-0013",
+        "CIS-AUD-0014",
+        "CIS-AUD-0016",
+        "CIS-AUD-0022",
+        "CIS-AUD-0025",
+        "CIS-AUD-0026",
+        "CIS-AUD-0027",
+        "CIS-AUD-0028",
+        "CIS-AUD-0030",
+        "CIS-AUD-0036",
+        "CIS-AUD-0038",
+        "CIS-AUD-0040"
+      ],
+      "priority": "P1",
+      "effort": "M",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [
+        "CIS-RT-A1",
+        "CIS-RT-A2",
+        "CIS-RT-A3",
+        "CIS-RT-A4",
+        "CIS-RT-A5",
+        "CIS-RT-B1",
+        "CIS-RT-B2",
+        "CIS-RT-B3",
+        "CIS-RT-C4"
+      ],
+      "files": [
+        "tests/test_migration_robustness_and_backup.py",
+        "tests/test_cis_audit_regressions.py",
+        "tests/test_ui_route_contracts.py"
+      ],
+      "symbols": [],
+      "description": "Convert raw/verify_cis_findings.py's 15 isolated reproductions into permanent pytest regression suites (tests/test_cis_audit_regressions.py), add an automated template-form/CSRF/AST-connection-hygiene contract test (tests/test_ui_route_contracts.py) using CIS route metadata, and update the stale software_review_items absence assertion + hardcoded developer path in tests/test_migration_robustness_and_backup.py.",
+      "verification": "pytest tests/test_cis_audit_regressions.py tests/test_ui_route_contracts.py tests/test_migration_robustness_and_backup.py passes 100% with 0 tracked-file side effects.",
+      "acceptance_criteria": [
+        "All 15 reproduced defects + UI route/CSRF contracts + SQLite connection hygiene guarded by fast deterministic CI tests."
+      ]
+    },
+    {
+      "id": "CIS-RT-H1",
+      "category": "H",
+      "category_name": "CIS Maintenance & Audit Ledger Refresh",
+      "title": "Enhance CIS JS IIFE / Python Closure Call Resolution & Re-Verify Incremental Index After Remediation",
+      "findings": [
+        "CIS-AUD-0040"
+      ],
+      "priority": "P3",
+      "effort": "S",
+      "risk": "Low",
+      "quick_win": true,
+      "requires_design_decision": false,
+      "status": "not_started",
+      "depends_on": [],
+      "files": [
+        "tools/codebase_intelligence/extractors/js_template_ast.py",
+        "tools/codebase_intelligence/extractors/python_ast.py"
+      ],
+      "symbols": [],
+      "description": "Teach CIS extractors to link intra-IIFE JS function calls (app/static/js/orchestrator*.js) and Python <locals> closure arguments passed to local callees so the 42 closure/IIFE false positives in potentially_orphaned drop to 0, and run update_index.py + validate_index.py after each repair batch.",
+      "verification": "python -m tools.codebase_intelligence.validate_index passes 9/9 checks and unused-candidates reports only genuinely unwired symbols.",
+      "acceptance_criteria": [
+        "Zero JS IIFE / Python local-closure false positives in CIS unused-candidates; CIS index stays synchronized with HEAD."
+      ]
+    }
+  ]
+}

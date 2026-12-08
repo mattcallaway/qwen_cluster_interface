@@ -1,6 +1,6 @@
 # FEATURE & USER WORKFLOW ATLAS
 
-> Indexed Commit `22e7f8f5f445` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `c197112031a7` (`feat/codebase-intelligence`) · Generated `2026-12-08T12:37:44.185725+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index trace-feature <feature_id>`.
 
@@ -55,7 +55,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/static/js/orchestrator.js`, `app/static/js/orchestrator_new.js`
 - **Database Operations (73):** `DELETE:orchestration_scheduler_lock`, `DELETE:project_epistemic_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:knowledge_impacts`, `INSERT:orchestration_approvals`, `INSERT:orchestration_attempts`, `INSERT:orchestration_checkpoints`, `INSERT:orchestration_events`, `INSERT:orchestration_plan_revisions` *(+63 more)*
 - **Config Flags:** `config:env_var:QC_ORCHESTRATOR_ENABLED`
-- **Linked Tests:** `254` test cases · **Historical Audit Findings:** `AUD-01 (verified_historical)`, `AUD-02 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-07 (verified_historical)`, `AUD-10a (verified_historical)`, `AUD-12 (verified_historical)`, `F-01 (resolved)`, `F-02 (resolved)`
+- **Linked Tests:** `254` test cases · **Historical Audit Findings:** `AUD-01 (verified_historical)`, `AUD-02 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-07 (verified_historical)`, `AUD-10a (verified_historical)`, `AUD-12 (verified_historical)`, `CIS-AUD-0002 (open)`, `CIS-AUD-0015 (open)`
 - **Execution Trace:**
   1. UI Template: app/static/js/orchestrator.js
   2. HTTP Route: POST /api/v1/orchestrator/runs -> app/routes/orchestration.py
@@ -75,7 +75,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (1):** `app/templates/research/index.html`
 - **Database Operations (40):** `INSERT:research_budgets`, `INSERT:research_citations`, `INSERT:research_claims`, `INSERT:research_evidence`, `INSERT:research_extractions`, `INSERT:research_provider_status`, `INSERT:research_queries`, `INSERT:research_search_results`, `INSERT:research_source_reuses`, `INSERT:research_source_versions` *(+30 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `207` test cases · **Historical Audit Findings:** `AUD-0005 (open)`, `AUD-0011 (open)`, `AUD-0037 (open)`, `F-05 (fixed)`, `F-06 (fixed)`, `F-07 (fixed)`, `F-08 (fixed)`, `F-09 (fixed)`, `F-14 (partially_fixed)`
+- **Linked Tests:** `207` test cases · **Historical Audit Findings:** `AUD-0005 (open)`, `AUD-0011 (open)`, `AUD-0037 (open)`, `CIS-AUD-0010 (open)`, `CIS-AUD-0011 (open)`, `CIS-AUD-0012 (open)`, `CIS-AUD-0013 (open)`, `CIS-AUD-0015 (open)`, `CIS-AUD-0027 (open)`, `CIS-AUD-0030 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/research/index.html
   2. HTTP Route: GET /projects/{project_id}/research -> app/routes/research.py
@@ -92,7 +92,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/work/detail.html`, `app/templates/work/index.html`
 - **Database Operations (46):** `DELETE:project_task_contracts`, `INSERT:orchestration_approvals`, `INSERT:orchestration_events`, `INSERT:project_artifact_publication_journal`, `INSERT:project_epistemic_fts`, `INSERT:project_epistemic_items`, `INSERT:project_memory_state`, `INSERT:project_task_contracts`, `INSERT:project_working_checkpoints`, `INSERT:work_change_events` *(+36 more)*
 - **Config Flags:** `config:env_var:QC_ALLOWED_WORKSPACE_ROOTS`
-- **Linked Tests:** `12` test cases · **Historical Audit Findings:** `AUD-0012 (open)`, `AUD-0019 (resolved)`
+- **Linked Tests:** `12` test cases · **Historical Audit Findings:** `AUD-0012 (open)`, `AUD-0019 (resolved)`, `CIS-AUD-0002 (open)`, `CIS-AUD-0003 (open)`, `CIS-AUD-0006 (open)`, `CIS-AUD-0021 (open)`, `CIS-AUD-0022 (open)`, `CIS-AUD-0035 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/work/detail.html
   2. HTTP Route: GET /api/v1/work/blocks -> app/routes/work.py
@@ -109,7 +109,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/deliverables/detail.html`, `app/templates/deliverables/index.html`
 - **Database Operations (43):** `DELETE:artifact_project_links`, `INSERT:artifact_access_grants`, `INSERT:artifact_knowledge_links`, `INSERT:artifact_lineage`, `INSERT:artifact_metadata`, `INSERT:artifact_package_components`, `INSERT:artifact_packages`, `INSERT:artifact_project_links`, `INSERT:artifact_reuses`, `INSERT:artifact_task_links` *(+33 more)*
 - **Config Flags:** `config:env_var:QC_DATA_DIR`
-- **Linked Tests:** `69` test cases · **Historical Audit Findings:** `AUD-0033 (open)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-10c (verified_historical)`, `F-11 (confirmed_statically)`
+- **Linked Tests:** `69` test cases · **Historical Audit Findings:** `AUD-0033 (open)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-10c (verified_historical)`, `CIS-AUD-0002 (open)`, `CIS-AUD-0004 (open)`, `CIS-AUD-0022 (open)`, `CIS-AUD-0028 (open)`, `CIS-AUD-0029 (open)`, `CIS-AUD-0030 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/deliverables/detail.html
   2. HTTP Route: GET /deliverables -> app/routes/deliverables.py
@@ -125,7 +125,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (4):** `app/templates/infrastructure/index.html`, `app/templates/machines/add_wizard.html`, `app/templates/machines/detail.html`, `app/templates/machines/list.html`
 - **Database Operations (22):** `DELETE:infrastructure_nodes`, `INSERT:infrastructure_capabilities`, `INSERT:infrastructure_nodes`, `INSERT:infrastructure_reconciliations`, `INSERT:infrastructure_verifications`, `INSERT:machine_audits`, `INSERT:machines`, `SELECT:infrastructure_capabilities`, `SELECT:infrastructure_nodes`, `SELECT:infrastructure_reconciliations` *(+12 more)*
 - **Config Flags:** `config:env_var:QC_KNOWN_HOSTS_PATH`
-- **Linked Tests:** `42` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-04 (verified_historical)`
+- **Linked Tests:** `42` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-04 (verified_historical)`, `CIS-AUD-0001 (open)`, `CIS-AUD-0027 (open)`, `CIS-AUD-0039 (open)`, `CIS-AUD-0040 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/infrastructure/index.html
   2. HTTP Route: GET /infrastructure -> app/routes/infrastructure.py
@@ -141,7 +141,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (5):** `app/templates/chat.html`, `app/templates/inference/group_detail.html`, `app/templates/inference/index.html`, `app/templates/inference/paged_kv_widget.html`, `app/templates/inference/pipeline_widget.html`
 - **Database Operations (65):** `DELETE:chat_messages`, `FTS_MATCH:ingested_files_fts`, `INSERT:benchmarks`, `INSERT:chat_conversations`, `INSERT:chat_messages`, `INSERT:distributed_groups`, `INSERT:inference_backends`, `INSERT:infrastructure_capabilities`, `INSERT:infrastructure_nodes`, `INSERT:infrastructure_verifications` *(+55 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `58` test cases · **Historical Audit Findings:** `AUD-0038 (resolved)`, `AUD-03 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-09 (partial_open)`, `F-18 (fixed)`
+- **Linked Tests:** `58` test cases · **Historical Audit Findings:** `AUD-0038 (resolved)`, `AUD-03 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-09 (partial_open)`, `CIS-AUD-0008 (open)`, `CIS-AUD-0009 (open)`, `CIS-AUD-0026 (open)`, `CIS-AUD-0027 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/chat.html
   2. HTTP Route: GET /chat -> app/routes/chat.py
@@ -158,7 +158,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (3):** `app/templates/knowledge/index.html`, `app/templates/knowledge/new.html`, `app/templates/knowledge/note.html`
 - **Database Operations (32):** `DELETE:knowledge_fts`, `FTS_MATCH:knowledge_fts`, `FTS_MATCH:knowledge_records_fts`, `INSERT:knowledge_conflicts`, `INSERT:knowledge_fts`, `INSERT:knowledge_impacts`, `INSERT:knowledge_metadata`, `INSERT:knowledge_promotions`, `INSERT:knowledge_records`, `INSERT:knowledge_relations` *(+22 more)*
 - **Config Flags:** `config:env_var:QC_DATA_DIR`
-- **Linked Tests:** `68` test cases · **Historical Audit Findings:** `AUD-0010 (open)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`
+- **Linked Tests:** `68` test cases · **Historical Audit Findings:** `AUD-0010 (open)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `CIS-AUD-0014 (open)`, `CIS-AUD-0016 (open)`, `CIS-AUD-0027 (open)`, `CIS-AUD-0029 (open)`, `CIS-AUD-0030 (open)`, `CIS-AUD-0032 (open)`, `CIS-AUD-0040 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/knowledge/index.html
   2. HTTP Route: GET /knowledge -> app/routes/knowledge.py
@@ -176,7 +176,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (0):** *(none)*
 - **Database Operations (3):** `INSERT:tasks`, `SELECT:path_stages`, `SELECT:tasks`
 - **Config Flags:** `config:env_var:QC_GPU_WORKER_HOST`, `config:env_var:QC_GPU_WORKER_PORT`
-- **Linked Tests:** `5` test cases · **Historical Audit Findings:** `AUD-0008 (open)`
+- **Linked Tests:** `5` test cases · **Historical Audit Findings:** `AUD-0008 (open)`, `CIS-AUD-0020 (open)`
 - **Execution Trace:**
   1. HTTP Route: GET /health -> qc_gpu_worker/daemon.py
   2. Auth Guard: public_health_probe
@@ -194,7 +194,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/files/detail.html`, `app/templates/files/index.html`
 - **Database Operations (57):** `DELETE:ingested_files`, `DELETE:ingested_files_fts`, `FTS_MATCH:ingested_files_fts`, `INSERT:ingested_file_sections`, `INSERT:ingested_file_tables`, `INSERT:ingested_files`, `INSERT:ingested_files_fts`, `INSERT:orchestration_approvals`, `INSERT:orchestration_runs`, `INSERT:project_artifact_publication_journal` *(+47 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `19` test cases · **Historical Audit Findings:** *(none)*
+- **Linked Tests:** `19` test cases · **Historical Audit Findings:** `CIS-AUD-0002 (open)`, `CIS-AUD-0015 (open)`, `CIS-AUD-0036 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/files/detail.html
   2. HTTP Route: GET /api/v1/files -> app/routes/files.py
@@ -215,7 +215,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (3):** `app/templates/base.html`, `app/templates/dashboard.html`, `app/templates/settings.html`
 - **Database Operations (24):** `INSERT:tasks`, `INSERT:vps_nodes`, `SELECT:artifact_lineage`, `SELECT:artifact_versions`, `SELECT:artifacts`, `SELECT:deliverables`, `SELECT:inference_backends`, `SELECT:infrastructure_nodes`, `SELECT:knowledge_records`, `SELECT:machine_audits` *(+14 more)*
 - **Config Flags:** `config:env_var:QC_CONFIG_FILE`, `config:env_var:QC_GIT_REVISION`, `config:env_var:QC_HOST`, `config:env_var:QC_PORT`
-- **Linked Tests:** `81` test cases · **Historical Audit Findings:** `AUD-0008 (open)`, `AUD-05 (verified_historical)`
+- **Linked Tests:** `81` test cases · **Historical Audit Findings:** `AUD-0008 (open)`, `AUD-05 (verified_historical)`, `CIS-AUD-0005 (open)`, `CIS-AUD-0024 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/base.html
   2. HTTP Route: GET /health -> app/main.py
@@ -232,7 +232,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/inference/paged_kv_widget.html`, `app/templates/inference/pipeline_widget.html`
 - **Database Operations (1):** `SELECT:pipeline_cluster_stages`
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `112` test cases · **Historical Audit Findings:** `AUD-0005 (open)`, `AUD-0022 (open)`, `AUD-05 (verified_historical)`, `AUD-09 (partial_open)`
+- **Linked Tests:** `112` test cases · **Historical Audit Findings:** `AUD-0005 (open)`, `AUD-0022 (open)`, `AUD-05 (verified_historical)`, `AUD-09 (partial_open)`, `CIS-AUD-0025 (open)`, `CIS-AUD-0026 (open)`
 - **Execution Trace:**
   1. Daemon Entry: app/services/paged_kv/__init__.py
   2. Core Service(s): app/services/paged_kv/__init__.py, app/services/paged_kv/hasher.py, app/services/paged_kv/identity.py, app/services/paged_kv/manager.py
@@ -249,7 +249,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (6):** `app/templates/projects/_knowledge_results.html`, `app/templates/projects/context_packet.html`, `app/templates/projects/detail.html`, `app/templates/projects/index.html`, `app/templates/projects/orchestrator.html`, `app/templates/projects/orchestrator_new.html`
 - **Database Operations (117):** `DELETE:project_epistemic_fts`, `DELETE:task_dependencies`, `FTS_MATCH:ingested_files_fts`, `FTS_MATCH:knowledge_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:artifact_knowledge_links`, `INSERT:artifact_project_links`, `INSERT:deliverable_evaluations`, `INSERT:deliverable_revisions` *(+107 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `202` test cases · **Historical Audit Findings:** `AUD-0001 (resolved)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `F-16 (confirmed_statically)`
+- **Linked Tests:** `202` test cases · **Historical Audit Findings:** `AUD-0001 (resolved)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (open)`, `CIS-AUD-0011 (open)`, `CIS-AUD-0015 (open)`, `CIS-AUD-0021 (open)`, `CIS-AUD-0027 (open)`, `CIS-AUD-0030 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/projects/_knowledge_results.html
   2. HTTP Route: GET /api/v1/projects/{project_id}/artifacts -> app/routes/deliverables.py
@@ -268,7 +268,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/studio/detail.html`, `app/templates/studio/index.html`
 - **Database Operations (22):** `DELETE:software_studio_mutants`, `DELETE:software_studio_snapshots`, `INSERT:software_review_items`, `INSERT:software_studio_mutants`, `INSERT:software_studio_snapshots`, `SELECT:artifact_versions`, `SELECT:artifacts`, `SELECT:infrastructure_nodes`, `SELECT:orchestration_plan_revisions`, `SELECT:orchestration_runs` *(+12 more)*
 - **Config Flags:** `config:env_var:QC_ALLOWED_WORKSPACE_ROOTS`, `config:env_var:QC_KNOWN_HOSTS_PATH`
-- **Linked Tests:** `37` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-06 (verified_historical)`
+- **Linked Tests:** `37` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (open)`, `CIS-AUD-0007 (open)`, `CIS-AUD-0022 (open)`, `CIS-AUD-0040 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/studio/detail.html
   2. HTTP Route: GET /api/v1/studio/sandbox -> app/routes/studio.py
@@ -287,7 +287,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/watches/detail.html`, `app/templates/watches/index.html`
 - **Database Operations (32):** `DELETE:standing_watch_snapshots`, `DELETE:standing_watches`, `INSERT:standing_watch_alerts`, `INSERT:standing_watch_snapshots`, `INSERT:standing_watches`, `INSERT:work_change_events`, `INSERT:work_sessions`, `INSERT:work_watched_urls`, `INSERT:work_workspace_leases`, `SELECT:infrastructure_nodes` *(+22 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `10` test cases · **Historical Audit Findings:** `AUD-0015 (resolved)`
+- **Linked Tests:** `10` test cases · **Historical Audit Findings:** `AUD-0015 (resolved)`, `CIS-AUD-0002 (open)`, `CIS-AUD-0006 (open)`, `CIS-AUD-0035 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/watches/detail.html
   2. HTTP Route: GET /api/v1/watches/presets -> app/routes/watches.py
@@ -304,7 +304,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (1):** `app/templates/observatory.html`
 - **Database Operations (37):** `DELETE:observatory_alerts`, `DELETE:telemetry_rollups_hour`, `DELETE:telemetry_rollups_minute`, `DELETE:telemetry_samples`, `INSERT:inference_telemetry`, `INSERT:observatory_alert_rules`, `INSERT:observatory_alerts`, `INSERT:telemetry_rollups_hour`, `INSERT:telemetry_rollups_minute`, `INSERT:telemetry_samples` *(+27 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `16` test cases · **Historical Audit Findings:** `AUD-0038 (resolved)`, `AUD-05 (verified_historical)`
+- **Linked Tests:** `16` test cases · **Historical Audit Findings:** `AUD-0038 (resolved)`, `AUD-05 (verified_historical)`, `CIS-AUD-0027 (open)`, `CIS-AUD-0029 (open)`, `CIS-AUD-0030 (open)`, `CIS-AUD-0038 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/observatory.html
   2. HTTP Route: GET /api/v1/observatory/snapshots/latest -> app/routes/observatory.py
@@ -321,7 +321,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/tasks/detail.html`, `app/templates/tasks/index.html`
 - **Database Operations (53):** `DELETE:task_dependencies`, `INSERT:deliverable_revisions`, `INSERT:inference_telemetry`, `INSERT:infrastructure_nodes`, `INSERT:infrastructure_reconciliations`, `INSERT:metric_observations`, `INSERT:observatory_alerts`, `INSERT:task_dependencies`, `INSERT:task_execution_events`, `INSERT:tasks` *(+43 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `163` test cases · **Historical Audit Findings:** `AUD-04 (verified_historical)`
+- **Linked Tests:** `163` test cases · **Historical Audit Findings:** `AUD-04 (verified_historical)`, `CIS-AUD-0017 (open)`, `CIS-AUD-0018 (open)`, `CIS-AUD-0027 (open)`, `CIS-AUD-0030 (open)`, `CIS-AUD-0037 (open)`
 - **Execution Trace:**
   1. UI Template: app/templates/tasks/detail.html
   2. HTTP Route: GET /tasks -> app/routes/tasks.py
@@ -338,7 +338,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (0):** *(none)*
 - **Database Operations (4):** `DELETE:pending_submissions`, `INSERT:pending_submissions`, `SELECT:pending_submissions`, `UPDATE:pending_submissions`
 - **Config Flags:** `config:env_var:QC_ALLOW_PUBLIC_BIND`, `config:env_var:QC_AUTH_TOKEN`, `config:env_var:QC_CONTROLLER_URL`, `config:env_var:QC_WORKER_TOKEN`
-- **Linked Tests:** `190` test cases · **Historical Audit Findings:** `AUD-0015 (resolved)`, `AUD-0022 (open)`, `AUD-0040 (open)`, `AUD-11a (partial_open)`, `AUD-11b (verified_historical)`, `AUD-11c (verified_historical)`
+- **Linked Tests:** `190` test cases · **Historical Audit Findings:** `AUD-0015 (resolved)`, `AUD-0022 (open)`, `AUD-0040 (open)`, `AUD-11a (partial_open)`, `AUD-11b (verified_historical)`, `AUD-11c (verified_historical)`, `CIS-AUD-0017 (open)`, `CIS-AUD-0019 (open)`, `CIS-AUD-0040 (open)`
 - **Execution Trace:**
   1. HTTP Route: GET / -> worker/vps_worker.py
   2. Auth Guard: none_detected
