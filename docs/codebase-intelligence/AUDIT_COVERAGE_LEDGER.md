@@ -1,6 +1,6 @@
 # PERSISTENT AUDIT COVERAGE LEDGER
 
-> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## Coverage Depth Scale (Strictly Separated from Structural Indexing)
 
@@ -17,7 +17,7 @@
 |---|---:|---:|---:|---:|
 | `feature` | 18 | **18** | **0** | 0 |
 | `file` | 266 | **221** | **45** | 0 |
-| `route` | 285 | **285** | **0** | 0 |
+| `route` | 287 | **287** | **0** | 0 |
 
 ## 2. Top 35 Highest-Priority Unreviewed Production Files (Explainable Gap Ranking)
 
@@ -63,8 +63,9 @@
 
 | Audit Corpus | Reported Status | Count |
 |---|---|---:|
-| `cis_deep_audit_2026_12` | `open` | 23 |
-| `cis_deep_audit_2026_12` | `resolved` | 17 |
+| `cis_deep_audit_2026_12` | `resolved` | 32 |
+| `cis_deep_audit_2026_12` | `open` | 6 |
+| `cis_deep_audit_2026_12` | `in_progress` | 2 |
 | `code_audit_2026_12` | `open` | 28 |
 | `code_audit_2026_12` | `resolved` | 7 |
 | `remediation_2026_10` | `fixed` | 9 |

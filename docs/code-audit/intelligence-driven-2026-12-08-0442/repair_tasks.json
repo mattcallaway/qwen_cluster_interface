@@ -221,7 +221,7 @@
       "quick_win": false,
       "requires_design_decision": true,
       "design_decision_note": "Confirm how trusted Studio verifier nodes should be registered/pinned (e.g. infrastructure_nodes allowlist + RejectPolicy known_hosts rather than caller-supplied sandbox_host).",
-      "status": "in_progress",
+      "status": "completed",
       "depends_on": [
         "CIS-RT-B1"
       ],
@@ -250,7 +250,9 @@
       "acceptance_criteria": [
         "Zero unvalidated/unpinned outbound HTTP or SSH connections; oversized chunked requests deterministically return HTTP 413."
       ],
-      "notes": "Wave 1 completed _body() PayloadTooLargeError re-raise (CIS-AUD-0015) and artifacts_fts MATCH sanitization (CIS-AUD-0028); remaining Wave 2 subtasks scheduled next."
+      "notes": "Wave 1 completed _body() PayloadTooLargeError re-raise (CIS-AUD-0015) and artifacts_fts MATCH sanitization (CIS-AUD-0028); remaining Wave 2 subtasks scheduled next.",
+      "completed_in_commit": "f0f51b5",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-B1",
@@ -331,7 +333,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "in_progress",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/artifacts/service.py",
@@ -348,7 +350,9 @@
       "acceptance_criteria": [
         "Zero FTS5 syntax 500s on /deliverables; zero RTF surrogate crashes; bounded RAM on spoofed OOXML/ODF archives."
       ],
-      "notes": "Wave 1 completed _body() PayloadTooLargeError re-raise (CIS-AUD-0015) and artifacts_fts MATCH sanitization (CIS-AUD-0028); remaining Wave 2 subtasks scheduled next."
+      "notes": "Wave 1 completed _body() PayloadTooLargeError re-raise (CIS-AUD-0015) and artifacts_fts MATCH sanitization (CIS-AUD-0028); remaining Wave 2 subtasks scheduled next.",
+      "completed_in_commit": "f0f51b5",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-B4",
@@ -363,7 +367,7 @@
       "risk": "Medium",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "vps_agent/bounded_process.py",
@@ -378,7 +382,9 @@
       "verification": "Linux/POSIX and Windows subprocess tree-kill and credential-isolation tests.",
       "acceptance_criteria": [
         "Class B bounded subprocesses execute and enforce timeouts on both Linux and Windows without exposing worker tokens."
-      ]
+      ],
+      "completed_in_commit": "314cfae",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-B5",
@@ -394,7 +400,7 @@
       "risk": "Low",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/paged_kv/store.py",
@@ -413,7 +419,9 @@
       "verification": "Re-run verify_0025 and verify_0026 checks asserting zero ValueError after disk quota eviction and real DB rows returned from pipeline_cluster_stages.",
       "acceptance_criteria": [
         "Disk-quota eviction never crashes subsequent prefix matches; pipeline_cluster_stages queries succeed without OperationalError."
-      ]
+      ],
+      "completed_in_commit": "f0f51b5",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-C1",
@@ -430,7 +438,7 @@
       "risk": "Medium",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/orchestration/research_checkpoint.py",
@@ -453,7 +461,9 @@
       "verification": "End-to-end research checkpoint + report synthesis test verifying persisted research_queries/sources/citations, rejected '[1, 2]' unsupported claims, and caught '$500' vs '$900' contradictions.",
       "acceptance_criteria": [
         "Zero FK drops in research checkpoints; 100% of citation markers entailment-checked; currency contradictions detected."
-      ]
+      ],
+      "completed_in_commit": "37034f9",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-C2",
@@ -504,7 +514,7 @@
       "risk": "Low",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/orchestration/engine.py",
@@ -523,7 +533,9 @@
       "verification": "Tests asserting single-tick exit from exhausted EVALUATING state, invalidated approval on replanned argv, preserved custom globs after write, and active deliverable coverage validation.",
       "acceptance_criteria": [
         "Zero infinite EVALUATING loops; approvals bound to resolved inputs; custom workspace globs and deliverable checks functional."
-      ]
+      ],
+      "completed_in_commit": "37034f9",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-C4",
@@ -538,7 +550,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/routes/observatory.py",
@@ -559,7 +571,9 @@
       "verification": "TestClient suite verifying CSRF meta tags, topbar user rendering, alert acknowledgement POST 200, knowledge promote/create forms, and /tasks?status= filtering.",
       "acceptance_criteria": [
         "All 5 broken UI workflows operate end-to-end without 403, 404, 500, or silent no-ops."
-      ]
+      ],
+      "completed_in_commit": "37034f9",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-C5",
@@ -687,7 +701,7 @@
       "risk": "Medium",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/services/orchestration/engine.py",
@@ -707,7 +721,9 @@
       "verification": "Parallel /advance and parallel GPU streaming slot tests asserting zero double-execution, zero mid-stream slot erases, and intact Studio rollback snapshots on mid-apply I/O faults.",
       "acceptance_criteria": [
         "Concurrent ticks/advances/GPU streams are race-free; Studio multi-file apply is atomic."
-      ]
+      ],
+      "completed_in_commit": "d68d7ba",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-D3",
@@ -722,7 +738,7 @@
       "risk": "Low",
       "quick_win": false,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "app/database.py",
@@ -747,7 +763,9 @@
       "verification": "AST lint test asserting zero unclosed get_db_connection() patterns + concurrent /health responsiveness check while /projects/{id}/research/run executes.",
       "acceptance_criteria": [
         "Zero leaked SQLite connections on normal or exception paths; responsive asyncio event loop during research/chat operations."
-      ]
+      ],
+      "completed_in_commit": "d68d7ba",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-E1",
@@ -849,7 +867,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [
         "CIS-RT-A1",
         "CIS-RT-A2",
@@ -871,7 +889,9 @@
       "verification": "pytest tests/test_cis_audit_regressions.py tests/test_ui_route_contracts.py tests/test_migration_robustness_and_backup.py passes 100% with 0 tracked-file side effects.",
       "acceptance_criteria": [
         "All 15 reproduced defects + UI route/CSRF contracts + SQLite connection hygiene guarded by fast deterministic CI tests."
-      ]
+      ],
+      "completed_in_commit": "d68d7ba",
+      "verified_by_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-RT-H1",

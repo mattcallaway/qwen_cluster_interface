@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.
@@ -9,61 +9,63 @@
 
 | Primitive Category | Count | Primary Contention / Lifecycle Risk |
 |---|---:|---|
-| `db_immediate_txn` | **200** | Query details via `query_index concurrency --kind db_immediate_txn` |
-| `asyncio_task` | **65** | Query details via `query_index concurrency --kind asyncio_task` |
-| `thread_lock` | **31** | Query details via `query_index concurrency --kind thread_lock` |
-| `subprocess_job` | **23** | Query details via `query_index concurrency --kind subprocess_job` |
-| `background_thread` | **10** | Query details via `query_index concurrency --kind background_thread` |
-| `cancellation_token` | **3** | Query details via `query_index concurrency --kind cancellation_token` |
+| `db_immediate_txn` | **209** | Query details via `query_index concurrency --kind db_immediate_txn` |
+| `asyncio_task` | **78** | Query details via `query_index concurrency --kind asyncio_task` |
+| `thread_lock` | **37** | Query details via `query_index concurrency --kind thread_lock` |
+| `subprocess_job` | **24** | Query details via `query_index concurrency --kind subprocess_job` |
+| `background_thread` | **11** | Query details via `query_index concurrency --kind background_thread` |
+| `cancellation_token` | **4** | Query details via `query_index concurrency --kind cancellation_token` |
 | `worker_lease` | **1** | Query details via `query_index concurrency --kind worker_lease` |
 
 ## 2. Top 25 Concurrency-Dense Modules
 
 | File | Subsystem | Primitive Sites | Categories Present |
 |---|---|---:|---|
-| `app/services/orchestration/engine.py` | `orchestration` | **26** | `thread_lock,background_thread,db_immediate_txn,asyncio_task` |
+| `app/services/orchestration/engine.py` | `orchestration` | **30** | `thread_lock,background_thread,db_immediate_txn,asyncio_task` |
+| `app/services/orchestration/work_mode.py` | `work_mode` | **23** | `thread_lock,db_immediate_txn,subprocess_job` |
 | `app/services/orchestration/working_memory.py` | `orchestration` | **21** | `thread_lock,db_immediate_txn` |
-| `app/services/orchestration/work_mode.py` | `work_mode` | **20** | `db_immediate_txn,subprocess_job` |
 | `app/services/knowledge_store.py` | `knowledge_memory` | **14** | `db_immediate_txn` |
+| `app/routes/chat.py` | `inference_routing` | **14** | `asyncio_task` |
 | `app/services/infrastructure.py` | `machines_infrastructure` | **13** | `db_immediate_txn` |
+| `qc_gpu_worker/daemon.py` | `qc_gpu_worker` | **12** | `thread_lock,cancellation_token,asyncio_task,subprocess_job` |
 | `app/services/projects.py` | `projects_tasks_metrics` | **12** | `db_immediate_txn` |
-| `qc_gpu_worker/daemon.py` | `qc_gpu_worker` | **11** | `thread_lock,cancellation_token,asyncio_task,subprocess_job` |
-| `app/services/orchestration/standing_watch.py` | `standing_watch` | **11** | `asyncio_task,db_immediate_txn` |
+| `app/services/orchestration/standing_watch.py` | `standing_watch` | **12** | `asyncio_task,db_immediate_txn` |
 | `app/routes/work.py` | `work_mode` | **11** | `asyncio_task` |
+| `app/services/orchestration/software_studio.py` | `studio_verifier` | **10** | `db_immediate_txn` |
 | `app/services/artifacts/service.py` | `artifacts_deliverables` | **10** | `db_immediate_txn` |
-| `app/routes/chat.py` | `inference_routing` | **10** | `asyncio_task` |
-| `app/services/orchestration/software_studio.py` | `studio_verifier` | **9** | `db_immediate_txn` |
+| `app/routes/research.py` | `research` | **10** | `asyncio_task` |
 | `app/routes/studio.py` | `studio_verifier` | **9** | `asyncio_task` |
+| `vps_agent/bounded_process.py` | `vps_agent` | **8** | `thread_lock,subprocess_job,background_thread` |
 | `app/services/proposals.py` | `core_control_server` | **8** | `db_immediate_txn,asyncio_task` |
 | `app/routes/watches.py` | `standing_watch` | **8** | `asyncio_task` |
 | `app/services/orchestration/model_router.py` | `orchestration` | **7** | `db_immediate_txn,asyncio_task` |
 | `app/services/orchestration/deliberate_loop.py` | `orchestration` | **7** | `db_immediate_txn` |
 | `app/routes/files.py` | `file_ingestion` | **7** | `asyncio_task` |
 | `vps_agent/executor.py` | `vps_agent` | **6** | `thread_lock,background_thread` |
+| `app/services/orchestration/planner.py` | `orchestration` | **6** | `db_immediate_txn` |
 | `app/services/metrics.py` | `projects_tasks_metrics` | **6** | `db_immediate_txn` |
 | `vps_agent/linux_sandbox.py` | `vps_agent` | **5** | `thread_lock,subprocess_job,background_thread` |
-| `app/services/orchestration/planner.py` | `orchestration` | **5** | `db_immediate_txn` |
-| `vps_agent/bounded_process.py` | `vps_agent` | **4** | `thread_lock,subprocess_job,background_thread` |
-| `scripts/verify_vps_sandbox.py` | `scripts_ops` | **4** | `subprocess_job` |
-| `app/services/orchestration/approval_manager.py` | `orchestration` | **4** | `db_immediate_txn` |
+| `app/services/orchestration/research_checkpoint.py` | `orchestration` | **5** | `db_immediate_txn` |
 
 ## 3. Background Threads, Worker Leases & Hardware Cancellation Sites
 
 | Location | Enclosing Symbol | Expression |
 |---|---|---|
 | `app/services/observatory/engine.py:100` | `symbol:app.services.observatory.engine:start_background` | `threading.Thread(target=_background_loop, args=(_STOP_EVENT,), daemon=True, name='SystemObservatoryEngine')` |
-| `app/services/orchestration/engine.py:1885` | `symbol:app.services.orchestration.engine:start_background` | `threading.Thread(target=_loop, name='orchestrator', daemon=True)` |
+| `app/services/orchestration/engine.py:1995` | `symbol:app.services.orchestration.engine:start_background` | `threading.Thread(target=_loop, name='orchestrator', daemon=True)` |
 | `app/services/pipeline_parallel/stage1_server.py:86` | `symbol:app.services.pipeline_parallel.stage1_server:Stage1SocketServer.start` | `threading.Thread(target=self._serve_loop, daemon=True)` |
 | `app/services/pipeline_parallel/stage1_server.py:135` | `symbol:app.services.pipeline_parallel.stage1_server:Stage1SocketServer._serve_loop` | `threading.Thread(target=self._handle_client, args=(conn, addr), daemon=True)` |
 | `app/services/research/browser_proxy.py:80` | `symbol:app.services.research.browser_proxy:OutboundFilteringProxy.start` | `threading.Thread(target=self._serve_loop, daemon=True, name='BrowserFilteringProxy')` |
 | `app/services/research/browser_proxy.py:119` | `symbol:app.services.research.browser_proxy:OutboundFilteringProxy._serve_loop` | `threading.Thread(target=self._handle_client, args=(client_sock, client_addr), daemon=True)` |
 | `vps_agent/agent.py:397` | `symbol:vps_agent.agent:VPSWorkerAgent.poll_and_execute_task` | `threading.Thread(target=_run_lease_heartbeats, args=(self, lease_id, stop_heartbeat, cancel_execution), daemon` |
-| `vps_agent/bounded_process.py:68` | `symbol:vps_agent.bounded_process:run_bounded_process` | `threading.Thread(target=drain, args=(stream, index), daemon=True)` |
+| `vps_agent/bounded_process.py:89` | `symbol:vps_agent.bounded_process:_run_bounded_process_posix` | `threading.Thread(target=drain, args=(stream, index), daemon=True)` |
+| `vps_agent/bounded_process.py:186` | `symbol:vps_agent.bounded_process:run_bounded_process` | `threading.Thread(target=drain, args=(stream, index), daemon=True)` |
 | `vps_agent/executor.py:378` | `symbol:vps_agent.executor:_execute_cancellable_http_json` | `threading.Thread(target=_do_request, daemon=True)` |
 | `vps_agent/linux_sandbox.py:242` | `symbol:vps_agent.linux_sandbox:run_linux_candidate` | `threading.Thread(target=read, args=(stream, index), daemon=True)` |
-| `qc_gpu_worker/daemon.py:328` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.cancel_request` | `rec.trigger_cancel(disconnect=False)` |
-| `qc_gpu_worker/daemon.py:487` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.execute_completion` | `http_request.is_disconnected()` |
-| `qc_gpu_worker/daemon.py:488` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.execute_completion` | `active_rec.trigger_cancel(disconnect=True)` |
+| `qc_gpu_worker/daemon.py:190` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.start_or_switch_model` | `r.trigger_cancel(disconnect=False)` |
+| `qc_gpu_worker/daemon.py:341` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.cancel_request` | `rec.trigger_cancel(disconnect=False)` |
+| `qc_gpu_worker/daemon.py:510` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.execute_completion` | `http_request.is_disconnected()` |
+| `qc_gpu_worker/daemon.py:511` | `symbol:qc_gpu_worker.daemon:LlamaCppEngineSupervisor.execute_completion` | `active_rec.trigger_cancel(disconnect=True)` |
 | `app/routes/worker.py:460` | `symbol:app.routes.worker:lease_task` | `worker_svc.lease_task_for_worker(worker_id=req.worker_id, supported_categories=req.supported_categories, lease` |
 
 ## 4. Workflows Requiring Deep Future Concurrency Audit

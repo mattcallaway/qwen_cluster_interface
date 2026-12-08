@@ -1,6 +1,6 @@
 # TEST & VERIFICATION ATLAS
 
-> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Test Outcomes (Linked from Latest Post-Batch-1 JUnit Run `72bd6c6`)
 
@@ -8,7 +8,7 @@
 |---|---:|
 | `passed` | 1,235 |
 | `failed` | 69 |
-| `unverified_static` | 33 |
+| `unverified_static` | 43 |
 | `skipped` | 5 |
 
 ## 2. Lowest-Coverage Production `app/` Modules (Measured Statement Coverage)
@@ -18,28 +18,28 @@
 | `app/services/pipeline_parallel/pytorch_split_engine.py` | `pipeline_parallel` | 285 | **13%** |
 | `app/services/paged_kv/pytorch_adapter.py` | `paged_kv` | 313 | **16%** |
 | `app/services/paged_kv/model_loader.py` | `paged_kv` | 404 | **22%** |
-| `app/routes/research.py` | `research` | 237 | **23%** |
-| `app/services/research/providers/searxng.py` | `research` | 117 | **31%** |
+| `app/routes/research.py` | `research` | 256 | **23%** |
+| `app/services/research/providers/searxng.py` | `research` | 121 | **31%** |
 | `app/services/research/providers/api_provider.py` | `research` | 104 | **39%** |
 | `app/routes/studio.py` | `studio_verifier` | 329 | **40%** |
 | `app/services/observatory/engine.py` | `observatory` | 115 | **41%** |
-| `app/services/vps.py` | `core_control_server` | 164 | **42%** |
+| `app/services/vps.py` | `core_control_server` | 165 | **42%** |
 | `app/routes/work.py` | `work_mode` | 544 | **43%** |
 | `app/routes/watches.py` | `standing_watch` | 402 | **45%** |
-| `app/services/research/telemetry.py` | `research` | 207 | **45%** |
-| `app/routes/knowledge.py` | `knowledge_memory` | 367 | **47%** |
-| `app/routes/tasks.py` | `projects_tasks_metrics` | 96 | **50%** |
-| `app/routes/deliverables.py` | `artifacts_deliverables` | 907 | **51%** |
+| `app/services/research/telemetry.py` | `research` | 209 | **45%** |
+| `app/routes/knowledge.py` | `knowledge_memory` | 425 | **47%** |
+| `app/routes/tasks.py` | `projects_tasks_metrics` | 101 | **50%** |
+| `app/routes/deliverables.py` | `artifacts_deliverables` | 913 | **51%** |
 | `app/routes/settings.py` | `web_ui` | 95 | **52%** |
 | `app/services/orchestration/code_sandbox.py` | `orchestration` | 349 | **53%** |
 | `app/routes/files.py` | `file_ingestion` | 421 | **55%** |
-| `app/services/observatory/alerting.py` | `observatory` | 148 | **56%** |
+| `app/services/observatory/alerting.py` | `observatory` | 150 | **56%** |
 | `app/services/hardware_probe.py` | `machines_infrastructure` | 340 | **58%** |
-| `app/routes/inference.py` | `inference_routing` | 284 | **58%** |
+| `app/routes/inference.py` | `inference_routing` | 288 | **58%** |
 | `app/services/research/providers/duckduckgo.py` | `research` | 225 | **58%** |
 | `app/services/artifacts/storage.py` | `artifacts_deliverables` | 363 | **63%** |
 | `app/routes/machines.py` | `machines_infrastructure` | 346 | **66%** |
-| `app/routes/observatory.py` | `observatory` | 295 | **69%** |
+| `app/routes/observatory.py` | `observatory` | 300 | **69%** |
 
 ## 3. Standing Failing Test Functions (`69` Functions — Pre-Existing `AUD-0030..0035`)
 

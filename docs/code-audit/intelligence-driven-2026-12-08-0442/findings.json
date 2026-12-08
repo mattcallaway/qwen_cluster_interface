@@ -431,7 +431,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_ssrf_crypto_trust",
       "subsystem": "studio_verifier",
       "affected_feature": "software-studio-and-mutation-verifier",
@@ -482,7 +482,9 @@
         "Zero caller-controlled arbitrary SSH targets in Studio; RejectPolicy enforced; SSH transports closed deterministically."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "f0f51b5",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0008",
@@ -552,7 +554,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_ssrf",
       "subsystem": "inference_routing",
       "affected_feature": "inference-routing-and-chat",
@@ -604,7 +606,9 @@
         "Zero unvalidated or unpinned outbound HTTP calls in app/services/inference.py."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "f0f51b5",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0010",
@@ -613,7 +617,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "data_integrity_foreign_key_mismatch",
       "subsystem": "research",
       "affected_feature": "autonomous-web-research-and-citations",
@@ -673,7 +677,9 @@
         "Zero FK violations during research checkpoints; persisted row counts match stage_research_checkpoints telemetry; knowledge relevance filter reads statement/summary."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "37034f9",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0011",
@@ -743,7 +749,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_ssrf",
       "subsystem": "research",
       "affected_feature": "autonomous-web-research-and-citations",
@@ -793,7 +799,9 @@
         "Chromium loopback bypass closed; redirect port policy enforced at socket connect; search providers safe against redirect key leaks and self-blocking."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "f0f51b5",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0013",
@@ -802,7 +810,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "business_logic_epistemic_integrity",
       "subsystem": "research",
       "affected_feature": "autonomous-web-research-and-citations",
@@ -853,7 +861,9 @@
         "100% of citation marker occurrences (grouped and repeated) are entailment-checked; zero modulo citation fabrication; research_citations populated."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "314cfae",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0014",
@@ -926,7 +936,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_dos_error_handling",
       "subsystem": "auth_security",
       "affected_feature": "multiformat-file-ingestion-and-comparison",
@@ -977,7 +987,9 @@
         "Oversized chunked requests always return HTTP 413 + Connection: close; /api/v1/files/upload supports the documented 25 MiB limit."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "f0f51b5",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0016",
@@ -1185,7 +1197,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "cross_platform_sandbox_security",
       "subsystem": "vps_agent",
       "affected_feature": "vps-worker-agent-and-sandbox",
@@ -1233,7 +1245,9 @@
         "Class B bounded subprocesses execute cleanly on Linux and Windows with tree-kill enforcement and zero credential file readability inside sandboxes."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "314cfae",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0020",
@@ -1242,7 +1256,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "concurrency_and_tenant_isolation",
       "subsystem": "qc_gpu_worker",
       "affected_feature": "local-cuda-gpu-worker",
@@ -1296,7 +1310,9 @@
         "Busy GPU slots are never double-assigned or erased mid-stream; /api/generate honors tenant_id; model switch drains active slots; cancellation latency reflects true stream termination."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "d68d7ba",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0021",
@@ -1305,7 +1321,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "concurrency_state_machine_races",
       "subsystem": "orchestration",
       "affected_feature": "autonomous-project-orchestrator",
@@ -1365,7 +1381,9 @@
         "Zero duplicate step execution under concurrent /tick or /advance; Studio multi-file apply is all-or-nothing with immutable pre-apply snapshots."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "d68d7ba",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0022",
@@ -1438,7 +1456,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "state_machine_livelock_and_atomicity",
       "subsystem": "orchestration",
       "affected_feature": "autonomous-project-orchestrator",
@@ -1488,7 +1506,9 @@
         "Zero infinite EVALUATING tick loops; edit_plan() is atomic on failure."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "37034f9",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0024",
@@ -1554,7 +1574,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "runtime_crash_and_prototype_disconnect",
       "subsystem": "paged_kv",
       "affected_feature": "paged-kv-and-pipeline-parallel",
@@ -1607,7 +1627,9 @@
         "Disk quota eviction never desynchronizes PrefixRadixTree or crashes subsequent prefix matches; shared radix ancestors survive sibling branch removal."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "f0f51b5",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0026",
@@ -1616,7 +1638,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "in_progress",
       "category": "schema_mismatch_and_disconnected_feature",
       "subsystem": "pipeline_parallel",
       "affected_feature": "paged-kv-and-pipeline-parallel",
@@ -1668,7 +1690,9 @@
         "Zero SQL OperationalError in topology.py; no hardcoded HMAC secret or bogus CLI commands."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "wave2_resolved_in_commit": "f0f51b5",
+      "remediation_notes": "Wave 2 resolved P1 SQL column mismatch and stale stage1_worker launch reference (CIS-RT-B5); P2 prototype gating/HMAC secret hardening remains in Wave 3 (CIS-RT-E1, CIS-RT-F1)."
     },
     {
       "id": "CIS-AUD-0027",
@@ -1677,7 +1701,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "resource_leak_and_async_blocking",
       "subsystem": "core_control_server",
       "affected_feature": "projects-paths-metrics-and-learning",
@@ -1734,7 +1758,9 @@
         "100% deterministic SQLite connection closure across app/; zero multi-second synchronous calls blocking the asyncio event loop."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "d68d7ba",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0028",
@@ -1789,7 +1815,7 @@
       "effort": "S",
       "priority": "P1",
       "resolved_in_commit": "2235a1c",
-      "regression_test": "tests/test_cis_wave1_repairs.py"
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0029",
@@ -1857,7 +1883,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "ui_backend_contract_mismatch",
       "subsystem": "web_ui",
       "affected_feature": "system-observatory-and-alerting",
@@ -1920,7 +1946,9 @@
         "Zero broken template form actions, missing csrf_token/current_user contexts, or dead filter query parameters across all 36 templates."
       ],
       "effort": "M",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "37034f9",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0031",
@@ -2114,7 +2142,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "in_progress",
       "category": "cross_module_contract_bug",
       "subsystem": "research",
       "affected_feature": "autonomous-web-research-and-citations",
@@ -2169,7 +2197,9 @@
         "Currency regex matches $-prefixed amounts; coverage/planner field contracts aligned; ResearchSecurityScanner wired; source versions project-scoped."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "wave2_resolved_in_commit": "314cfae",
+      "remediation_notes": "Wave 2 resolved P1 currency regex, coverage score/status alignment, project-scoped source versions, and ResearchSecurityScanner wiring (CIS-RT-C1); P2 runtime-manifest hash sync remains in Wave 3 (CIS-RT-F1)."
     },
     {
       "id": "CIS-AUD-0035",
@@ -2178,7 +2208,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "business_logic_and_policy_bypass",
       "subsystem": "standing_watch",
       "affected_feature": "standing-watches-and-feed-monitors",
@@ -2236,7 +2266,9 @@
         "Approvals cryptographically bound to resolved action inputs; runtime HTTPS/domain enforcement active; post-write globs preserved; planner deliverable check active."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "37034f9",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0036",
@@ -2245,7 +2277,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "dos_crash_and_data_lifecycle",
       "subsystem": "file_ingestion",
       "affected_feature": "multiformat-file-ingestion-and-comparison",
@@ -2303,7 +2335,9 @@
         "Zero surrogate crashes; streaming decompression byte limit enforced; complete epistemic + disk cleanup on file deletion."
       ],
       "effort": "S",
-      "priority": "P1"
+      "priority": "P1",
+      "resolved_in_commit": "f0f51b5",
+      "regression_test": "tests/test_cis_wave2_repairs.py"
     },
     {
       "id": "CIS-AUD-0037",

@@ -1,6 +1,6 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `2f9a21ed982d` (`repair/cis-wave1-2026-12-08`) · Generated `2026-12-08T21:05:25.043087+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
@@ -28,9 +28,9 @@
 | `app/services/knowledge_store.py` | **8** |
 | `app/services/orchestration/artifact_manager.py` | **8** |
 | `app/services/research/extraction.py` | **8** |
+| `app/services/research/policy.py` | **8** |
 | `app/services/worker.py` | **8** |
 | `tools/codebase_intelligence/schema.py` | **8** |
-| `app/services/orchestration/context_manager.py` | **7** |
 
 ## 2. Cross-Subsystem Import Matrix (Top 35 Directed Edges)
 
@@ -39,38 +39,38 @@
 | `orchestration` | `core_control_server` | 38 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
+| `knowledge_memory` | `core_control_server` | 16 |
+| `research` | `core_control_server` | 15 |
 | `file_ingestion` | `orchestration` | 14 |
-| `knowledge_memory` | `core_control_server` | 14 |
 | `audit_and_docs` | `projects_tasks_metrics` | 13 |
+| `machines_infrastructure` | `core_control_server` | 13 |
 | `orchestration` | `artifacts_deliverables` | 13 |
 | `orchestration` | `knowledge_memory` | 13 |
 | `orchestration` | `projects_tasks_metrics` | 13 |
-| `research` | `core_control_server` | 13 |
+| `orchestration` | `research` | 13 |
 | `standing_watch` | `orchestration` | 13 |
 | `studio_verifier` | `orchestration` | 13 |
 | `audit_and_docs` | `codebase_intelligence` | 11 |
-| `machines_infrastructure` | `core_control_server` | 11 |
-| `orchestration` | `research` | 11 |
+| `studio_verifier` | `core_control_server` | 11 |
 | `studio_verifier` | `vps_agent` | 11 |
 | `knowledge_memory` | `projects_tasks_metrics` | 10 |
 | `orchestration` | `studio_verifier` | 10 |
 | `audit_and_docs` | `orchestration` | 9 |
+| `projects_tasks_metrics` | `core_control_server` | 9 |
 | `artifacts_deliverables` | `core_control_server` | 8 |
 | `inference_routing` | `auth_security` | 8 |
 | `projects_tasks_metrics` | `knowledge_memory` | 8 |
 | `root_misc` | `orchestration` | 8 |
 | `web_ui` | `core_control_server` | 8 |
 | `artifacts_deliverables` | `projects_tasks_metrics` | 7 |
+| `inference_routing` | `core_control_server` | 7 |
 | `observatory` | `core_control_server` | 7 |
-| `projects_tasks_metrics` | `core_control_server` | 7 |
 | `qc_gpu_worker` | `paged_kv` | 7 |
 | `audit_and_docs` | `vps_agent` | 6 |
 | `inference_routing` | `orchestration` | 6 |
 | `machines_infrastructure` | `auth_security` | 6 |
 | `machines_infrastructure` | `projects_tasks_metrics` | 6 |
 | `projects_tasks_metrics` | `auth_security` | 6 |
-| `research` | `orchestration` | 6 |
-| `root_misc` | `core_control_server` | 6 |
 
 ## 3. Third-Party Package Imports in Non-Test Code
 
