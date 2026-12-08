@@ -24,7 +24,9 @@ import json
 import logging
 import re
 import time
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # ParseError type only; parsing goes through defusedxml
+from defusedxml import ElementTree as _SafeET
+from defusedxml.common import DefusedXmlException as _DefusedXmlException
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -185,7 +187,10 @@ def _parse_feed_entries_safe(xml_text: str, max_items: int = 25) -> List[Dict[st
         raise StandingWatchError("Rejected XML feed containing DOCTYPE or ENTITY declarations (XXE guard).")
 
     try:
-        root = ET.fromstring(xml_text)
+        # defusedxml rejects DTDs/entities anywhere in the document, not just in the first 4 KiB (AUD-0015).
+        root = _SafeET.fromstring(xml_text)
+    except _DefusedXmlException as dxe:
+        raise StandingWatchError(f"Rejected XML feed with forbidden DTD/entity content: {dxe}")
     except ET.ParseError as pe:
         raise StandingWatchError(f"Invalid RSS/Atom XML feed: {pe}")
 
