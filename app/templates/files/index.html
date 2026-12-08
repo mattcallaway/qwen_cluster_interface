@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Files & Datasets - Qwen Collective{% endblock %}
+{% block page_title %}Multi-Format File Reader & Working-Memory Workbench{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:18px; gap:12px; flex-wrap:wrap;">
+  <div>
+    <h2 style="font-size:1.22rem; font-weight:600;">Upload Documents, Spreadsheets &amp; Datasets into Working Memory</h2>
+    <p style="font-size:0.84rem; color:var(--text-muted); max-width:880px;">
+      Deep multi-format parsing (<code>.csv</code>, <code>.tsv</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.docx</code>, <code>.doc</code>, <code>.rtf</code>, <code>.odt</code>, <code>.pdf</code>, <code>.json</code>, <code>.jsonl</code>, <code>.yaml</code>, <code>.xml</code>, <code>.html</code>, <code>.md</code>, <code>.txt</code>, source code) with SHA-256 content addressing, FTS5 search, prompt-injection stripping, and 64-digit Decimal table summaries.
+    </p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <h3 style="font-size:1rem; font-weight:600; margin-bottom:12px;">Upload Files for Analysis, Comparison or Project Working Memory</h3>
+  <form action="/files/upload" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="form-group">
+      <label class="form-label" for="file_upload_input">Select One or More Files (up to 25 MiB) *</label>
+      <input class="form-control" type="file" id="file_upload_input" name="files" multiple required
+             accept=".csv,.tsv,.xlsx,.xls,.docx,.doc,.rtf,.odt,.pdf,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.md,.txt,.log,.py,.js,.ts,.sql,.toml,.ini,.css,.sh">
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-bottom:12px;">
+      <div class="form-group">
+        <label class="form-label" for="up_project_id">Bind to Project Working Memory (optional)</label>
+        <select class="form-control" id="up_project_id" name="project_id">
+          <option value="">— Global / Standalone Workbench —</option>
+          {% for p in projects %}
+          <option value="{{ p.id }}" {% if filter_project_id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.id }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="up_work_id">Attach to Active Work Session (optional)</label>
+        <select class="form-control" id="up_work_id" name="work_session_id">
+          <option value="">— None —</option>
+          {% for ws in work_sessions %}
+          <option value="{{ ws.id }}" {% if filter_work_session_id == ws.id %}selected{% endif %}>{{ ws.title }} ({{ ws.id }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Upload, Parse &amp; Index into Working Memory</button>
+  </form>
+</div>
+
+{% if analysis_result %}
+<div class="card" style="margin-bottom:20px; border-left:4px solid var(--accent-primary);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+    <strong>Qwen Working-Memory File Analysis</strong>
+    <span class="badge {% if analysis_result.inference_used %}badge-online{% else %}badge-offline{% endif %}">
+      {% if analysis_result.inference_used %}
+        GPU / Fleet Model: {{ analysis_result.model }} ({{ analysis_result.backend_name }})
+      {% else %}
+        Deterministic Extracted Evidence
+      {% endif %}
+    </span>
+  </div>
+  <div style="font-size:0.83rem; color:var(--text-muted); margin-bottom:8px;">
+    <strong>Question:</strong> {{ analysis_result.question }}
+  </div>
+  <pre style="white-space:pre-wrap; font-family:inherit; font-size:0.88rem; background:rgba(255,255,255,0.03); padding:12px; border-radius:6px; margin-bottom:8px;">{{ analysis_result.answer }}</pre>
+  {% if analysis_result.citations %}
+  <div style="font-size:0.78rem; color:var(--text-muted);">
+    <strong>Grounded Citations:</strong>
+    {% for c in analysis_result.citations %}
+      <code>[{{ c.filename }} | {{ c.locator }}]</code>{% if not loop.last %}, {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if comparison_result %}
+<div class="card" style="margin-bottom:20px; border-left:4px solid #10b981;">
+  <h3 style="font-size:1rem; font-weight:600; margin-bottom:10px;">
+    Multi-File Comparison ({{ comparison_result.files_compared|length }} files)
+  </h3>
+
+  {% if comparison_result.tabular_comparison %}
+  {% set tc = comparison_result.tabular_comparison %}
+  <div style="padding:10px; background:rgba(16,185,129,0.07); border-radius:6px; margin-bottom:12px; font-size:0.84rem;">
+    <div>
+      <strong>Tabular Comparison:</strong>
+      <code>{{ tc.file_a.filename }}</code> ({{ tc.file_a.row_count }} rows) vs.
+      <code>{{ tc.file_b.filename }}</code> ({{ tc.file_b.row_count }} rows) &middot;
+      Row Delta: <strong>{{ tc.row_count_delta }}</strong>
+    </div>
+    <div style="margin-top:4px;">
+      Common Columns: <code>{{ tc.common_columns|join(', ') or 'none' }}</code>
+      {% if tc.columns_only_in_a %} &middot; Only in A: <code>{{ tc.columns_only_in_a|join(', ') }}</code>{% endif %}
+      {% if tc.columns_only_in_b %} &middot; Only in B: <code>{{ tc.columns_only_in_b|join(', ') }}</code>{% endif %}
+    </div>
+    {% if tc.numeric_column_deltas %}
+    <div style="margin-top:6px;">
+      <strong>Decimal Column Totals &amp; Deltas:</strong>
+      {% for col, d in tc.numeric_column_deltas.items() %}
+      <div style="margin-left:10px;">
+        <code>{{ col }}</code>: {{ d.file_a_sum }} &rarr; {{ d.file_b_sum }}
+        (<strong>&Delta; {{ d.delta_sum }}</strong>{% if d.percent_change %}, {{ d.percent_change }}{% endif %})
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if tc.keyed_row_diff %}
+    <div style="margin-top:6px;">
+      <strong>Keyed Row Diff (by <code>{{ tc.keyed_row_diff.join_key_column }}</code>):</strong>
+      +{{ tc.keyed_row_diff.added_count }} added, -{{ tc.keyed_row_diff.removed_count }} removed, {{ tc.keyed_row_diff.modified_count }} modified
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div style="font-size:0.83rem; margin-bottom:10px;">
+    <strong>Document Similarity:</strong> Jaccard <code>{{ comparison_result.prose_comparison.vocabulary_jaccard_similarity }}</code> &middot;
+    Character Delta: <code>{{ comparison_result.prose_comparison.char_count_delta }}</code> &middot;
+    Identical SHA-256: <code>{{ comparison_result.prose_comparison.identical_sha256 }}</code>
+  </div>
+
+  {% if comparison_result.qwen_synthesis %}
+  <div style="margin-top:8px;">
+    <strong style="font-size:0.85rem;">Grounded Qwen Synthesis ({{ comparison_result.qwen_synthesis.model }}):</strong>
+    <pre style="white-space:pre-wrap; font-family:inherit; font-size:0.87rem; background:rgba(255,255,255,0.03); padding:12px; border-radius:6px; margin-top:6px;">{{ comparison_result.qwen_synthesis.answer }}</pre>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<form action="/files/analyze" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="card" style="margin-bottom:16px;">
+    <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:8px;">Reason Over, Compare, or Launch Work Mode on Selected Files</h3>
+    <div style="display:grid; grid-template-columns:1fr auto; gap:10px; align-items:end;">
+      <div>
+        <input class="form-control" name="prompt" placeholder="Ask a question, specify comparison focus, or describe a Work Mode deliverable across checked files below...">
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="submit" name="action_mode" value="ask" class="btn btn-primary btn-sm">Ask Qwen</button>
+        <button type="submit" name="action_mode" value="compare" class="btn btn-secondary btn-sm">Compare Selected (2+)</button>
+        <button type="submit" name="action_mode" value="launch_work" class="btn btn-secondary btn-sm">Launch Work DAG</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="padding:0;">
+    {% if files %}
+    <div class="table-container">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width:36px;">Select</th>
+            <th>Filename</th>
+            <th>Format</th>
+            <th>Structure Extracted</th>
+            <th>Scope / Binding</th>
+            <th>Security &amp; SHA-256</th>
+            <th>Uploaded</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in files %}
+          <tr>
+            <td>
+              <input type="checkbox" name="file_ids" value="{{ f.id }}" {% if f.id in selected_ids %}checked{% endif %}>
+            </td>
+            <td>
+              <a href="/files/{{ f.id }}" style="font-weight:600; color:var(--accent-primary); text-decoration:none;">{{ f.original_filename }}</a>
+              <div style="font-size:0.76rem; color:var(--text-muted);">{{ f.id }} &middot; {{ (f.size_bytes / 1024)|round(1) }} KiB</div>
+            </td>
+            <td><span class="badge badge-primary">{{ f.detected_format|upper }}</span></td>
+            <td style="font-size:0.8rem;">
+              {{ f.section_count }} section(s)
+              {% if f.table_count > 0 %}
+                &middot; <strong>{{ f.table_count }} table(s)</strong> ({{ f.total_rows }} rows)
+              {% endif %}
+            </td>
+            <td style="font-size:0.78rem;">
+              {% if f.work_session_id %}
+                <div>Work: <a href="/work/{{ f.work_session_id }}">{{ f.work_session_id }}</a></div>
+              {% endif %}
+              {% if f.project_id %}
+                <div>Project: <a href="/projects/{{ f.project_id }}">{{ f.project_id }}</a></div>
+              {% endif %}
+              {% if not f.project_id and not f.work_session_id %}
+                <span style="color:var(--text-muted);">Global Workbench</span>
+              {% endif %}
+            </td>
+            <td style="font-size:0.76rem;">
+              {% if f.contains_injection_attempt %}
+                <span class="badge badge-warning">Directive Stripped</span>
+              {% else %}
+                <span class="badge badge-online">Clean</span>
+              {% endif %}
+              <div style="margin-top:2px;"><code>{{ f.sha256[:14] }}...</code></div>
+            </td>
+            <td style="font-size:0.78rem; color:var(--text-muted);">{{ f.created_at[:19]|replace('T',' ') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="padding:28px; text-align:center; color:var(--text-muted);">
+      No files uploaded yet. Upload any CSV, Excel (<code>.xlsx</code>/<code>.xls</code>), Word (<code>.docx</code>/<code>.doc</code>), PDF, JSON, HTML, or source file above.
+    </div>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

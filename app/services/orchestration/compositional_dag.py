@@ -164,7 +164,7 @@ STEP_BLOCK_REGISTRY: Dict[str, StepBlockSpec] = {
         title="Extract Structured Table / Records",
         description="Deterministically parse CSV, JSON array, or Markdown table text from an upstream document or web snapshot into typed rows.",
         base_autonomy_tier=0,
-        accepted_input_ports=("document_text", "web_snapshot", "workspace_inventory", "command_execution"),
+        accepted_input_ports=("document_text", "ingested_document", "web_snapshot", "workspace_inventory", "command_execution"),
         output_port_type="tabular_rows",
         required_inputs=("source_text",),
         optional_inputs=("format_hint", "required_columns"),
@@ -180,7 +180,7 @@ STEP_BLOCK_REGISTRY: Dict[str, StepBlockSpec] = {
         title="Analyze Tabular Dataset",
         description="Compute exact Decimal aggregations, group statistics, and z-score anomalies across structured rows.",
         base_autonomy_tier=0,
-        accepted_input_ports=("tabular_rows", "document_text"),
+        accepted_input_ports=("tabular_rows", "document_text", "ingested_document"),
         output_port_type="dataset_analysis",
         required_inputs=("rows",),
         optional_inputs=("group_by", "value_field", "anomaly_z_threshold"),
@@ -350,6 +350,38 @@ STEP_BLOCK_REGISTRY: Dict[str, StepBlockSpec] = {
         verification_method="deterministic_tool_check",
         authority_scope="scoped_workspace_write",
         permitted_effects=("read_only", "read_scoped_workspace", "write_scoped_workspace", "write_project_artifact"),
+    ),
+    "read_ingested_file": StepBlockSpec(
+        block_id="read_ingested_file",
+        category="file_ingestion",
+        title="Read Uploaded Multi-Format File / Dataset",
+        description="Load structured sections, tables, typed rows, and SHA-256 provenance from an uploaded file (.csv, .xlsx, .xls, .docx, .doc, .pdf, .json, .html, etc.).",
+        base_autonomy_tier=0,
+        accepted_input_ports=("*",),
+        output_port_type="ingested_document",
+        required_inputs=("file_id",),
+        optional_inputs=("table_index", "max_table_rows", "max_chars"),
+        selected_tool="inspect_document_or_repo",
+        verifier_id="verifier:work_ingested_file_read_v1",
+        verification_method="deterministic_tool_check",
+        authority_scope="deterministic_compute",
+        permitted_effects=("read_only", "deterministic_compute", "write_project_artifact"),
+    ),
+    "compare_ingested_files": StepBlockSpec(
+        block_id="compare_ingested_files",
+        category="file_ingestion",
+        title="Compare Multiple Uploaded Files & Datasets",
+        description="Deterministically compare schemas, Decimal column totals, keyed row changes, and text sections across 2+ uploaded files.",
+        base_autonomy_tier=0,
+        accepted_input_ports=("*", "ingested_document"),
+        output_port_type="document_comparison",
+        required_inputs=("file_ids",),
+        optional_inputs=("focus_prompt", "use_gpu_reasoning"),
+        selected_tool="inspect_document_or_repo",
+        verifier_id="verifier:work_ingested_files_compare_v1",
+        verification_method="deterministic_tool_check",
+        authority_scope="deterministic_compute",
+        permitted_effects=("read_only", "deterministic_compute", "worker_inference", "write_project_artifact"),
     ),
 }
 
@@ -788,20 +820,84 @@ def synthesize_heuristic_compositional_dag(
     workspace_leases: Optional[Sequence[Dict[str, Any]]] = None,
     watched_urls: Optional[Sequence[str]] = None,
     structured_inputs: Optional[Dict[str, Any]] = None,
+    attached_files: Optional[Sequence[Dict[str, Any]]] = None,
     allow_web_access: bool = True,
 ) -> Dict[str, Any]:
-    """Deterministic multi-domain DAG composer from objective, leased workspaces, URLs, and structured payloads.
+    """Deterministic multi-domain DAG composer from objective, leased workspaces, URLs, uploaded files, and structured payloads.
 
-    Produces a valid typed DAG combining workspace inspection, web snapshot retrieval, structured extraction/analysis,
-    financial/option evaluation, bounded test checks, and citation-backed deliverable synthesis.
+    Produces a valid typed DAG combining workspace inspection, multi-format file reading & comparison, web snapshot retrieval,
+    structured extraction/analysis, financial/option evaluation, bounded test checks, and citation-backed deliverable synthesis.
     """
     obj_low = (objective or "").lower()
     leases = [l for l in (workspace_leases or []) if int(l.get("active", 1)) == 1]
     urls = [str(u).strip() for u in (watched_urls or []) if str(u).strip().startswith("https://")]
+    files_list = [f for f in (attached_files or []) if isinstance(f, dict) and f.get("id")]
     s_in = dict(structured_inputs or {})
 
     nodes: List[Dict[str, Any]] = []
     upstream_for_synthesis: List[str] = []
+
+    # 0. Uploaded Multi-Format File Reading, Tabular Analysis & Multi-File Comparison
+    read_file_keys: List[str] = []
+    first_numeric_tabular_step: Optional[Tuple[str, str, Optional[str]]] = None
+    for idx, fmeta in enumerate(files_list[:6], start=1):
+        tkey = f"step_read_uploaded_file_{idx}"
+        fname = str(fmeta.get("original_filename") or fmeta["id"])
+        fmt = str(fmeta.get("detected_format") or "file")
+        nodes.append({
+            "task_key": tkey,
+            "block_id": "read_ingested_file",
+            "title": f"Read Uploaded File: {fname[:80]}",
+            "purpose": f"Load structured sections, tables, and provenance from uploaded {fmt} file '{fname}'.",
+            "depends_on": [],
+            "inputs": {"file_id": str(fmeta["id"])},
+            "expected_output": f"ingested_file_{idx}.json",
+        })
+        read_file_keys.append(tkey)
+        upstream_for_synthesis.append(tkey)
+
+        if first_numeric_tabular_step is None and (fmeta.get("tables") or []):
+            t0 = fmeta["tables"][0]
+            nsum = t0.get("numeric_summary") or {}
+            cols = t0.get("columns") or []
+            if nsum and int(t0.get("row_count") or 0) >= 1:
+                val_col = str(s_in.get("value_field") or next(iter(nsum.keys())))
+                non_num_cols = [c for c in cols if c not in nsum]
+                grp_col = s_in.get("group_by") or (non_num_cols[0] if non_num_cols else None)
+                first_numeric_tabular_step = (tkey, val_col, grp_col)
+
+    if first_numeric_tabular_step is not None and not s_in.get("dataset_rows"):
+        up_key, val_col, grp_col = first_numeric_tabular_step
+        nodes.append({
+            "task_key": "step_analyze_uploaded_table",
+            "block_id": "analyze_tabular_dataset",
+            "title": f"Analyze Uploaded Dataset ({val_col})",
+            "purpose": f"Compute exact Decimal aggregations, group totals, and anomaly checks on '{val_col}'.",
+            "depends_on": [up_key],
+            "inputs": {
+                "rows": f"$ref:{up_key}.rows",
+                "group_by": grp_col,
+                "value_field": val_col,
+            },
+            "expected_output": "uploaded_dataset_analysis.json",
+        })
+        upstream_for_synthesis.append("step_analyze_uploaded_table")
+
+    if len(files_list) >= 2:
+        nodes.append({
+            "task_key": "step_compare_uploaded_files",
+            "block_id": "compare_ingested_files",
+            "title": f"Compare {len(files_list[:6])} Uploaded Files",
+            "purpose": "Deterministically compare schemas, numeric column deltas, keyed rows, and prose sections across uploaded files.",
+            "depends_on": list(read_file_keys),
+            "inputs": {
+                "file_ids": [str(f["id"]) for f in files_list[:6]],
+                "focus_prompt": objective[:400],
+                "use_gpu_reasoning": bool(s_in.get("use_model_synthesis", False)),
+            },
+            "expected_output": "uploaded_files_comparison.json",
+        })
+        upstream_for_synthesis.append("step_compare_uploaded_files")
 
     # 1. Workspace inspection & file read steps if a local folder lease is attached
     if leases:
@@ -991,6 +1087,7 @@ def propose_compositional_dag(
     workspace_leases: Optional[Sequence[Dict[str, Any]]] = None,
     watched_urls: Optional[Sequence[str]] = None,
     structured_inputs: Optional[Dict[str, Any]] = None,
+    attached_files: Optional[Sequence[Dict[str, Any]]] = None,
     session_autonomy_tier: int = 1,
     allow_web_access: bool = True,
     allowed_domains: Optional[Sequence[str]] = None,
@@ -1031,6 +1128,11 @@ def propose_compositional_dag(
                 if allow_web_access or b.category != "internet"
             ]
             lease_roots = [str(l.get("root_path")) for l in (workspace_leases or []) if int(l.get("active", 1)) == 1]
+            files_brief = [
+                {"file_id": f.get("id"), "filename": f.get("original_filename"), "format": f.get("detected_format"), "table_count": f.get("table_count")}
+                for f in (attached_files or [])
+                if isinstance(f, dict) and f.get("id")
+            ]
             sys_prompt = (
                 "You are Qwen Collective's Compositional DAG Planner. Emit ONLY a valid JSON object matching:\n"
                 '{"goal": "...", "nodes": [{"task_key": "step_...", "block_id": "...", "title": "...", '
@@ -1038,6 +1140,7 @@ def propose_compositional_dag(
                 f"Available typed blocks: {json.dumps(blocks_summary)}\n"
                 f"Leased workspaces: {json.dumps(lease_roots)}\n"
                 f"Attached HTTPS URLs: {json.dumps(list(watched_urls or []))}\n"
+                f"Uploaded ingested files: {json.dumps(files_brief)}\n"
                 "Rules: task_key must match ^[a-z][a-z0-9_]{0,39}$. Every $ref:<task_key>.<field> in inputs must list <task_key> in depends_on."
             )
             messages = [
@@ -1081,6 +1184,7 @@ def propose_compositional_dag(
         workspace_leases=workspace_leases,
         watched_urls=watched_urls,
         structured_inputs=structured_inputs,
+        attached_files=attached_files,
         allow_web_access=allow_web_access,
     )
     compiled = compile_compositional_dag(

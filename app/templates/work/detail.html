@@ -249,6 +249,54 @@
   </div>
 </div>
 
+<div class="card" style="margin-bottom:18px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:10px;">
+    <h3 style="font-size:0.95rem; font-weight:600; margin:0;">
+      Uploaded Files &amp; Working-Memory Datasets ({{ (sess.ingested_files or [])|length }})
+    </h3>
+    <a href="/files?work_session_id={{ sess.id }}" class="btn btn-secondary btn-sm">Open in File Workbench</a>
+  </div>
+  {% if sess.ingested_files %}
+  <div class="table-container" style="margin-bottom:12px;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Format</th>
+          <th>Extracted Structure</th>
+          <th>SHA-256</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in sess.ingested_files %}
+        <tr>
+          <td><a href="/files/{{ f.id }}" style="font-weight:600; color:var(--accent-primary);">{{ f.original_filename }}</a></td>
+          <td><span class="badge badge-primary">{{ f.detected_format|upper }}</span></td>
+          <td style="font-size:0.8rem;">{{ f.section_count }} section(s), {{ f.table_count }} table(s) ({{ f.total_rows }} rows)</td>
+          <td><code style="font-size:0.75rem;">{{ f.sha256[:16] }}...</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">
+    No files uploaded to this Work session yet. Attach spreadsheets, Word/PDF docs, or datasets below to bring them into Working Memory.
+  </p>
+  {% endif %}
+
+  <form action="/work/{{ sess.id }}/upload" method="post" enctype="multipart/form-data" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input class="form-control" type="file" name="uploaded_files" multiple required style="max-width:380px;"
+           accept=".csv,.tsv,.xlsx,.xls,.docx,.doc,.rtf,.odt,.pdf,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.md,.txt,.log,.py,.js,.ts,.sql,.toml">
+    <select class="form-control" name="replan_with_files" style="max-width:260px;">
+      <option value="1" selected>Bind + Replan DAG with Uploaded Files</option>
+      <option value="0">Bind to Working Memory Only</option>
+    </select>
+    <button type="submit" class="btn btn-secondary btn-sm">Upload &amp; Index Files</button>
+  </form>
+</div>
+
 <div class="card">
   <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:10px;">Published Verified Artifacts ({{ sess.artifacts|length }})</h3>
   {% if sess.artifacts %}

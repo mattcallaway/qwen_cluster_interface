@@ -2836,6 +2836,74 @@ MIGRATIONS: List[Migration] = [
         """,
         "CREATE INDEX IF NOT EXISTS idx_studio_snapshots_run ON software_studio_snapshots(studio_run_id);",
     ]),
+    (28, "increment24_multiformat_file_ingestion_and_working_memory", [
+        """
+        CREATE TABLE IF NOT EXISTS ingested_files (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            work_session_id TEXT REFERENCES work_sessions(id) ON DELETE SET NULL,
+            original_filename TEXT NOT NULL,
+            extension TEXT NOT NULL DEFAULT '',
+            mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+            detected_format TEXT NOT NULL DEFAULT 'text',
+            sha256 TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            storage_rel_path TEXT NOT NULL,
+            page_or_sheet_count INTEGER NOT NULL DEFAULT 1,
+            section_count INTEGER NOT NULL DEFAULT 0,
+            table_count INTEGER NOT NULL DEFAULT 0,
+            total_rows INTEGER NOT NULL DEFAULT 0,
+            char_count INTEGER NOT NULL DEFAULT 0,
+            contains_injection_attempt INTEGER NOT NULL DEFAULT 0 CHECK (contains_injection_attempt IN (0, 1)),
+            summary_preview TEXT NOT NULL DEFAULT '',
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            uploaded_by TEXT NOT NULL DEFAULT 'admin',
+            created_at TEXT NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_ingested_files_project ON ingested_files(project_id, created_at DESC);",
+        "CREATE INDEX IF NOT EXISTS idx_ingested_files_work ON ingested_files(work_session_id, created_at DESC);",
+        "CREATE INDEX IF NOT EXISTS idx_ingested_files_sha ON ingested_files(sha256);",
+        """
+        CREATE TABLE IF NOT EXISTS ingested_file_sections (
+            id TEXT PRIMARY KEY,
+            file_id TEXT NOT NULL REFERENCES ingested_files(id) ON DELETE CASCADE,
+            section_index INTEGER NOT NULL,
+            locator TEXT NOT NULL DEFAULT '',
+            heading TEXT NOT NULL DEFAULT '',
+            content_text TEXT NOT NULL DEFAULT '',
+            char_count INTEGER NOT NULL DEFAULT 0,
+            sha256 TEXT NOT NULL,
+            UNIQUE (file_id, section_index)
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_ingested_sections_file ON ingested_file_sections(file_id, section_index);",
+        """
+        CREATE TABLE IF NOT EXISTS ingested_file_tables (
+            id TEXT PRIMARY KEY,
+            file_id TEXT NOT NULL REFERENCES ingested_files(id) ON DELETE CASCADE,
+            table_index INTEGER NOT NULL,
+            table_name TEXT NOT NULL DEFAULT '',
+            columns_json TEXT NOT NULL DEFAULT '[]',
+            rows_json TEXT NOT NULL DEFAULT '[]',
+            row_count INTEGER NOT NULL DEFAULT 0,
+            numeric_summary_json TEXT NOT NULL DEFAULT '{}',
+            UNIQUE (file_id, table_index)
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_ingested_tables_file ON ingested_file_tables(file_id, table_index);",
+        """
+        CREATE VIRTUAL TABLE IF NOT EXISTS ingested_files_fts USING fts5(
+            file_id UNINDEXED,
+            project_id UNINDEXED,
+            work_session_id UNINDEXED,
+            filename,
+            locator,
+            heading,
+            body_text
+        );
+        """,
+    ]),
 ]
 
 

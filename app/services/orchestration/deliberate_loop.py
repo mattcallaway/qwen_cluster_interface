@@ -1600,6 +1600,41 @@ def _verify_work_multifile_apply(pkt: Dict[str, Any], raw: Dict[str, Any], stage
     }
 
 
+def _verify_work_ingested_file_read(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_read_uploaded_file"
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "file_id_present", "passed": str(obs.get("file_id") or "").startswith("fil-")},
+        {"name": "sha256_recorded", "passed": len(str(obs.get("sha256") or "")) == 64},
+        {"name": "content_or_table_extracted", "passed": int(obs.get("section_count") or 0) >= 1 or int(obs.get("table_count") or 0) >= 1},
+        {"name": "directive_injection_scanned", "passed": "contains_injection_attempt" in obs},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
+def _verify_work_ingested_files_compare(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
+    obs = raw.get("observation_payload") or {}
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_compare_uploaded_files"
+    compared = obs.get("files_compared") or []
+    checks = [
+        {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "at_least_two_files_compared", "passed": isinstance(compared, list) and len(compared) >= 2},
+        {"name": "prose_or_tabular_comparison_computed", "passed": isinstance(obs.get("prose_comparison"), dict)},
+    ]
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "verification_method": "deterministic_tool_check",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": checks,
+    }
+
+
 REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, Any], Dict[str, Any]], Dict[str, Any]]] = {
     "verifier:quote_reconciliation_v1": _verify_quote_reconciliation,
     "verifier:option_constraint_comparison_v1": _verify_option_constraint_comparison,
@@ -1623,6 +1658,8 @@ REGISTERED_CONTROLLER_VERIFIERS: Dict[str, Callable[[Dict[str, Any], Dict[str, A
     "verifier:work_software_bundle_v1": _verify_work_software_bundle,
     "verifier:work_mutation_tdd_v1": _verify_work_mutation_tdd,
     "verifier:work_multifile_apply_v1": _verify_work_multifile_apply,
+    "verifier:work_ingested_file_read_v1": _verify_work_ingested_file_read,
+    "verifier:work_ingested_files_compare_v1": _verify_work_ingested_files_compare,
 }
 
 

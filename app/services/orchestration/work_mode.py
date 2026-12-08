@@ -367,6 +367,7 @@ def create_work_session(
     workspace_leases: Optional[Sequence[Dict[str, Any]]] = None,
     watched_urls: Optional[Sequence[str]] = None,
     structured_inputs: Optional[Dict[str, Any]] = None,
+    attached_file_ids: Optional[Sequence[str]] = None,
     explicit_dag: Optional[Dict[str, Any]] = None,
     use_model_planner: bool = False,
     max_dag_nodes: int = 16,
@@ -417,6 +418,15 @@ def create_work_session(
         if u_str not in clean_urls:
             clean_urls.append(u_str)
 
+    # 2b. Resolve any pre-ingested uploaded files before compiling the Compositional DAG
+    from app.services.orchestration import file_ingestion as file_ing_svc
+
+    clean_file_ids = [str(fid).strip() for fid in (attached_file_ids or []) if str(fid).strip()]
+    attached_files_meta: List[Dict[str, Any]] = [
+        file_ing_svc.get_ingested_file(fid, include_sections=False, include_tables=True, max_table_rows=5)
+        for fid in clean_file_ids
+    ]
+
     # 3. Compile Compositional DAG BEFORE creating project rows so invalid explicit graphs fail cleanly
     compiled = cdag.propose_compositional_dag(
         clean_obj,
@@ -424,6 +434,7 @@ def create_work_session(
         workspace_leases=prepared_leases,
         watched_urls=clean_urls,
         structured_inputs=structured_inputs,
+        attached_files=attached_files_meta,
         session_autonomy_tier=int(autonomy_tier),
         allow_web_access=bool(allow_web_access),
         allowed_domains=allowed_domains,
@@ -553,6 +564,13 @@ def create_work_session(
                 (new_id("wurl"), session_id, u, u[:120], now, now),
             )
 
+    if clean_file_ids:
+        file_ing_svc.attach_files_to_target(
+            clean_file_ids,
+            project_id=project_id,
+            work_session_id=session_id,
+        )
+
     registered_keys = _register_compiled_dag_contracts(project_id, run_id, compiled)
     wm.create_working_checkpoint(
         project_id,
@@ -671,6 +689,9 @@ def get_work_session(session_id: str) -> Dict[str, Any]:
     finally:
         c.close()
 
+    from app.services.orchestration import file_ingestion as file_ing_svc
+    ingested_files = file_ing_svc.list_ingested_files(work_session_id=session_id)
+
     compiled = jload(d.get("compiled_dag_json"), {})
     contracts = wm.list_task_contracts(d["project_id"])
     contracts_by_key = {tc["task_key"]: tc for tc in contracts}
@@ -741,6 +762,7 @@ def get_work_session(session_id: str) -> Dict[str, Any]:
         "watched_urls": url_rows,
         "linked_standing_watches": linked_watches,
         "linked_studio_runs": linked_studio_runs,
+        "ingested_files": ingested_files,
         "file_snapshots": snap_rows,
         "change_events": changes_out,
         "pending_approvals": pending_approvals,
@@ -1566,6 +1588,33 @@ def _run_single_dag_block(
                     lines.append(f"- **Command**: `{up_payload.get('argv')}` -> `rc={up_payload.get('returncode')}` (`cleanup_confirmed={up_payload.get('cleanup_confirmed')}`)")
                 elif "snapshot_id" in up_payload and "rel_path" in up_payload:
                     lines.append(f"- **Workspace File Written**: `{up_payload.get('rel_path')}` (`sha256:{str(up_payload.get('after_sha256'))[:16]}`, snapshot `{up_payload.get('snapshot_id')}`)")
+                elif up_payload.get("schema") == "qc.work_ingested_file.v1":
+                    lines.append(
+                        f"- **Uploaded File Read**: `{up_payload.get('original_filename')}` (`{up_payload.get('detected_format')}`, "
+                        f"`sha256:{str(up_payload.get('sha256') or '')[:16]}`, `{up_payload.get('section_count')}` section(s), "
+                        f"`{up_payload.get('table_count')}` table(s), `{up_payload.get('row_count')}` row(s))"
+                    )
+                    if up_payload.get("numeric_summary"):
+                        lines.append(f"- **Numeric Column Summary**: `{json.dumps(up_payload.get('numeric_summary'), sort_keys=True)}`")
+                    if up_payload.get("sanitized_text"):
+                        lines.append(f"- **Extracted Preview**: {str(up_payload.get('sanitized_text'))[:420]}")
+                elif up_payload.get("schema") == "qc.ingested_files_comparison.v1":
+                    fnames = [str(x.get("original_filename")) for x in (up_payload.get("files_compared") or [])]
+                    lines.append(f"- **Compared Files**: `{', '.join(fnames)}`")
+                    tcmp = up_payload.get("tabular_comparison")
+                    if isinstance(tcmp, dict):
+                        lines.append(
+                            f"- **Row Delta**: `{tcmp.get('row_count_delta')}` | **Common Columns**: `{tcmp.get('common_columns')}` | "
+                            f"**Numeric Deltas**: `{json.dumps(tcmp.get('numeric_column_deltas'), sort_keys=True)}`"
+                        )
+                        if tcmp.get("keyed_row_diff"):
+                            kd = tcmp["keyed_row_diff"]
+                            lines.append(
+                                f"- **Keyed Row Diff (`{kd.get('join_key_column')}`)**: "
+                                f"`+{kd.get('added_count')}` added, `-{kd.get('removed_count')}` removed, `{kd.get('modified_count')}` modified"
+                            )
+                    pcmp = up_payload.get("prose_comparison") or {}
+                    lines.append(f"- **Vocabulary Similarity**: `{pcmp.get('vocabulary_jaccard_similarity')}` | **Char Delta**: `{pcmp.get('char_count_delta')}`")
                 elif "file_count" in up_payload:
                     lines.append(f"- **Workspace Files Inspected**: `{up_payload.get('file_count')}`")
                 else:
@@ -1766,6 +1815,80 @@ def _run_single_dag_block(
             f"Atomically applied {applied['applied_count']} mutation-verified file(s) from Studio run '{s_run_id}' to '{lease_root}'.",
             "verified_artifact",
             json.dumps(applied, indent=2, sort_keys=True).encode("utf-8"),
+        )
+
+    if block_id == "read_ingested_file":
+        from app.services.orchestration import file_ingestion as file_ing_svc
+
+        fid = str(inputs["file_id"]).strip()
+        max_t_rows = int(inputs.get("max_table_rows") or 1000)
+        max_chars = int(inputs.get("max_chars") or 24000)
+        f_rec = file_ing_svc.get_ingested_file(
+            fid,
+            include_sections=True,
+            include_tables=True,
+            max_table_rows=max_t_rows,
+        )
+        t_idx = int(inputs.get("table_index") or 0)
+        tables_all = f_rec.get("tables") or []
+        primary_tbl = tables_all[t_idx] if 0 <= t_idx < len(tables_all) else (tables_all[0] if tables_all else None)
+        joined_txt = "\n\n".join(
+            f"[{s['locator']}] {s['heading']}\n{s['content_text']}"
+            for s in (f_rec.get("sections") or [])
+        )[:max_chars]
+
+        payload = {
+            "schema": "qc.work_ingested_file.v1",
+            "file_id": f_rec["id"],
+            "original_filename": f_rec["original_filename"],
+            "detected_format": f_rec["detected_format"],
+            "sha256": f_rec["sha256"],
+            "size_bytes": f_rec["size_bytes"],
+            "section_count": f_rec["section_count"],
+            "table_count": f_rec["table_count"],
+            "contains_injection_attempt": f_rec["contains_injection_attempt"],
+            "sanitized_text": joined_txt,
+            "columns": primary_tbl["columns"] if primary_tbl else [],
+            "rows": primary_tbl["rows"] if primary_tbl else [],
+            "row_count": primary_tbl["row_count"] if primary_tbl else 0,
+            "numeric_summary": primary_tbl["numeric_summary"] if primary_tbl else {},
+            "tables": [
+                {
+                    "table_name": t["table_name"],
+                    "columns": t["columns"],
+                    "row_count": t["row_count"],
+                    "numeric_summary": t["numeric_summary"],
+                }
+                for t in tables_all
+            ],
+        }
+        return (
+            payload,
+            (
+                f"Read uploaded {f_rec['detected_format']} file '{f_rec['original_filename']}' "
+                f"({f_rec['section_count']} section(s), {f_rec['table_count']} table(s), sha256={f_rec['sha256'][:12]})."
+            ),
+            "source_observation",
+            json.dumps(payload, indent=2, sort_keys=True, default=str).encode("utf-8"),
+        )
+
+    if block_id == "compare_ingested_files":
+        from app.services.orchestration import file_ingestion as file_ing_svc
+
+        raw_fids = inputs.get("file_ids")
+        if not isinstance(raw_fids, list) or len(raw_fids) < 2:
+            raise WorkModeError("compare_ingested_files requires 'file_ids' list with at least 2 uploaded file IDs.")
+        cmp_res = file_ing_svc.compare_ingested_files(
+            [str(x) for x in raw_fids],
+            focus_prompt=str(inputs.get("focus_prompt") or session["objective"]),
+            use_gpu_reasoning=bool(inputs.get("use_gpu_reasoning", False)),
+        )
+        fnames = ", ".join(str(x["original_filename"]) for x in cmp_res["files_compared"])
+        return (
+            cmp_res,
+            f"Compared {len(cmp_res['files_compared'])} uploaded files ({fnames}).",
+            "derived_result",
+            json.dumps(cmp_res, indent=2, sort_keys=True, default=str).encode("utf-8"),
         )
 
     raise WorkModeError(f"Unsupported compositional DAG block_id '{block_id}'.")

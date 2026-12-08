@@ -93,6 +93,7 @@ async def api_create_work_session(request: Request):
             workspace_leases=b.get("workspace_leases"),
             watched_urls=b.get("watched_urls"),
             structured_inputs=b.get("structured_inputs"),
+            attached_file_ids=b.get("attached_file_ids"),
             explicit_dag=b.get("explicit_dag"),
             use_model_planner=bool(b.get("use_model_planner", False)),
             max_dag_nodes=int(b.get("max_dag_nodes", 16)),
@@ -279,7 +280,35 @@ async def work_create_form(
             from urllib.parse import quote_plus
             return RedirectResponse(url=f"/work?error={quote_plus('Invalid explicit DAG JSON: ' + str(ve))}", status_code=303)
 
+    uploaded_payloads: List[Dict[str, Any]] = []
+    try:
+        form = await request.form()
+        for item in form.getlist("uploaded_files"):
+            if hasattr(item, "read") and getattr(item, "filename", None):
+                raw_b = await item.read()
+                if raw_b:
+                    uploaded_payloads.append({
+                        "filename": str(item.filename),
+                        "content_bytes": raw_b,
+                        "mime_type": str(getattr(item, "content_type", "") or "application/octet-stream"),
+                    })
+    except Exception:
+        pass
+
     def go():
+        from app.services.orchestration import file_ingestion as file_svc
+
+        ingested_ids: List[str] = []
+        for p in uploaded_payloads:
+            rec = file_svc.ingest_uploaded_file(
+                p["filename"],
+                p["content_bytes"],
+                mime_type=p["mime_type"],
+                actor=user,
+                bind_working_memory=False,
+            )
+            ingested_ids.append(rec["id"])
+
         sess = wm_work.create_work_session(
             title=title,
             objective=objective,
@@ -288,6 +317,7 @@ async def work_create_form(
             allow_web_access=(allow_web_access == "1"),
             workspace_leases=leases,
             watched_urls=urls,
+            attached_file_ids=ingested_ids,
             explicit_dag=explicit_dag,
             use_model_planner=(use_model_planner == "1"),
         )
@@ -426,3 +456,76 @@ async def work_toggle_pause_form(
     is_pause = (pause == "1")
     await run_in_threadpool(lambda: wm_work.set_work_session_pause(session_id, paused=is_pause, actor=user))
     return RedirectResponse(url=f"/work/{session_id}", status_code=303)
+
+
+@router.post("/work/{session_id}/upload")
+async def work_upload_files_form(
+    session_id: str,
+    request: Request,
+    csrf_token: str = Form(""),
+    replan_with_files: str = Form("1"),
+):
+    user = get_current_user(request)
+    if not user:
+        return RedirectResponse(url="/auth/login", status_code=303)
+    if not verify_csrf(request, csrf_token):
+        return RedirectResponse(url=f"/work/{session_id}?error=Invalid+CSRF+token", status_code=303)
+
+    form = await request.form()
+    payloads: List[Dict[str, Any]] = []
+    for item in form.getlist("uploaded_files"):
+        if hasattr(item, "read") and getattr(item, "filename", None):
+            raw_b = await item.read()
+            if raw_b:
+                payloads.append({
+                    "filename": str(item.filename),
+                    "content_bytes": raw_b,
+                    "mime_type": str(getattr(item, "content_type", "") or "application/octet-stream"),
+                })
+
+    from urllib.parse import quote_plus
+    if not payloads:
+        return RedirectResponse(url=f"/work/{session_id}?error=Please+select+at+least+one+file+to+upload", status_code=303)
+
+    def go():
+        from app.services.orchestration import file_ingestion as file_svc
+
+        sess = wm_work.get_work_session(session_id)
+        for p in payloads:
+            file_svc.ingest_uploaded_file(
+                p["filename"],
+                p["content_bytes"],
+                mime_type=p["mime_type"],
+                project_id=sess["project_id"],
+                work_session_id=session_id,
+                actor=user,
+                bind_working_memory=True,
+            )
+        if replan_with_files == "1" and int(sess["replan_count"]) < int(sess["max_replans"]):
+            all_files = [
+                file_svc.get_ingested_file(f["id"], include_sections=False, include_tables=True, max_table_rows=5)
+                for f in file_svc.list_ingested_files(work_session_id=session_id)
+            ]
+            new_dag = cdag.synthesize_heuristic_compositional_dag(
+                sess["objective"],
+                workspace_leases=sess["workspace_leases"],
+                watched_urls=[u["url"] for u in sess["watched_urls"]],
+                attached_files=all_files,
+                allow_web_access=sess["allow_web_access"],
+            )
+            wm_work.replan_work_session(
+                session_id,
+                updated_dag=new_dag,
+                actor=user,
+                reason=f"Attached {len(payloads)} uploaded file(s) to Work session",
+            )
+        return len(payloads)
+
+    try:
+        cnt = await run_in_threadpool(go)
+        return RedirectResponse(
+            url=f"/work/{session_id}?msg={quote_plus(f'Uploaded and indexed {cnt} file(s) into Working Memory.')}",
+            status_code=303,
+        )
+    except Exception as exc:
+        return RedirectResponse(url=f"/work/{session_id}?error={quote_plus(str(exc))}", status_code=303)

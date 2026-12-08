@@ -43,9 +43,13 @@ MAX_JSON_REQUEST_BYTES: int = MAX_BASE64_PAYLOAD_BYTES + MAX_JSON_FRAMING_BYTES 
 # 7. Maximum default body limit for all standard API endpoints: 10.0 MiB
 MAX_DEFAULT_BODY_BYTES: int = 10 * 1024 * 1024  # 10,485,760 bytes
 
-# Regex pattern for worker artifact ingestion endpoint
+# Regex pattern for worker artifact ingestion endpoint and user multi-format file upload endpoints
 _WORKER_ARTIFACT_PATTERN = re.compile(r"^/api/v1/worker/tasks/[^/]+/artifacts/?$", re.IGNORECASE)
 _GENERAL_ARTIFACT_PATTERN = re.compile(r"^/api/v1/artifacts.*$", re.IGNORECASE)
+_USER_FILE_UPLOAD_PATTERN = re.compile(
+    r"^(?:/api/v1/files/upload|/files/upload|/work/create|/work/[^/]+/upload|/projects/[^/]+/files/upload)$",
+    re.IGNORECASE,
+)
 
 
 class PayloadTooLargeError(Exception):
@@ -78,7 +82,8 @@ def resolve_request_limit(path: str, method: str, content_type: str) -> int:
     is_artifact_upload = bool(
         _WORKER_ARTIFACT_PATTERN.match(norm_path) or
         _WORKER_ARTIFACT_PATTERN.match(norm_path_with_slash) or
-        _GENERAL_ARTIFACT_PATTERN.match(norm_path)
+        _GENERAL_ARTIFACT_PATTERN.match(norm_path) or
+        _USER_FILE_UPLOAD_PATTERN.match(norm_path)
     )
     
     if is_artifact_upload:

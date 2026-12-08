@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}{{ file.original_filename }} - Files & Datasets{% endblock %}
+{% block page_title %}Ingested File: {{ file.original_filename }}{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:18px; flex-wrap:wrap;">
+  <div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+      <span class="badge badge-primary">{{ file.detected_format|upper }}</span>
+      <span class="badge badge-role">{{ (file.size_bytes / 1024)|round(1) }} KiB</span>
+      <span class="badge badge-primary">{{ file.section_count }} Section(s) &middot; {{ file.table_count }} Table(s) &middot; {{ file.total_rows }} Row(s)</span>
+      {% if file.contains_injection_attempt %}
+        <span class="badge badge-warning">Untrusted Directives Stripped</span>
+      {% else %}
+        <span class="badge badge-online">Untrusted-Doc Scan: Clean</span>
+      {% endif %}
+    </div>
+    <div style="font-size:0.8rem; color:var(--text-muted);">
+      File ID: <code>{{ file.id }}</code> &middot; SHA-256: <code>{{ file.sha256 }}</code>
+      {% if file.project_id %} &middot; Project: <a href="/projects/{{ file.project_id }}">{{ file.project_id }}</a>{% endif %}
+      {% if file.work_session_id %} &middot; Work Session: <a href="/work/{{ file.work_session_id }}">{{ file.work_session_id }}</a>{% endif %}
+    </div>
+  </div>
+
+  <div style="display:flex; gap:8px;">
+    <form action="/files/{{ file.id }}/delete" method="post" style="display:inline;" onsubmit="return confirm('Remove this ingested file record?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Delete Record</button>
+    </form>
+    <a href="/files" class="btn btn-secondary btn-sm">&larr; All Files</a>
+  </div>
+</div>
+
+{% if file.tables %}
+  {% for t in file.tables %}
+  <div class="card" style="padding:0; margin-bottom:18px;">
+    <div style="padding:12px 16px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <strong>Structured Table: <code>{{ t.table_name }}</code> ({{ t.row_count }} rows, {{ t.columns|length }} columns)</strong>
+      {% if t.rows_truncated %}
+      <span style="font-size:0.78rem; color:var(--text-muted);">Showing first {{ t.rows|length }} rows</span>
+      {% endif %}
+    </div>
+
+    {% if t.numeric_summary %}
+    <div style="padding:10px 16px; background:rgba(255,255,255,0.02); border-bottom:1px solid var(--border-color); font-size:0.8rem;">
+      <strong>64-Digit Decimal Column Summaries:</strong>
+      <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:4px;">
+        {% for col, st in t.numeric_summary.items() %}
+        <div>
+          <code>{{ col }}</code>: sum=<strong>{{ st.sum }}</strong>, mean={{ st.mean }}, min={{ st.min }}, max={{ st.max }} (n={{ st.numeric_count }})
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="table-container" style="max-height:380px; overflow:auto;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            {% for col in t.columns %}
+            <th>{{ col }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in t.rows %}
+          <tr>
+            {% for col in t.columns %}
+            <td style="font-size:0.8rem;">{{ row.get(col, '') }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+{% endif %}
+
+<div class="card">
+  <h3 style="font-size:0.98rem; font-weight:600; margin-bottom:12px;">Extracted Sections &amp; Provenance Locators ({{ file.sections|length }})</h3>
+  {% if file.sections %}
+    {% for s in file.sections %}
+    <div style="padding:12px; background:rgba(255,255,255,0.025); border-radius:6px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:6px;">
+        <div><span class="badge badge-primary">{{ s.locator }}</span> <strong style="margin-left:6px;">{{ s.heading }}</strong></div>
+        <span style="color:var(--text-muted);">{{ s.char_count }} chars &middot; sha256:{{ s.sha256[:12] }}</span>
+      </div>
+      <pre style="white-space:pre-wrap; font-family:monospace; font-size:0.8rem; max-height:320px; overflow-y:auto; margin:0;">{{ s.content_text }}</pre>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p style="font-size:0.84rem; color:var(--text-muted);">
+      No text sections extracted. {% if file.metadata and file.metadata.scan_notice %}{{ file.metadata.scan_notice }}{% endif %}
+    </p>
+  {% endif %}
+</div>
+{% endblock %}

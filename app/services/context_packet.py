@@ -224,6 +224,29 @@ def build_project_context_packet(
         "required": False,
     })
 
+    # Priority 4.5: Uploaded Files & Extracted Datasets (when attached to this project)
+    try:
+        from app.services.orchestration import file_ingestion as file_ing_svc
+
+        ing_char_budget = max(1200, min(10_000, int(token_budget) * 2))
+        ing_ctx = file_ing_svc.query_ingested_files_context(
+            project_id=project_id,
+            query=(search_query or user_instruction or "").strip(),
+            char_budget=ing_char_budget,
+        )
+        if ing_ctx.get("file_count", 0) > 0 and ing_ctx.get("rendered_context"):
+            ing_content = ing_ctx["rendered_context"]
+            sections.append({
+                "name": "Uploaded Files & Datasets",
+                "priority": 4.5,
+                "trust_level": "untrusted_document_evidence",
+                "content": ing_content,
+                "tokens": estimate_tokens(ing_content),
+                "required": False,
+            })
+    except Exception:
+        pass
+
     # Priority 5: Active Work State (Tasks & Dependencies)
     stage_tasks = [t for t in all_tasks if (target_stage and t.get("stage_id") == target_stage["id"])]
     if not stage_tasks:

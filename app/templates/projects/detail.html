@@ -31,7 +31,10 @@
       <span class="badge badge-role">{{ project.priority }} priority</span></h2>
     <div style="font-size:0.75rem; color:var(--text-muted); font-family:var(--font-mono);">{{ project.id }}</div>
   </div>
-  <div style="display:flex; gap:8px;">
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <a id="open-files-btn" href="/files?project_id={{ project.id }}" class="btn btn-sm btn-secondary">
+      📂 Files &amp; Datasets ({{ (project_ingested_files or [])|length }})
+    </a>
     <a id="open-orchestrator-btn" href="/projects/{{ project.id }}/orchestrator" class="btn btn-sm btn-primary">Orchestrator</a>
     <a id="open-research-btn" href="/projects/{{ project.id }}/research" class="btn btn-sm btn-primary" style="background:#4f46e5;">🌐 Research Engine</a>
     <a id="inspect-context-btn" href="/projects/{{ project.id }}/context-packet" class="btn btn-sm btn-secondary" target="_blank">

@@ -28,7 +28,7 @@
 
 <details class="card" id="new-work-session" style="margin-bottom:20px;" {% if not sessions %}open{% endif %}>
   <summary style="cursor:pointer; font-weight:600;">Launch New Work Project</summary>
-  <form action="/work/create" method="post" style="margin-top:16px;">
+  <form action="/work/create" method="post" enctype="multipart/form-data" style="margin-top:16px;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
     <div style="display:grid; grid-template-columns:2fr 1fr; gap:14px;">
@@ -63,6 +63,15 @@
           <option value="read_write" selected>Read + Snapshotted Write</option>
           <option value="read_only">Read-Only</option>
         </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="wk_files">Upload Project Files &amp; Datasets into Working Memory (optional, multi-select)</label>
+      <input class="form-control" type="file" id="wk_files" name="uploaded_files" multiple
+             accept=".csv,.tsv,.xlsx,.xls,.docx,.doc,.rtf,.odt,.pdf,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.md,.txt,.log,.py,.js,.ts,.sql,.toml,.ini,.css,.sh">
+      <div style="font-size:0.77rem; color:var(--text-muted); margin-top:4px;">
+        Supports <code>.csv</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.docx</code>, <code>.doc</code>, <code>.rtf</code>, <code>.odt</code>, <code>.pdf</code>, <code>.json</code>, <code>.yaml</code>, <code>.html</code>, <code>.md</code>, <code>.txt</code> &amp; code files. Uploaded spreadsheets/documents automatically wire into the DAG &amp; Working Memory!
       </div>
     </div>
 

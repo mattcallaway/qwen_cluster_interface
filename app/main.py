@@ -25,6 +25,7 @@ from app.routes import (
     work,
     watches,
     studio,
+    files,
     settings as settings_route
 )
 
@@ -118,6 +119,7 @@ app.include_router(deliverables.router)
 app.include_router(work.router)
 app.include_router(watches.router)
 app.include_router(studio.router)
+app.include_router(files.router)
 app.include_router(settings_route.router)
 
 import os
