@@ -310,6 +310,25 @@ def test_no_host_execution_when_qwen_laptop_unreachable(tmp_path: Path):
         studio_svc.verify_studio_run(run["id"], sandbox_transport=local_double, allow_uncontained_test_double=False)
 
 
+def test_localsystem_ssh_key_resolution_via_qwen_collective_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    fake_systemprofile = tmp_path / "systemprofile"
+    fake_systemprofile.mkdir()
+    fake_operator_home = tmp_path / "OperatorUser"
+    ssh_dir = fake_operator_home / ".ssh"
+    ssh_dir.mkdir(parents=True)
+    key_file = ssh_dir / "id_ed25519"
+    key_file.write_text("dummy-public-placeholder", encoding="utf-8")
+    op_data_dir = fake_operator_home / ".qwen-collective" / "data"
+    op_data_dir.mkdir(parents=True)
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_systemprofile))
+    monkeypatch.setattr(settings, "data_dir", op_data_dir)
+    monkeypatch.delenv("QC_SANDBOX_SSH_KEY_PATH", raising=False)
+
+    resolved = studio_svc.resolve_sandbox_ssh_key_path()
+    assert resolved == key_file
+
+
 # ---------------------------------------------------------------------------
 # 5. Compositional DAG Port Type-Safety & `/studio` HTTP API + UI Routes
 # ---------------------------------------------------------------------------

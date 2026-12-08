@@ -794,14 +794,41 @@ _orig_exit(0)
 """
 
 
+def resolve_sandbox_ssh_key_path() -> Optional[Path]:
+    """Resolve the operator's SSH Ed25519 key across interactive sessions and Windows `LocalSystem` service runs."""
+    from app.config import settings
+
+    candidates: List[Path] = []
+    explicit = os.getenv("QC_SANDBOX_SSH_KEY_PATH", "").strip()
+    if explicit:
+        candidates.append(Path(os.path.expandvars(os.path.expanduser(explicit))))
+    candidates.append(Path.home() / ".ssh" / "id_ed25519")
+    try:
+        data_p = Path(settings.data_dir).resolve()
+        # When running as Windows LocalSystem service, settings.data_dir is <user_home>/.qwen-collective/data
+        for anc in data_p.parents:
+            if anc.name.lower() == ".qwen-collective" and anc.parent != anc:
+                candidates.append(anc.parent / ".ssh" / "id_ed25519")
+                break
+    except Exception:
+        pass
+    for c in candidates:
+        try:
+            if c.is_file():
+                return c
+        except OSError:
+            continue
+    return None
+
+
 def probe_qwen_laptop_sandbox_ready(
     host: str = DEFAULT_QWEN_LAPTOP_HOST,
     port: int = 22,
     timeout_seconds: float = 2.5,
 ) -> Dict[str, Any]:
     """Check whether `qwen-laptop`'s SSH sandbox endpoint and key are reachable without hanging."""
-    key_path = Path.home() / ".ssh" / "id_ed25519"
-    if not key_path.is_file():
+    key_path = resolve_sandbox_ssh_key_path()
+    if key_path is None:
         return {"ready": False, "host": host, "reason": "ssh_key_missing"}
     try:
         with socket.create_connection((host, int(port)), timeout=timeout_seconds):
@@ -854,7 +881,12 @@ def execute_multifile_mutation_tdd_grant(
                 "filesystem_and_network_containment": False,
                 "reason": f"qwen-laptop sandbox ({sandbox_host}) unavailable: {probe.get('reason')}. Uncontained host execution is prohibited.",
             }
-        transport = prv.make_laptop_ssh_verifier_transport(host=sandbox_host, user=sandbox_user)
+        resolved_key = resolve_sandbox_ssh_key_path()
+        transport = prv.make_laptop_ssh_verifier_transport(
+            host=sandbox_host,
+            user=sandbox_user,
+            key_filename=str(resolved_key) if resolved_key else None,
+        )
         is_real_linux = True
         backend_label = "qwen_laptop_root_image"
 

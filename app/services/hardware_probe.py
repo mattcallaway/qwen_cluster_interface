@@ -179,12 +179,21 @@ def probe_remote_ssh(host: str, username: str, key_path: Optional[str] = None, p
         except Exception:
             pass
     else:
-        user_known_hosts = Path.home() / ".ssh" / "known_hosts"
-        if user_known_hosts.exists():
-            try:
-                client.load_host_keys(str(user_known_hosts))
-            except Exception:
-                pass
+        from app.config import settings
+        kh_candidates = [Path.home() / ".ssh" / "known_hosts"]
+        try:
+            for anc in Path(settings.data_dir).resolve().parents:
+                if anc.name.lower() == ".qwen-collective" and anc.parent != anc:
+                    kh_candidates.append(anc.parent / ".ssh" / "known_hosts")
+                    break
+        except Exception:
+            pass
+        for user_known_hosts in kh_candidates:
+            if user_known_hosts.exists():
+                try:
+                    client.load_host_keys(str(user_known_hosts))
+                except Exception:
+                    pass
     
     try:
         kwargs: Dict[str, Any] = {
@@ -201,6 +210,15 @@ def probe_remote_ssh(host: str, username: str, key_path: Optional[str] = None, p
             if not expanded_key.exists():
                 return {"success": False, "error": f"SSH private key file not found at path: {expanded_key}"}
             kwargs["key_filename"] = str(expanded_key)
+        elif not (Path.home() / ".ssh" / "id_ed25519").is_file():
+            from app.config import settings
+            try:
+                for anc in Path(settings.data_dir).resolve().parents:
+                    if anc.name.lower() == ".qwen-collective" and (anc.parent / ".ssh" / "id_ed25519").is_file():
+                        kwargs["key_filename"] = str(anc.parent / ".ssh" / "id_ed25519")
+                        break
+            except Exception:
+                pass
             
         client.connect(**kwargs)
         

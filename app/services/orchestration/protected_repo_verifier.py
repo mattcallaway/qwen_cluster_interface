@@ -1365,7 +1365,7 @@ def make_local_blackbox_isolated_transport(
 
 
 REMOTE_LINUX_VERIFIER_DRIVER = r"""
-import datetime, hashlib, json, os, pathlib, select, shutil, signal, subprocess, sys, threading, time, types
+import datetime, fcntl, hashlib, json, os, pathlib, select, shutil, signal, subprocess, sys, threading, time, types
 
 try:
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -1423,6 +1423,11 @@ def _watch_ssh_stdout_pipe():
 
 watch_thread = threading.Thread(target=_watch_ssh_stdout_pipe, daemon=True)
 watch_thread.start()
+
+# Serialize concurrent remote verifier grants so one finishing batch never unlinks
+# /etc/qwen-sandbox/test-host.json while another batch is mid-execution.
+_lock_file = open("/run/qwen-sandbox-verifier.lock", "w")
+fcntl.flock(_lock_file.fileno(), fcntl.LOCK_EX)
 
 policy_dir = pathlib.Path("/etc/qwen-sandbox")
 policy_dir.mkdir(mode=0o755, exist_ok=True)
@@ -1523,6 +1528,11 @@ finally:
     try:
         subprocess.run(["/usr/bin/systemctl", "stop", f"qc-verifier-cleanup-{nonce[:16]}.service"], check=False)
         subprocess.run(["/usr/bin/systemctl", "reset-failed"], check=False)
+    except Exception:
+        pass
+    try:
+        fcntl.flock(_lock_file.fileno(), fcntl.LOCK_UN)
+        _lock_file.close()
     except Exception:
         pass
 
