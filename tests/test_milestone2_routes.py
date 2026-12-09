@@ -85,13 +85,19 @@ def test_deliverable_routes_full_flow(client, active_project_setup):
     assert "Audit Report Deliverable" in page_resp.text
     assert "Submit for Review" in page_resp.text
 
-    # 3. Submit deliverable via HTTP
+    # 3. Submit deliverable via HTTP with verified backing artifact
+    from app.services.artifacts import artifact_service
+    route_art = artifact_service.register_artifact(
+        name="audit_2026.md",
+        data=b"# Audit Report 2026",
+        project_id=pid,
+    )
     token = _csrf(client, f"/projects/{pid}?tab=deliverables")
     resp2 = client.post(
         f"/projects/{pid}/deliverables/{did}/submit",
         data={
             "csrf_token": token,
-            "artifact_references": "reports/audit_2026.pdf",
+            "artifact_references": f"{route_art['id']}, reports/audit_2026.pdf",
             "verification_results": "Static check clean"
         },
         follow_redirects=False
@@ -250,8 +256,14 @@ def test_stage_advance_route(client, active_project_setup):
     ts.approve_task(t["id"])
     ts.record_task_execution(t["id"], "completed", "admin", "Attempted", "Done")
 
+    from app.services.artifacts import artifact_service
+    gate_art = artifact_service.register_artifact(
+        name="gate_deliv.md",
+        data=b"# Gate Deliverable",
+        project_id=pid,
+    )
     d = ds.create_deliverable(pid, "Gate Deliv", "document", "admin", stage_id=s1)
-    ds.submit_deliverable(d["id"], "admin", "art:1", "verified")
+    ds.submit_deliverable(d["id"], "admin", gate_art["id"], "verified")
     ds.review_deliverable(d["id"], "accepted", "admin", "Accepted")
 
     # Now advance via route succeeds!

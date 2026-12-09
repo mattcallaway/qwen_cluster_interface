@@ -114,7 +114,13 @@ def test_deliverable_outcome_evaluation(active_project):
         stage_id=stage_id,
         acceptance_criteria="P99 latency under 200ms"
     )
-    deliv_svc.submit_deliverable(deliv["id"], user="admin", artifact_references="git:commit-1234", verification_results="All tests pass")
+    from app.services.artifacts import artifact_service
+    perf_art = artifact_service.register_artifact(
+        name="perf_engine.py",
+        data=b"def stream(): return True\n",
+        project_id=pid,
+    )
+    deliv_svc.submit_deliverable(deliv["id"], user="admin", artifact_references=f"{perf_art['id']}, git:commit-1234", verification_results="All tests pass")
     deliv_svc.review_deliverable(deliv["id"], new_status="accepted", reviewer="admin", rationale="Verified benchmarks and accepted.")
 
     # Record outcome evaluation
@@ -156,7 +162,13 @@ def test_generate_and_publish_project_retrospective(active_project):
         stage_id=stage_id,
         acceptance_criteria="All specs complete"
     )
-    deliv_svc.submit_deliverable(deliv["id"], user="admin", artifact_references="doc:release-notes-v1")
+    from app.services.artifacts import artifact_service
+    rel_art = artifact_service.register_artifact(
+        name="release-notes-v1.md",
+        data=b"# Production Release Bundle v1",
+        project_id=pid,
+    )
+    deliv_svc.submit_deliverable(deliv["id"], user="admin", artifact_references=f"{rel_art['id']}, doc:release-notes-v1")
     deliv_svc.review_deliverable(deliv["id"], new_status="accepted", reviewer="admin", rationale="Accepted release docs.")
 
     # 1. Synthesize draft retrospective

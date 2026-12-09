@@ -319,27 +319,45 @@ def test_non_telemetry_project_report_assembly_and_evaluation():
         {"key": "t2", "node": "desktop-worker-01", "attempts": 1, "kind": "model_output"},
     ]
 
-    # Assemble report
+    # Record native provenance for the assembled report before evaluating acceptance
+    from certification_fixtures import recorded_native_outputs
+    from app.services.artifacts import artifact_service
+
+    pid_iso, run_iso, tested_iso = recorded_native_outputs(
+        {"deliverables": [{"key": "final_report", "name": title, "produced_by": "t1"}]},
+        {"objective": "Avoid detection as a bot when interacting with web services."},
+        inference=True,
+    )
     rep = reporting.assemble_project_report(
-        mock_run, title, results, provenance,
+        run_iso, title, results, provenance,
         objective="Avoid detection as a bot when interacting with web services."
     )
-
     md = rep["markdown"]
     assert "# Don't Look Sketchy Final Report" in md
     assert "## Objective" in md
     assert "## AI-generated summary" in md
     assert "AI-generated, unverified" in md
     assert "## Provenance" in md
-    # Must NOT have empty measured telemetry table claiming qc.health.v1
     assert "## Measured telemetry" not in md, "Non-telemetry project must not have measured telemetry section"
 
-    # Evaluate report with adapted evaluator
+    artifact_service.create_artifact_version(
+        tested_iso[0]["evidence_satisfied"][0]["id"],
+        md.encode("utf-8"),
+        run_id=run_iso["id"],
+    )
+
+    # Evaluate report with adapted evaluator + recorded native provenance
     has_telemetry = any(v.get("kind") == "worker_telemetry" for v in results.values())
     has_ai = any(v.get("kind") == "model_output" for v in results.values())
     has_data = any(v.get("kind") in ("worker_telemetry", "model_output", "controller_generated") for v in results.values())
 
-    ev = evaluator.evaluate_report(md, has_telemetry=has_telemetry, has_ai=has_ai)
+    ev = evaluator.evaluate_report(
+        md,
+        has_telemetry=has_telemetry,
+        has_ai=has_ai,
+        project_id=pid_iso,
+        run_id=run_iso["id"],
+    )
     ev["checks"].append({
         "name": "has_valid_inputs",
         "passed": has_data,

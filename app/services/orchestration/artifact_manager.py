@@ -72,6 +72,21 @@ def _insert(run_id: Optional[str], project_id: str, task_id: Optional[str], orch
                        WHERE id = ?""",
                     (run_id, project_id, task_id, orch_task_id, worker_id, len(data),
                      computed_sha, cas_hash, producer_attempt, provenance, now_iso(), aid))
+                c.execute(
+                    """UPDATE artifacts
+                       SET origin_run_id = COALESCE(?, origin_run_id),
+                           origin_project_id = ?,
+                           origin_task_id = COALESCE(?, origin_task_id),
+                           origin_worker_id = COALESCE(?, origin_worker_id),
+                           size_bytes = ?,
+                           checksum_sha256 = ?,
+                           cas_hash = COALESCE(?, cas_hash),
+                           producer_attempt = ?,
+                           status = 'available',
+                           updated_at = ?
+                       WHERE id = ?""",
+                    (run_id, project_id, task_id, worker_id, len(data),
+                     computed_sha, cas_hash, producer_attempt, now_iso(), aid))
                 return aid
             return None
     if run_id:

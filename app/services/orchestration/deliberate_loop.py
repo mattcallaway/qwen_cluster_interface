@@ -2392,6 +2392,8 @@ def run_action_selection_benchmark() -> Dict[str, Any]:
 def advance_deliberate_project(
     project_id: str,
     *,
+    run_id: Optional[str] = None,
+    actor: str = "operator",
     max_steps: int = 5,
     use_live_worker: bool = True,
     preferred_model: str = "qwen2.5:3b",

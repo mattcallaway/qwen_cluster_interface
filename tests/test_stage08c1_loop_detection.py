@@ -495,6 +495,8 @@ def test_diagnostics_api_surfaces_loop_details(api_client):
         )
     loop_detection.detector.record_heartbeat(task_id, now.isoformat())
 
+    from app.auth import create_session_token
+    api_client.cookies.set("qc_session", create_session_token("admin"))
     resp = api_client.get("/api/v1/system/diagnostics")
     assert resp.status_code == 200
     data = resp.json()

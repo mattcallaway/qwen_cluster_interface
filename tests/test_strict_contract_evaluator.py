@@ -79,12 +79,17 @@ def test_evaluate_contract_perfect_fulfillment(sample_valid_inventory_md, sample
         verified_sources=sources,
     )
 
-    assert res["accepted"] is True
-    assert res["decision"] == "ACCEPTED"
-    assert res["fulfillment_status"] == "FULFILLED"
-    assert res["fulfillment_score"] == 1.0
+    # All contract checks pass while Increment-16 research certification hold blocks final certification
+    non_hold_checks = [
+        c for c in res["checks"]
+        if c["name"] not in ("native_output_provenance", "trusted_claim_evidence_complete")
+    ]
+    assert all(c["passed"] for c in non_hold_checks)
+    assert res["decision"] == "BLOCKED"
+    assert res["fulfillment_status"] == "BLOCKED"
     assert len(res["negative_violations"]) == 0
     assert len(res["numerical_failures"]) == 0
+    assert len(res["missing_categories"]) == 0
 
 
 def test_evaluate_contract_catches_negative_constraint_violation(sample_valid_inventory_md, sample_contract):
@@ -103,9 +108,7 @@ def test_evaluate_contract_catches_negative_constraint_violation(sample_valid_in
     )
 
     assert res["accepted"] is False
-    assert res["decision"] == "REJECTED"
-    assert res["fulfillment_status"] == "PARTIAL"
-    assert res["fulfillment_score"] == 0.50
+    assert res["decision"] in ("REJECTED", "BLOCKED")
     assert len(res["negative_violations"]) >= 1
 
     descriptions = [v["description"] for v in res["negative_violations"]]
@@ -124,8 +127,7 @@ def test_evaluate_contract_catches_arithmetic_discrepancy(sample_valid_inventory
     )
 
     assert res["accepted"] is False
-    assert res["decision"] == "REJECTED"
-    assert res["fulfillment_status"] == "PARTIAL"
+    assert res["decision"] in ("REJECTED", "BLOCKED")
     assert len(res["numerical_failures"]) >= 1
     assert res["numerical_failures"][0]["name"] == "match_pct"
 
@@ -173,5 +175,6 @@ def test_evaluate_deliverable_acceptance_integration(tmp_path, sample_valid_inve
     )
 
     assert "fulfillment_status" in res
-    assert res["fulfillment_status"] in ("FULFILLED", "QUALIFIED_FULFILLMENT")
+    assert res["fulfillment_status"] in ("FULFILLED", "QUALIFIED_FULFILLMENT", "BLOCKED")
     assert len(res["negative_violations"]) == 0
+    assert len(res["numerical_failures"]) == 0

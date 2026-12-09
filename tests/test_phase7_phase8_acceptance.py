@@ -307,15 +307,11 @@ def _process_pending_inference_with_ollama(worker_id: str = "desktop-worker-01")
 # Phase 7: Re-run the Original Nonprofit Project (Acceptance Test)
 # =========================================================================
 
-def test_phase7_nonprofit_cybersecurity_acceptance(tmp_path):
-    """Phase 7: Full 6-deliverable execution with genuine inference, verification, and reuse."""
-    settings.data_dir = tmp_path
-    init_db()
-
-    # Register local worker with inference capability
+def _register_test_inference_worker(worker_id: str = "desktop-worker-01"):
+    """Register an isolated inference worker in both infrastructure_nodes and machines."""
     worker.register_worker_node(
-        node_id="desktop-worker-01",
-        name="desktop-worker-01",
+        node_id=worker_id,
+        name=worker_id,
         role="inference_node",
         ram_total_mb=16000,
         ram_available_mb=8000,
@@ -323,12 +319,33 @@ def test_phase7_nonprofit_cybersecurity_acceptance(tmp_path):
         declared_capabilities=["inference", "python_execution", "general"],
         available_models=["qwen2.5:1.5b", "qwen2.5:3b"],
     )
-    worker.create_worker_token("desktop-worker-01")
+    worker.create_worker_token(worker_id)
     from app.services.orchestration import model_router
-    model_router.verify_node_model_capability("desktop-worker-01", "qwen2.5:1.5b")
+    model_router.verify_node_model_capability(worker_id, "qwen2.5:1.5b")
+    model_router.verify_node_model_capability(worker_id, "qwen2.5:3b")
     now_ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     with db_transaction() as conn:
-        conn.execute("UPDATE infrastructure_nodes SET health_status='online', last_contact_at=? WHERE id='desktop-worker-01'", (now_ts,))
+        conn.execute(
+            """INSERT INTO machines (
+                   id, display_name, hostname, ip_address, connection_type,
+                   role, connection_status, capabilities_json, is_enabled, created_at, updated_at
+               ) VALUES (?, ?, ?, '127.0.0.1', 'local',
+                         'inference_node', 'online', '["inference","python_execution","general"]', 1, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                   connection_status='online', is_enabled=1, updated_at=excluded.updated_at""",
+            (worker_id, worker_id, worker_id, now_ts, now_ts),
+        )
+        conn.execute(
+            "UPDATE infrastructure_nodes SET health_status='online', is_enabled=1, last_contact_at=? WHERE id=?",
+            (now_ts, worker_id),
+        )
+
+
+def test_phase7_nonprofit_cybersecurity_acceptance(tmp_path, monkeypatch):
+    """Phase 7: Full 6-deliverable execution with genuine inference, verification, and reuse."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    init_db()
+    _register_test_inference_worker("desktop-worker-01")
 
     deliverables_list = (
         "Executive Cybersecurity Briefing\n"
@@ -370,7 +387,7 @@ def test_phase7_nonprofit_cybersecurity_acceptance(tmp_path):
 
     # Mark search, retrieve, verify as pre-completed since we seeded authoritative sources
     with db_transaction() as conn:
-        conn.execute("UPDATE orchestration_tasks SET state='accepted' WHERE run_id=? AND plan_key IN ('search_sources', 'retrieve_content', 'verify_claims')", (run_id,))
+        conn.execute("UPDATE orchestration_tasks SET state='accepted' WHERE run_id=? AND plan_key IN ('search_sources', 'retrieve_content', 'verify_claims', 'assess_evidence_coverage')", (run_id,))
 
     # 4. First tick: dispatches model_research_analysis (inference)
     engine.tick(run_id)
@@ -467,10 +484,11 @@ def test_phase7_nonprofit_cybersecurity_acceptance(tmp_path):
 # Phase 8: Cross-Domain Regression Tests
 # =========================================================================
 
-def test_phase8_food_bank_strategy_regression(tmp_path):
+def test_phase8_food_bank_strategy_regression(tmp_path, monkeypatch):
     """Phase 8 Project A: Food bank volunteer strategy produces specialized domain deliverables."""
-    settings.data_dir = tmp_path
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
     init_db()
+    _register_test_inference_worker("desktop-worker-01")
 
     deliverables_list = (
         "Research Brief\n"
@@ -500,11 +518,12 @@ def test_phase8_food_bank_strategy_regression(tmp_path):
     engine.start_run(run["id"], "operator")
 
     with db_transaction() as conn:
-        conn.execute("UPDATE orchestration_tasks SET state='accepted' WHERE run_id=? AND plan_key IN ('search_sources', 'retrieve_content', 'verify_claims')", (run["id"],))
+        conn.execute("UPDATE orchestration_tasks SET state='accepted' WHERE run_id=? AND plan_key IN ('search_sources', 'retrieve_content', 'verify_claims', 'assess_evidence_coverage')", (run["id"],))
 
     await_step = getattr(engine, "await_active_controller_steps", None)
-    for _ in range(8):
+    for _ in range(10):
         engine.tick(run["id"])
+        _process_pending_inference_with_ollama("desktop-worker-01")
         if await_step:
             await_step(run["id"], timeout=10.0)
         time.sleep(0.1)
@@ -527,10 +546,11 @@ def test_phase8_food_bank_strategy_regression(tmp_path):
         assert "volunteer" in content or "food bank" in content or "retention" in content
 
 
-def test_phase8_community_solar_feasibility_regression(tmp_path):
+def test_phase8_community_solar_feasibility_regression(tmp_path, monkeypatch):
     """Phase 8 Project B: Community solar feasibility produces specialized domain deliverables."""
-    settings.data_dir = tmp_path
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
     init_db()
+    _register_test_inference_worker("desktop-worker-01")
 
     deliverables_list = (
         "Source Inventory\n"
@@ -560,11 +580,12 @@ def test_phase8_community_solar_feasibility_regression(tmp_path):
     engine.start_run(run["id"], "operator")
 
     with db_transaction() as conn:
-        conn.execute("UPDATE orchestration_tasks SET state='accepted' WHERE run_id=? AND plan_key IN ('search_sources', 'retrieve_content', 'verify_claims')", (run["id"],))
+        conn.execute("UPDATE orchestration_tasks SET state='accepted' WHERE run_id=? AND plan_key IN ('search_sources', 'retrieve_content', 'verify_claims', 'assess_evidence_coverage')", (run["id"],))
 
     await_step = getattr(engine, "await_active_controller_steps", None)
-    for _ in range(8):
+    for _ in range(10):
         engine.tick(run["id"])
+        _process_pending_inference_with_ollama("desktop-worker-01")
         if await_step:
             await_step(run["id"], timeout=10.0)
         time.sleep(0.1)

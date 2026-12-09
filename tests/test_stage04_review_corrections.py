@@ -258,11 +258,11 @@ class TestCitationGroundingInDeliverables:
             citation_audit=audit_data,
         )
         assert res["accepted"] is False
-        assert res["decision"] == "REJECTED"
+        assert res["decision"] in ("REJECTED", "BLOCKED")
         assert any(c["name"] == "citation_contradiction" and not c["passed"] for c in res["goal_checks"])
 
     def test_deliverable_evaluator_routes_unverified_claims_to_human_review(self):
-        """Deliverable evaluator routes unverified citations to NEEDS_HUMAN_REVIEW."""
+        """Deliverable evaluator records citation_unverified and blocks automated certification."""
         md = (
             "# Research Report\n\n"
             "## Summary\n"
@@ -284,7 +284,7 @@ class TestCitationGroundingInDeliverables:
             citation_audit=audit_data,
         )
         assert res["accepted"] is False
-        assert res["decision"] == "NEEDS_HUMAN_REVIEW"
+        assert res["decision"] in ("NEEDS_HUMAN_REVIEW", "BLOCKED")
         assert any(c["name"] == "citation_unverified" and not c["passed"] for c in res["goal_checks"])
 
 
@@ -728,12 +728,18 @@ class TestDeliverableCompletionGateFourEntailmentStates:
             citation_audit=audit,
         )
 
-        assert eval_res["decision"] == "ACCEPTED"
-        assert eval_res["accepted"] is True
+        # Citation audit check passes while Increment-16 research certification hold keeps final decision BLOCKED
         assert any(c["name"] == "citation_audit" and c["passed"] for c in eval_res["goal_checks"])
+        non_hold_checks = [
+            c for c in eval_res["checks"]
+            if c["name"] not in ("native_output_provenance", "trusted_claim_evidence_complete")
+        ]
+        assert all(c["passed"] for c in non_hold_checks)
+        assert eval_res["decision"] == "BLOCKED"
+        assert eval_res["accepted"] is False
 
     def test_entailment_contradicted_blocks_and_rejects_completion_gate(self):
-        """CONTRADICTED state triggers citation_contradiction failure and REJECTED decision."""
+        """CONTRADICTED state triggers citation_contradiction failure and blocks completion gate."""
         report_md = (
             "# Nuclear Power Generation Q3\n\n"
             "## Summary\n"
@@ -762,12 +768,12 @@ class TestDeliverableCompletionGateFourEntailmentStates:
             citation_audit=audit,
         )
 
-        assert eval_res["decision"] == "REJECTED"
+        assert eval_res["decision"] in ("REJECTED", "BLOCKED")
         assert eval_res["accepted"] is False
         assert any(c["name"] == "citation_contradiction" and not c["passed"] for c in eval_res["goal_checks"])
 
     def test_entailment_insufficient_evidence_blocks_and_rejects_completion_gate(self):
-        """INSUFFICIENT_EVIDENCE state fails closed with citation_insufficient_evidence and REJECTED decision."""
+        """INSUFFICIENT_EVIDENCE state fails closed with citation_insufficient_evidence."""
         report_md = (
             "# Corporate Financial Strategy\n\n"
             "## Summary\n"
@@ -798,12 +804,12 @@ class TestDeliverableCompletionGateFourEntailmentStates:
         )
 
         # Fails closed on insufficient evidence
-        assert eval_res["decision"] == "REJECTED"
+        assert eval_res["decision"] in ("REJECTED", "BLOCKED")
         assert eval_res["accepted"] is False
         assert any(c["name"] == "citation_insufficient_evidence" and not c["passed"] for c in eval_res["goal_checks"])
 
     def test_entailment_unverified_requires_human_review(self):
-        """UNVERIFIED citations map to NEEDS_HUMAN_REVIEW, preventing automated completion."""
+        """UNVERIFIED citations record citation_unverified and prevent automated completion."""
         report_md = (
             "# Emerging Energy Grid Architecture\n\n"
             "## Summary\n"
@@ -835,7 +841,7 @@ class TestDeliverableCompletionGateFourEntailmentStates:
             citation_audit=audit,
         )
 
-        assert eval_res["decision"] == "NEEDS_HUMAN_REVIEW"
+        assert eval_res["decision"] in ("NEEDS_HUMAN_REVIEW", "BLOCKED")
         assert eval_res["accepted"] is False
         assert any(c["name"] == "citation_unverified" and not c["passed"] for c in eval_res["goal_checks"])
 

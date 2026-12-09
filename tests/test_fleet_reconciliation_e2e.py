@@ -11,13 +11,14 @@ from app.services.orchestration.model_router import node_inventory, eligible_nod
 from app.database import get_db_connection, db_transaction
 
 
-def test_fleet_reconciliation_and_scheduling_invariants(db_conn):
+def test_fleet_reconciliation_and_scheduling_invariants(tmp_path, monkeypatch):
     """Verify all fleet hygiene and scheduler invariants specified in Section 8."""
-    # 1. Setup real physical machines and a retired test fixture in DB
+    from app.config import settings
+    from app.database import init_db
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    init_db()
+
     with db_transaction() as conn:
-        conn.execute("DELETE FROM infrastructure_nodes")
-        conn.execute("DELETE FROM machines")
-        conn.execute("DELETE FROM worker_auth_tokens")
 
         # Insert 4 physical machines into infrastructure_nodes
         real_nodes = [
@@ -117,10 +118,11 @@ def test_fleet_reconciliation_and_scheduling_invariants(db_conn):
     assert archived_nodes[0]["id"] == "worker-A"
 
 
-def test_ui_views_fleet_reconciliation():
+def test_ui_views_fleet_reconciliation(tmp_path, monkeypatch):
     from starlette.testclient import TestClient
     from app.main import app
     from app.auth import create_session_token
+    test_fleet_reconciliation_and_scheduling_invariants(tmp_path, monkeypatch)
 
     client = TestClient(app)
     client.cookies.set("qc_session", create_session_token("admin"))

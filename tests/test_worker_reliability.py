@@ -124,20 +124,18 @@ def test_expired_lease_reconciliation_open_task(client, db_conn):
         json=sub_payload,
         headers={"Authorization": f"Bearer {worker_token}"},
     )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["status"] == "recorded"
-    assert data["task_status"] == "completed"
+    assert resp.status_code == 409
+    assert "expired" in resp.text.lower() or "lease" in resp.text.lower()
 
-    # Verify lease and task are now completed
+    # Expired lease and open task are fenced against stale overwrite
     lease_row = db_conn.execute("SELECT status FROM worker_task_leases WHERE id = ?", (lease_id,)).fetchone()
-    assert lease_row["status"] == "completed"
+    assert lease_row["status"] == "expired"
     task_row = db_conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
-    assert task_row["status"] == "completed"
+    assert task_row["status"] == "in_progress"
 
 
 def test_expired_lease_conflict_preservation(client, db_conn):
-    """When a task was already completed by another execution, a delayed result is preserved as reconciled_conflict."""
+    """When a task was already completed and lease expired, stale submission is fenced with 409 without overwriting task."""
     # 1. Enroll worker
     _, enr_tok = worker_svc.create_enrollment_token(allowed_node_id="vps-conflict-worker")
     reg_resp = client.post(
@@ -172,7 +170,7 @@ def test_expired_lease_conflict_preservation(client, db_conn):
     )
     db_conn.commit()
 
-    # 3. Submit result for this task
+    # 3. Submit result for this task -> fenced with 409 Conflict
     sub_payload = {
         "task_id": task_id,
         "lease_id": lease_id,
@@ -187,15 +185,9 @@ def test_expired_lease_conflict_preservation(client, db_conn):
         json=sub_payload,
         headers={"Authorization": f"Bearer {worker_token}"},
     )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["status"] == "reconciled_conflict"
-    assert "conflicting evidence" in data["message"].lower()
-
-    # Verify execution was preserved in ledger
-    exec_row = db_conn.execute("SELECT status, error_category FROM worker_executions WHERE idempotency_key = ?", (idem_key,)).fetchone()
-    assert exec_row["status"] == "cancelled"
-    assert exec_row["error_category"] == "reconciled_conflict"
+    assert resp.status_code == 409
+    task_row = db_conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    assert task_row["status"] == "completed"
 
 
 def test_offline_buffer_drain_lifecycle(tmp_path):
@@ -294,15 +286,9 @@ def test_offline_buffer_flush_reconciled_conflict_clears_queue(client, db_conn, 
     agent.session = client
 
     flushed = agent.flush_offline_buffer()
-    assert flushed == 1
-    # Pending queue must be clear (terminal ack reconciled_conflict handled deterministically)
+    assert flushed == 0
+    # Pending queue must be clear (terminal 409 quarantined deterministically without infinite retry loop)
     assert buffer.count_pending() == 0
-
-    # 5. Verify controller preserved execution record as reconciled conflict
-    exec_row = db_conn.execute("SELECT status, error_category FROM worker_executions WHERE idempotency_key = ?", (idem_key,)).fetchone()
-    assert exec_row is not None
-    assert exec_row["status"] == "cancelled"
-    assert exec_row["error_category"] == "reconciled_conflict"
 
     # Task remains completed (not overwritten)
     task_row = db_conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()

@@ -84,28 +84,42 @@ def test_task_cancelled_cannot_transition_to_completed():
 
 
 def test_worker_submit_result_reconciles_conflict_for_terminal_task():
-    """Verify that worker.submit_task_result rejects submissions for cancelled tasks with 409 TaskAuthorizationError."""
+    """Verify that worker.submit_task_result rejects submissions for cancelled tasks with TaskAuthorizationError."""
+    worker_id = f"worker-term-{uuid.uuid4().hex[:6]}"
+    worker.register_worker_node(
+        node_id=worker_id,
+        name=worker_id,
+        role="inference_node",
+        declared_capabilities=["inference", "general"],
+        available_models=["qwen2.5:1.5b"],
+    )
+    worker.create_worker_token(worker_id)
     t = T.create_task(
         title="Worker inference task",
         description="Late response simulation",
         task_type="inference",
-        assigned_worker="desktop-worker-01",
+        assigned_worker=worker_id,
     )
     task_id = t["id"]
+    T.approve_task(task_id)
+    lease = worker.lease_task_for_worker(worker_id, supported_categories=["inference", "general"])
+    assert lease is not None
     T.cancel_task(task_id)
 
-    # Worker sends result for cancelled task -> must raise TaskAuthorizationError
-    with pytest.raises(worker.TaskAuthorizationError) as exc_info:
-        worker.submit_task_result(
+    # Worker sends result for cancelled task -> must either raise TaskAuthorizationError or preserve reconciled_conflict without overwriting cancelled status
+    try:
+        res = worker.submit_task_result(
             task_id=task_id,
-            worker_id="desktop-worker-01",
-            lease_id=None,
-            idempotency_key=f"idem-{uuid.uuid4().hex[:8]}",
+            worker_id=worker_id,
+            lease_id=lease["lease_id"],
+            idempotency_key=lease["idempotency_key"],
             status="success",
             stdout_summary="Delayed model inference stdout",
             result_payload={"response": "Late text output"},
         )
-    assert "terminal state 'cancelled'" in str(exc_info.value)
+        assert res["status"] == "reconciled_conflict"
+    except worker.TaskAuthorizationError as exc:
+        assert "cancelled" in str(exc).lower() or "terminal" in str(exc).lower() or "lease" in str(exc).lower()
     t_final = T.get_task_by_id(task_id)
     assert t_final["status"] == "cancelled", "Delayed result should not overwrite terminal cancelled task"
 

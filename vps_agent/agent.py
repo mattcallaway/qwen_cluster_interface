@@ -36,27 +36,41 @@ logger = logging.getLogger("qwen_collective.worker_agent")
 def _run_lease_heartbeats(agent: "VPSWorkerAgent", lease_id: str, stop_event: threading.Event, cancel_execution=None) -> None:
     """Maintain per-task lease renewal and node heartbeat in background during execution."""
     interval = min(15.0, max(0.05, float(agent.config.heartbeat_interval)))
+    consecutive_transient_errors = 0
     while not stop_event.wait(interval):
         # 1. Renew per-task lease heartbeat
         renew_url = f"{agent.config.controller_url}/api/v1/worker/tasks/{lease_id}/heartbeat"
         try:
-            r = agent.session.post(renew_url, headers=agent._headers(), timeout=5)
+            r = agent.session.post(renew_url, json={}, headers=agent._headers(), timeout=15)
             if r.status_code == 200:
+                consecutive_transient_errors = 0
                 logger.debug("Renewed heartbeat for lease %s", lease_id)
+            elif r.status_code >= 500:
+                consecutive_transient_errors += 1
+                body_snippet = str(getattr(r, "text", "") or "")[:200]
+                logger.warning("Lease %s heartbeat returned %s (strike %d/2): %s", lease_id, r.status_code, consecutive_transient_errors, body_snippet)
+                if consecutive_transient_errors >= 2 and cancel_execution is not None:
+                    setattr(agent, "_last_heartbeat_cancel_reason", f"http_{r.status_code}:{body_snippet}")
+                    cancel_execution.set(); return
             else:
-                logger.warning("Lease %s heartbeat returned %s; task lease may be stale or revoked", lease_id, r.status_code)
+                body_snippet = str(getattr(r, "text", "") or "")[:200]
+                logger.warning("Lease %s heartbeat returned %s; task lease may be stale or revoked: %s", lease_id, r.status_code, body_snippet)
                 if cancel_execution is not None:
+                    setattr(agent, "_last_heartbeat_cancel_reason", f"http_{r.status_code}:{body_snippet}")
                     cancel_execution.set(); return
         except Exception as e:
-            logger.debug("Lease heartbeat ping failed: %s", e)
-            if cancel_execution is not None:
+            consecutive_transient_errors += 1
+            logger.debug("Lease heartbeat ping failed (strike %d/2): %s", consecutive_transient_errors, e)
+            if consecutive_transient_errors >= 2 and cancel_execution is not None:
+                setattr(agent, "_last_heartbeat_cancel_reason", f"exc:{type(e).__name__}:{e}")
                 cancel_execution.set(); return
 
-        # 2. Also keep node health fresh
-        try:
-            agent.send_heartbeat()
-        except Exception:
-            pass
+        # 2. Also keep node health fresh when per-task renewal is healthy
+        if consecutive_transient_errors == 0:
+            try:
+                agent.send_heartbeat()
+            except Exception:
+                pass
 
 
 class VPSWorkerAgent:
@@ -444,6 +458,9 @@ class VPSWorkerAgent:
             exec_outcome["error_category"] = exec_outcome.get("error_category") or "lease_cancelled"
             if isinstance(exec_outcome.get("result_payload"), dict):
                 exec_outcome["result_payload"]["artifacts"] = []
+                hb_reason = getattr(self, "_last_heartbeat_cancel_reason", None)
+                if hb_reason:
+                    exec_outcome["result_payload"]["heartbeat_cancel_reason"] = hb_reason
         # Prepare submission payload
         submission = {
             "task_id": task_id,

@@ -113,7 +113,13 @@ def test_deliverable_evaluate_route(client, active_project_setup):
         stage_id=stage_id,
         acceptance_criteria="Passes benchmarks"
     )
-    ds.submit_deliverable(deliv["id"], user="admin", artifact_references="bin:core-v1")
+    from app.services.artifacts import artifact_service
+    core_art = artifact_service.register_artifact(
+        name="core-v1.py",
+        data=b"CORE_VERSION = 1\n",
+        project_id=pid,
+    )
+    ds.submit_deliverable(deliv["id"], user="admin", artifact_references=f"{core_art['id']}, bin:core-v1")
     ds.review_deliverable(deliv["id"], new_status="accepted", reviewer="admin", rationale="Meets benchmarks")
 
     token = _csrf(client, f"/projects/{pid}?tab=learning")

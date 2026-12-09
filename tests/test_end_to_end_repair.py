@@ -227,9 +227,11 @@ def test_complete_intelligence_to_execution_to_knowledge_loop(auth_client, db_co
     idempotency_key = leased_task["idempotency_key"]
 
     # ---------------------------------------------------------------------------
-    # Step 9: Worker Executes Task (Sandboxed)
+    # Step 9: Worker Executes Task (Sandboxed with reviewed fixture permit)
     # ---------------------------------------------------------------------------
-    exec_outcome = execute_task(leased_task, timeout_seconds=30)
+    from script_permit_fixtures import reviewed_fixture_permit
+    leased_task, permit = reviewed_fixture_permit(leased_task)
+    exec_outcome = execute_task(leased_task, timeout_seconds=30, script_permit=permit)
     assert exec_outcome["status"] == "success"
     assert exec_outcome["exit_code"] == 0
     assert "Municipal Notice" in exec_outcome["stdout_summary"]

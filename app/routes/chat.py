@@ -906,11 +906,13 @@ async def chat_deliberate_api(request: Request):
         )
 
     proj_status = await run_in_threadpool(deliberate_loop.build_coherent_user_status, project_id)
+    active_run = await run_in_threadpool(engine.get_run_for_project, project_id)
     return {
         "ok": True,
         "mode": "durable_project",
         "reason": mode_info["reason"],
         "project_id": project_id,
+        "run_id": active_run["id"] if active_run else proj_status.get("run_id"),
         "advance_result": adv_out,
         "project_status": proj_status,
     }

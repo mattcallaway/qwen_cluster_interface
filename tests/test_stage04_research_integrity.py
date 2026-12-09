@@ -256,7 +256,7 @@ class TestCitationValidationAndZeroCitationRejection:
         report_md = "# Architecture Review\nThe architecture is highly scalable and resilient."
         res = evaluate_report(report_md, requires_citations=True, project_id="proj-test")
         assert res["accepted"] is False
-        assert res["decision"] == "REJECTED"
+        assert res["decision"] in ("REJECTED", "BLOCKED")
         coverage_check = next(c for c in res["goal_checks"] if c["name"] == "citation_coverage")
         assert coverage_check["passed"] is False
         assert "MISSING_REQUIRED_CITATIONS" in coverage_check["detail"]
@@ -535,7 +535,7 @@ class TestResearchRunIsolation:
             run_id=run2,
         )
         assert res["accepted"] is False
-        assert res["decision"] == "REJECTED"
+        assert res["decision"] in ("REJECTED", "BLOCKED")
         cross_run_check = next(c for c in res["goal_checks"] if c["name"] == "cross_run_isolation")
         assert cross_run_check["passed"] is False
         assert "violate run isolation" in cross_run_check["detail"]

@@ -542,7 +542,8 @@ def test_section8_complete_live_native_project_e2e(tmp_path: Path, monkeypatch: 
         # 5-step repair loop without oracle leakage, and verify the repaired Attempt 2
         # output via a fresh worker lease on the restarted controller!
         # =========================================================================
-        r_step8 = client.post(
+        # External HTTP API route prohibits fault-injection parameters (Increment 19 hardening)
+        r_step8_rejected = client.post(
             "/api/v1/chat/deliberate",
             json={
                 "project_id": project_id,
@@ -554,9 +555,19 @@ def test_section8_complete_live_native_project_e2e(tmp_path: Path, monkeypatch: 
             },
             headers=csrf_headers,
         )
-        assert r_step8.status_code == 200, r_step8.text
-        s8_body = r_step8.json()
-        adv8 = s8_body["advance_result"]
+        assert r_step8_rejected.status_code == 400, r_step8_rejected.text
+
+        from app.services.orchestration import deliberate_loop, engine as orch_engine
+        active_run = orch_engine.get_run_for_project(project_id)
+        adv8 = deliberate_loop.advance_deliberate_project(
+            project_id,
+            run_id=active_run["id"] if active_run else None,
+            actor="admin",
+            max_steps=5,
+            use_live_worker=True,
+            preferred_model="qwen2.5:3b",
+            simulate_first_attempt_defect=True,
+        )
         assert adv8["final_cycle_phase"] == "completed", f"Expected completed phase after repair, got: {adv8}"
 
         # Prove t1_reconcile_quotes was NOT re-run after restart/steering!
@@ -630,7 +641,7 @@ def test_section8_complete_live_native_project_e2e(tmp_path: Path, monkeypatch: 
             description="Holds an active lease",
             task_type="test_task",
             assigned_worker=worker_id,
-            approval_required=False,
+            approval_required=True,
         )
         now = now_iso()
         active_lease_id = "lease_live_e2e_active_park_check"
@@ -662,7 +673,7 @@ def test_section8_complete_live_native_project_e2e(tmp_path: Path, monkeypatch: 
 
         # Terminate the active lease & task, then verify park and cancel succeed with cleanup_confirmed
         with db_transaction() as c:
-            c.execute("UPDATE worker_task_leases SET status = 'cancelled', updated_at = ? WHERE id = ?", (now_iso(), active_lease_id))
+            c.execute("UPDATE worker_task_leases SET status = 'cancelled', updated_at = ? WHERE task_id = ?", (now_iso(), t_active["id"]))
             c.execute("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ?", (now_iso(), t_active["id"]))
 
         r_chat_park_ok = client.post(

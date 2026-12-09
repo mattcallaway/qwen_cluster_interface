@@ -96,11 +96,17 @@ def test_deliverable_lifecycle_full(active_project):
     assert d_rev1["status"] == "changes_requested"
     assert len(ds.list_deliverable_revisions(d["id"])) == 2
 
-    # 5. Resubmit with revisions
+    # 5. Resubmit with revisions + verified backing artifact
+    from app.services.artifacts import artifact_service
+    backing_art = artifact_service.register_artifact(
+        name="sec_arch.md",
+        data=b"# Security Architecture\nSTRIDE threat model verified.",
+        project_id=pid,
+    )
     ds.submit_deliverable(
         d["id"],
         user="admin",
-        artifact_references="docs/sec_arch.md, git:def5678",
+        artifact_references=f"{backing_art['id']}, docs/sec_arch.md, git:def5678",
         verification_results="Threat model added with STRIDE analysis."
     )
 
@@ -298,8 +304,14 @@ def test_stage_completion_gate_and_advancement(active_project):
     ts.approve_task(t["id"])
     ts.record_task_execution(t["id"], "completed", "admin", "Attempt", "Result", create_knowledge_note=True)
 
-    # Deliverable submitted but not accepted
-    ds.submit_deliverable(d["id"], "admin", "artifact:spec.pdf", "verified clean")
+    # Deliverable submitted with verified backing artifact, not yet accepted
+    from app.services.artifacts import artifact_service
+    s1_art = artifact_service.register_artifact(
+        name="spec.md",
+        data=b"# Stage 1 Specification",
+        project_id=pid,
+    )
+    ds.submit_deliverable(d["id"], "admin", f"{s1_art['id']}, artifact:spec.pdf", "verified clean")
     gate3 = ps.evaluate_stage_gate(pid, s1)
     assert gate3["is_satisfied"] is False
 

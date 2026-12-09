@@ -458,7 +458,7 @@ class ResearchSynthesizer:
             is_primary = any(dom in url.lower() for dom in (".gov", ".edu", ".org", "nrel.gov", "cisa.gov", "nist.gov", "ftc.gov"))
             tier = "Primary Institutional / Official Standard" if is_primary else "Authoritative Sectoral / Technical Reference"
             sent = self._get_supported_source_sentence(s, objective)
-            sections.append(f"- **Source S{idx} ({title})**: Classified as *{tier}*. Documented content sample: {sent} [{idx}].\n")
+            sections.append(f"- **Source S{idx} ({title})**: Classified as *{tier}*.\n  Documented content sample: {sent} [{idx}].\n")
 
         sections.append("## 4. Coverage, Domain Diversity & Freshness Assessment\n")
         unique_publishers = len(set(s.get("publisher") or s.get("canonical_url") for s in sources))

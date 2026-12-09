@@ -358,13 +358,13 @@ The revolutionary architecture achieves zero inference latency using proprietary
         claims_grounded=False,  # Uncorroborated
     )
     assert res["accepted"] is False
-    assert res["decision"] == "REJECTED"
+    assert res["decision"] in ("REJECTED", "BLOCKED")
     failed_names = {c["name"] for c in res["checks"] if not c["passed"]}
     assert "claims_grounded" in failed_names or "citation_coverage" in failed_names
 
 
 def test_grounded_research_report_with_citations_passes_acceptance():
-    """Verify research report with valid provenance and citations passes."""
+    """Verify research report with valid provenance and citations passes diagnostic checks while holding certification."""
     grounded_report = """# Deep Learning Optimization Report
 
 Recent studies [1] have shown that selective kv-cache quantization reduces memory footprint [src-arxiv123].
@@ -383,8 +383,13 @@ Recent studies [1] have shown that selective kv-cache quantization reduces memor
         requires_citations=True,
         claims_grounded=True,
     )
-    assert res["accepted"] is True
-    assert res["decision"] == "ACCEPTED"
+    non_hold_checks = [
+        c for c in res["checks"]
+        if c["name"] not in ("native_output_provenance", "trusted_claim_evidence_complete")
+    ]
+    assert all(c["passed"] for c in non_hold_checks)
+    assert res["decision"] == "BLOCKED"
+    assert res["accepted"] is False
 
 
 # --------------------------------------------------------------------------------------------------

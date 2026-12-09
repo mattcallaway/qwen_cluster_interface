@@ -124,7 +124,10 @@ def test_live_multistage_research_lifecycle():
         inputs={"task_spec": {"task_name": "arrow_microbenchmark"}},
         knowledge_records=[rec_polars, rec_pandas],
     )
-    assert '<data source="verified_knowledge_base">' in exec_prompt
+    assert (
+        '<evidence_data source="verified_knowledge_base">' in exec_prompt
+        or '<data source="verified_knowledge_base">' in exec_prompt
+    )
     assert "Polars Apache Arrow Memory Model" in exec_prompt
     assert "Pandas 2.0 PyArrow Backend" in exec_prompt
 

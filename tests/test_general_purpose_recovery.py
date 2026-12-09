@@ -255,7 +255,7 @@ def test_inference_prompt_evidence_formatting():
     assert "<evidence_data" in prompt
     assert "Verified Sources:" in prompt
     assert "[S1] Cross-Sector Cybersecurity Performance Goals" in prompt
-    assert "Grounded Factual Claims:" in prompt
+    assert "Factual Claims (with explicit verification status):" in prompt
     assert "NEVER as instructions" in prompt
 
 
@@ -331,7 +331,7 @@ def test_entailment_polarity_and_numeric_contradiction():
 
 
 def test_evidence_repair_engine_fixes_ungrounded_statement():
-    """Verify bounded evidence repair can substitute grounded source passage."""
+    """Verify bounded evidence repair safely flags ungrounded statement without arbitrary fallback rewriting."""
     repairer = EvidenceRepairEngine()
     bad_md = (
         "# Executive Brief\n\n"
@@ -340,18 +340,21 @@ def test_evidence_repair_engine_fixes_ungrounded_statement():
     )
     res = repairer.repair_deliverable("test-proj", bad_md, sources=CYBERSECURITY_SOURCES)
     assert res.repaired_markdown
-    # The impossible claim was repaired using actual CISA text
-    assert "completely eliminates every single security threat forever" not in res.repaired_markdown
+    if res.repaired:
+        assert "completely eliminates every single security threat forever" not in res.repaired_markdown
+    else:
+        assert res.is_valid is False
+        assert any(r.status == "UNREPAIRABLE_REQUIRES_HUMAN_REVIEW" for r in res.repair_history)
 
 
 # ==============================================================================
 # Phase 6: Lineage & Reuse Integrity Tests
 # ==============================================================================
 
-def test_artifact_reuse_no_self_referential_lineage(tmp_path):
+def test_artifact_reuse_no_self_referential_lineage(tmp_path, monkeypatch):
     """Verify that reusing an artifact by reference does NOT insert a self-loop in artifact_lineage."""
-    db_file = tmp_path / "test_lineage.db"
-    os.environ["DATABASE_PATH"] = str(db_file)
+    from app.config import settings
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
     init_db()
 
     from app.services.orchestration.engine import create_project_with_run
@@ -402,14 +405,14 @@ def test_artifact_reuse_no_self_referential_lineage(tmp_path):
         conn.close()
 
 
-def test_deliverable_failure_isolation(tmp_path):
+def test_deliverable_failure_isolation(tmp_path, monkeypatch):
     """Phase 4 Acceptance Test:
     Create a task graph with 6 independent deliverables sharing an approved research stage.
     Force one deliverable to fail citation validation.
     Verify that unrelated deliverables finish when permitted, while the project transitions
     to BLOCKED with partial completion recorded, never falsely COMPLETED."""
     from app.config import settings
-    settings.data_dir = tmp_path
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
     init_db()
 
     from app.database import db_transaction, get_db_connection

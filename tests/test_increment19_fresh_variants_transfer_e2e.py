@@ -849,15 +849,26 @@ def test_fresh_variants_repair_transfer_live_e2e(tmp_path: Path, monkeypatch: py
                     body = resp.json()
                     from app.services.orchestration import deliberate_loop
 
-                    adv = deliberate_loop.advance_deliberate_project(
-                        body["project_id"],
-                        run_id=body["run_id"],
-                        actor="admin",
-                        max_steps=5,
-                        use_live_worker=True,
-                        preferred_model="qwen2.5:3b",
-                        injected_first_attempt_candidate=vspec["injected_first_attempt_candidate"],
+                    monkeypatch.setenv("QC_ALLOWED_WORKSPACE_ROOTS", str(base_dir))
+                    monkeypatch.setenv("QC_VERIFIER_HOLDOUT_ROOTS", str(base_dir))
+                    ssh_transport = protected_repo_verifier.make_laptop_ssh_verifier_transport(
+                        host=LAPTOP_HOST, user=LAPTOP_USER, key_filename=SSH_KEY_PATH
                     )
+                    protected_repo_verifier.configure_protected_repo_verifier(
+                        ssh_transport, backend_kind="linux_systemd_root_image_sandbox", nonproduction=True
+                    )
+                    try:
+                        adv = deliberate_loop.advance_deliberate_project(
+                            body["project_id"],
+                            run_id=body["run_id"],
+                            actor="admin",
+                            max_steps=5,
+                            use_live_worker=True,
+                            preferred_model="qwen2.5:3b",
+                            injected_first_attempt_candidate=vspec["injected_first_attempt_candidate"],
+                        )
+                    finally:
+                        protected_repo_verifier.configure_protected_repo_verifier(None)
                 else:
                     resp = client.post("/api/v1/chat/deliberate", json=payload, headers=csrf_headers)
                     assert resp.status_code == 200, f"HTTP {resp.status_code}: {resp.text}"

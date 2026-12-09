@@ -124,7 +124,9 @@ def test_milestone_2_full_acceptance_flow(tmp_path, db_conn):
     assert exec_row["runtime_seconds"] >= 0.0
 
     # 10. Disconnect Resilience Test: Buffer a result locally when controller is disconnected
+    from datetime import timedelta
     disconnected_task_id = "task-m2-offline-01"
+    future_exp = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
     db_conn.execute(
         """
         INSERT INTO tasks (
@@ -136,6 +138,18 @@ def test_milestone_2_full_acceptance_flow(tmp_path, db_conn):
         )
         """,
         (disconnected_task_id, now, now),
+    )
+    db_conn.execute(
+        """
+        INSERT INTO worker_task_leases (
+            id, task_id, worker_id, idempotency_key, status,
+            leased_at, lease_expires_at, heartbeat_at, created_at, updated_at
+        ) VALUES (
+            'lease-offline-01', ?, 'vps-production-worker-01', 'idem-offline-01', 'leased',
+            ?, ?, ?, ?, ?
+        )
+        """,
+        (disconnected_task_id, now, future_exp, now, now, now),
     )
     db_conn.commit()
 

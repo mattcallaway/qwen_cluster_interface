@@ -2390,7 +2390,7 @@ def invalidate_dependency_closure(
             tkey = tc["task_key"]
             if tkey in task_set:
                 c.execute(
-                    "UPDATE project_task_contracts SET status = 'stale', stale_reason = ?, next_action = 'revalidate_task', updated_at = ? WHERE project_id = ? AND task_key = ?",
+                    "UPDATE project_task_contracts SET status = 'stale', attempts_used = 0, blocker_conditions_json = '[]', stale_reason = ?, next_action = 'revalidate_task', updated_at = ? WHERE project_id = ? AND task_key = ?",
                     (reason, now, project_id, tkey),
                 )
                 invalidated_tasks.append(tkey)

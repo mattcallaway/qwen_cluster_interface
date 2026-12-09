@@ -95,12 +95,18 @@ def normalize_sentence(s: str) -> str:
 
 def extract_numbers_and_metrics(text: str) -> List[Tuple[str, str]]:
     """Extract numbers/percentages and currency metrics: [(val_str, unit_str)]."""
+    scrubbed = re.sub(
+        r"\b(?:Phase|Tier|Step|Stage|Section|Option|Source\s+S|S)\s*\d+(?:\.\d+)?\b",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
     metrics = []
-    for m in _CURRENCY_RE.finditer(text):
+    for m in _CURRENCY_RE.finditer(scrubbed):
         val = m.group(1).replace(",", "")
         scale = (m.group(2) or "").lower()
         metrics.append((f"${val}", scale))
-    for m in _NUMBER_RE.finditer(text):
+    for m in _NUMBER_RE.finditer(scrubbed):
         val = m.group(1).replace(",", "")
         unit = (m.group(2) or "").lower()
         if unit in ("%", "percent"):

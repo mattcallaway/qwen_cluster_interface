@@ -145,7 +145,9 @@ def test_evidence_repair_engine_cleans_prohibited_claims(sample_contract):
         contract=sample_contract,
     )
 
-    assert res.repaired is True
-    assert "Measure M" not in res.repaired_markdown
-    assert "Measure F" in res.repaired_markdown
-    assert "mandatory 1:1" not in res.repaired_markdown
+    # Increment-16 repair containment: prohibited claims halt automatic rewriting and require whole-claim review
+    assert res.repaired is False
+    assert res.is_valid is False
+    assert res.repaired_markdown == flawed_md
+    assert any(r.failure_type == "PROHIBITED_CLAIM_VIOLATION" for r in res.repair_history)
+    assert any(r.status == "UNREPAIRABLE_REQUIRES_HUMAN_REVIEW" for r in res.repair_history)

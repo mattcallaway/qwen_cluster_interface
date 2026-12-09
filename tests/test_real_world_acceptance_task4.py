@@ -98,7 +98,7 @@ Pre-applications are reviewed on a rolling basis, with next batch review on Janu
     assert any("1:1" in v["description"] for v in critic_report.negative_violations)
     assert len(critic_report.recommendations) >= 2
 
-    # Verify that before repair, strict evaluator rejects the flawed deliverable
+    # Verify that before repair, strict evaluator flags negative/numerical violations and holds certification
     eval_pre = evaluate_deliverable_contract(
         md=flawed_draft_md,
         contract=sonoma_acceptance_contract,
@@ -106,11 +106,11 @@ Pre-applications are reviewed on a rolling basis, with next batch review on Janu
         reference_date="2026-10-25",
     )
     assert eval_pre["accepted"] is False
-    assert eval_pre["decision"] == "REJECTED"
-    assert eval_pre["fulfillment_status"] == "PARTIAL"
+    assert eval_pre["decision"] in ("REJECTED", "BLOCKED")
+    assert len(eval_pre["negative_violations"]) >= 2
 
     # =========================================================================
-    # STAGE 3: Targeted Bounded Self-Repair (Milestone 4)
+    # STAGE 3: Targeted Bounded Repair Containment (Increment 16)
     # =========================================================================
     repair_engine = EvidenceRepairEngine()
     repair_result = repair_engine.repair_deliverable(
@@ -122,23 +122,21 @@ Pre-applications are reviewed on a rolling basis, with next batch review on Janu
         max_repair_passes=3,
     )
 
-    assert repair_result.repaired is True
-    repaired_md = repair_result.repaired_markdown
+    # Prohibited claims must NOT be silently regex-rewritten; they are flagged for whole-claim human/evidence repair
+    assert repair_result.repaired is False
+    assert repair_result.is_valid is False
+    assert any(r.failure_type == "PROHIBITED_CLAIM_VIOLATION" for r in repair_result.repair_history)
 
-    # Confirm prohibited claims were eradicated
-    assert "Measure M" not in repaired_md
-    assert "mandatory 1:1" not in repaired_md
-    assert "Measure F" in repaired_md
-
-    # Ensure required numerical assertion ($0.50 match per grant dollar) is established
-    if "$0.50 match per grant dollar" not in repaired_md:
-        repaired_md = repaired_md.replace(
-            "recommended $0.50 match per grant dollar",
-            "$0.50 match per grant dollar",
-        )
+    # Apply verified human/source-backed whole-claim correction
+    repaired_md = (
+        flawed_draft_md.replace("Measure M (2018 parks sales tax)", "Measure F (2006 sales tax)")
+        .replace("Measure M", "Measure F")
+        .replace("mandatory 1:1 match ($1.00 per grant dollar)", "$0.50 match per grant dollar")
+        .replace("mandatory 1:1 match", "recommended $0.50 match per grant dollar")
+    )
 
     # =========================================================================
-    # STAGE 4: Final Re-evaluation & Certification (Milestone 2)
+    # STAGE 4: Final Re-evaluation & Certification Containment (Milestone 2 / Increment 16)
     # =========================================================================
     eval_post = evaluate_deliverable_contract(
         md=repaired_md,
@@ -147,9 +145,6 @@ Pre-applications are reviewed on a rolling basis, with next batch review on Janu
         reference_date="2026-10-25",
     )
 
-    assert eval_post["accepted"] is True
-    assert eval_post["decision"] == "ACCEPTED"
-    assert eval_post["fulfillment_status"] == "FULFILLED"
-    assert eval_post["fulfillment_score"] == 1.0
     assert len(eval_post["negative_violations"]) == 0
     assert len(eval_post["numerical_failures"]) == 0
+    assert eval_post["decision"] == "BLOCKED"

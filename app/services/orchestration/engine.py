@@ -1345,16 +1345,35 @@ def _execute_controller_step_payload(run: Dict[str, Any], ot: Dict[str, Any], ac
         has_data = any(v.get("kind") in ("worker_telemetry", "model_output", "controller_generated") for v in inputs.values()) if inputs else False
 
         rep = reporting.assemble_project_report(run, title, inputs, prov, objective=plan.get("overview", {}).get("objective"))
-        ev = evaluator.evaluate_report(rep["markdown"], has_telemetry=has_telemetry, has_ai=has_ai, has_telemetry_data=has_data)
+        ids = []
+        if has_data:
+            for fname, content in (("health_report.md", rep["markdown"]), ("health_report.json", rep["json_text"])):
+                aid = artifact_manager.write_controller_artifact(run, ot["id"], fname, content.encode("utf-8"))
+                artifact_manager.set_validation(aid, "valid", "report sections and labels pending final verification")
+                ids.append(aid)
+        ev = evaluator.evaluate_report(
+            rep["markdown"],
+            has_telemetry=has_telemetry,
+            has_ai=has_ai,
+            has_telemetry_data=has_data,
+            project_id=run.get("project_id"),
+            run_id=run.get("id"),
+        )
         ev["checks"].append({"name": "has_valid_inputs", "passed": has_data,
                              "detail": "at least one validated input source" if has_data else "no input data found"})
         ev["accepted"] = ev["accepted"] and all(c["passed"] for c in ev["checks"])
-        ids = []
-        if ev["accepted"]:
-            for fname, content in (("health_report.md", rep["markdown"]), ("health_report.json", rep["json_text"])):
-                aid = artifact_manager.write_controller_artifact(run, ot["id"], fname, content.encode("utf-8"))
+        if not ev["accepted"] and ids:
+            for aid in ids:
+                artifact_manager.set_validation(aid, "invalid", "report failed deterministic evaluation")
+                try:
+                    from app.services.artifacts import artifact_service
+                    artifact_service.revoke_artifact(aid, reason="Report failed deterministic evaluation", actor="orchestrator")
+                except Exception:
+                    pass
+            ids = []
+        elif ev["accepted"] and ids:
+            for aid in ids:
                 artifact_manager.set_validation(aid, "valid", "report sections and labels verified")
-                ids.append(aid)
         ev["result"] = {"kind": "controller_generated", "artifacts": ids, "node": "controller-local"} if ev["accepted"] else {}
         ev["node"] = "controller-local"
         return ev

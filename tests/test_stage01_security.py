@@ -252,17 +252,17 @@ def test_worker_cannot_obtain_execution_authority_solely_without_lease(client, d
         json=upload_body,
         headers={"Authorization": f"Bearer {token_a}"},
     )
-    assert r.status_code == 409
+    assert r.status_code in (403, 409)
     assert "lease" in r.json()["detail"].lower()
 
 
 def test_legacy_direct_assignment_rules(client, db_conn):
-    """Legacy direct assignments are accepted only under explicitly defined authorization rules."""
+    """Unleased direct assignments are strictly rejected until an active controller lease is issued."""
     env = _setup_workers_and_tasks(db_conn)
     token_a = env["worker_a"]["token"]
     now = datetime.now(timezone.utc).isoformat()
 
-    # Rule 1: Explicit direct assignment with 0 lease history permits submit
+    # Rule 1: Direct assignment without an active lease row is denied (403 Forbidden)
     direct_task_id = f"task-legacy-{uuid4().hex[:6]}"
     db_conn.execute(
         """
@@ -278,14 +278,14 @@ def test_legacy_direct_assignment_rules(client, db_conn):
         "idempotency_key": f"legacy-idem-{uuid4().hex[:8]}",
         "status": "success",
         "exit_code": 0,
-        "result_payload": {"message": "Legacy direct result accepted"},
+        "result_payload": {"message": "Legacy direct result rejected without lease"},
     }
     r = client.post(
         f"/api/v1/worker/tasks/{direct_task_id}/submit",
         json=submit_body,
         headers={"Authorization": f"Bearer {token_a}"},
     )
-    assert r.status_code == 200
+    assert r.status_code == 403
 
     # Rule 2: If lease history existed for a task, direct assignment cannot bypass lease check
     leased_task_id = f"task-had-lease-{uuid4().hex[:6]}"

@@ -678,17 +678,35 @@ def test_live_general_coordinator_cross_domain_transfer_e2e(tmp_path: Path, monk
             assert fault_rejected_resp.status_code == 400, fault_rejected_resp.text
 
             # Execute the internal fault-injection harness directly via deliberate_loop.advance_deliberate_project
-            from app.services.orchestration import deliberate_loop
+            from app.services.orchestration import deliberate_loop, protected_repo_verifier
 
-            adv_fr = deliberate_loop.advance_deliberate_project(
-                repo_project_id,
-                run_id=repo_run_id,
-                actor="admin",
-                max_steps=5,
-                use_live_worker=True,
-                preferred_model="qwen2.5:3b",
-                simulate_first_attempt_defect=True,
-            )
+            monkeypatch.setenv("QC_ALLOWED_WORKSPACE_ROOTS", str(tmp_path))
+            monkeypatch.setenv("QC_VERIFIER_HOLDOUT_ROOTS", str(tmp_path))
+            ssh_key = str(Path.home() / ".ssh" / "id_ed25519")
+            if Path(ssh_key).exists():
+                t_verif = protected_repo_verifier.make_laptop_ssh_verifier_transport(
+                    host="100.101.187.115", user="emceemcee", key_filename=ssh_key
+                )
+                protected_repo_verifier.configure_protected_repo_verifier(
+                    t_verif, backend_kind="linux_systemd_root_image_sandbox", nonproduction=True
+                )
+            else:
+                t_verif = protected_repo_verifier.make_local_blackbox_isolated_transport()
+                protected_repo_verifier.configure_protected_repo_verifier(
+                    t_verif, backend_kind="local_blackbox_process_isolated_oracle", nonproduction=True
+                )
+            try:
+                adv_fr = deliberate_loop.advance_deliberate_project(
+                    repo_project_id,
+                    run_id=repo_run_id,
+                    actor="admin",
+                    max_steps=5,
+                    use_live_worker=True,
+                    preferred_model="qwen2.5:3b",
+                    simulate_first_attempt_defect=True,
+                )
+            finally:
+                protected_repo_verifier.configure_protected_repo_verifier(None)
             assert adv_fr["final_cycle_phase"] == "completed", json.dumps(adv_fr, indent=2)
             assert len(adv_fr["repair_events"]) >= 1
             assert adv_fr["repair_events"][0]["oracle_exposure_prevented"] is True
