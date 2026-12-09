@@ -40,7 +40,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from app.database import db_transaction, get_db_connection
+from app.database import db_connection, db_transaction, get_db_connection
 from app.services.orchestration import protected_repo_verifier as prv
 from app.services.orchestration import work_mode as wm_work
 from app.services.orchestration.common import NotFound, OrchestrationError, jdump, jload, new_id, now_iso
@@ -872,6 +872,58 @@ def resolve_sandbox_ssh_key_path() -> Optional[Path]:
         except OSError:
             continue
     return None
+
+
+def get_qwen_laptop_sandbox_passive_status(
+    host: str = DEFAULT_QWEN_LAPTOP_HOST,
+) -> Dict[str, Any]:
+    """Return side-effect-free sandbox status without opening outbound TCP/SSH connections (safe for HTTP GET)."""
+    try:
+        clean_host = validate_allowed_sandbox_host(host)
+    except SoftwareStudioError as exc:
+        return {"ready": False, "host": host, "passive": True, "reason": f"host_rejected:{exc}"}
+    key_path = resolve_sandbox_ssh_key_path()
+    if key_path is None:
+        return {"ready": False, "host": clean_host, "passive": True, "reason": "ssh_key_missing"}
+    node_online = False
+    cached_status = "unprobed"
+    try:
+        with db_connection() as conn:
+            row = conn.execute(
+                """SELECT health_status FROM infrastructure_nodes
+                   WHERE ip_address = ? OR id = 'qwen-laptop' OR hostname = 'qwen-laptop'
+                   ORDER BY updated_at DESC LIMIT 1""",
+                (clean_host,),
+            ).fetchone()
+            if row and row["health_status"]:
+                cached_status = str(row["health_status"])
+                node_online = cached_status == "online"
+            else:
+                mrow = conn.execute(
+                    """SELECT connection_status FROM machines
+                       WHERE ip_address = ? OR id = 'qwen-laptop'
+                       ORDER BY updated_at DESC LIMIT 1""",
+                    (clean_host,),
+                ).fetchone()
+                if mrow and mrow["connection_status"]:
+                    cached_status = str(mrow["connection_status"])
+                    node_online = cached_status == "online"
+    except Exception:
+        node_online = False
+    if node_online:
+        return {
+            "ready": True,
+            "host": clean_host,
+            "passive": True,
+            "backend_kind": "linux_systemd_root_image_sandbox",
+            "pinned_image_sha256": prv.PINNED_LINUX_ROOT_IMAGE_SHA256,
+        }
+    return {
+        "ready": False,
+        "host": clean_host,
+        "passive": True,
+        "reason": f"cached_status:{cached_status}",
+    }
 
 
 def probe_qwen_laptop_sandbox_ready(

@@ -65,6 +65,8 @@ def init_db():
         if db_existed and current_version(conn) < latest_version():
             backup_before_migration(conn, settings.db_path)
         apply_migrations(conn)
+        from app.services.secret_crypto import migrate_plaintext_db_secrets
+        migrate_plaintext_db_secrets(conn)
     finally:
         conn.close()
     logger.info("Database initialized successfully.")

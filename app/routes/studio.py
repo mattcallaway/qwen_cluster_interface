@@ -172,7 +172,7 @@ async def studio_index_page(request: Request, error: str = "", notice: str = "")
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/auth/login", status_code=303)
-    sandbox_probe = await run_in_threadpool(studio_svc.probe_qwen_laptop_sandbox_ready)
+    sandbox_probe = await run_in_threadpool(studio_svc.get_qwen_laptop_sandbox_passive_status)
     runs = await run_in_threadpool(studio_svc.list_studio_runs)
     return templates.TemplateResponse(
         request=request,
@@ -244,7 +244,7 @@ async def studio_detail_page(request: Request, run_id: str, error: str = "", not
         run = await run_in_threadpool(studio_svc.get_studio_run, run_id)
     except NotFound:
         return RedirectResponse(url="/studio?error=" + quote_plus(f"Studio run '{run_id}' not found."), status_code=303)
-    sandbox_probe = await run_in_threadpool(studio_svc.probe_qwen_laptop_sandbox_ready, run["sandbox_host"])
+    sandbox_probe = await run_in_threadpool(studio_svc.get_qwen_laptop_sandbox_passive_status, run["sandbox_host"])
     return templates.TemplateResponse(
         request=request,
         name="studio/detail.html",

@@ -30,7 +30,6 @@ from app.database import get_db_connection, init_db
 from app.migrations import current_version, latest_version
 from app.services import projects as P
 from app.services.orchestration import (
-    acceptance_harness,
     artifact_manager,
     context_manager,
     deliberate_loop,
@@ -38,6 +37,7 @@ from app.services.orchestration import (
     intake as intake_mod,
     tool_catalogue,
 )
+from tests.benchmarks import acceptance_harness
 
 
 @pytest.fixture()

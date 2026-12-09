@@ -1,9 +1,12 @@
+import hashlib
+import hmac
 import json
 import logging
+import os
 import socket
 import threading
 import time
-from typing import Callable, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, Union
 
 from .activation_protocol import ActivationProtocol
 from .runner import PipelineStageRunner
@@ -13,10 +16,22 @@ from .topology import PipelineStageConfig
 logger = logging.getLogger(__name__)
 
 
+def _resolve_pipeline_secret(secret_key: Optional[Union[bytes, str]]) -> bytes:
+    raw = secret_key if secret_key is not None else os.environ.get("QC_PIPELINE_STAGE_SECRET")
+    if raw is None:
+        raise ValueError(
+            "Stage1SocketServer requires an explicit secret_key (>= 16 bytes) or QC_PIPELINE_STAGE_SECRET environment variable."
+        )
+    key_bytes = raw.encode("utf-8") if isinstance(raw, str) else bytes(raw)
+    if len(key_bytes) < 16:
+        raise ValueError("Stage1SocketServer secret_key must be at least 16 bytes.")
+    return key_bytes
+
+
 class Stage1SocketServer:
     """
     TCP Socket Server for receiving and processing pipeline activation frames.
-    Implements wire framing, HMAC authentication, bounded concurrency,
+    Implements wire framing, HMAC authentication (ingress + egress), bounded concurrency,
     per-client socket timeouts, explicit overload rejection, and Stage 1 execution.
     """
 
@@ -24,7 +39,7 @@ class Stage1SocketServer:
         self,
         host: str = "0.0.0.0",
         port: int = 8990,
-        secret_key: bytes = b"qc_wireguard_pipeline_secret_key_32b!",
+        secret_key: Optional[Union[bytes, str]] = None,
         stage_config: Optional[PipelineStageConfig] = None,
         stage_compute_fn: Optional[Callable[[List[float], int, int], List[float]]] = None,
         hidden_dim: int = 896,
@@ -32,10 +47,11 @@ class Stage1SocketServer:
         client_timeout_s: float = 5.0,
         enforce_ordering: bool = True,
     ):
+        resolved_secret = _resolve_pipeline_secret(secret_key)
         self.host = host
         self.port = port
-        self.secret_key = secret_key
-        self.protocol = ActivationProtocol(secret_key)
+        self.secret_key = resolved_secret
+        self.protocol = ActivationProtocol(resolved_secret)
         self.hidden_dim = hidden_dim
         self.max_concurrent_sessions = max(1, int(max_concurrent_sessions))
         self.client_timeout_s = float(client_timeout_s)
@@ -183,7 +199,7 @@ class Stage1SocketServer:
                                 self.frames_processed += 1
                             seen_sessions.add(egress_result["session_id"])
 
-                            response = {
+                            response: Dict[str, Any] = {
                                 "status": "ok",
                                 "session_id": egress_result["session_id"],
                                 "token_index": egress_result["token_index"],
@@ -192,6 +208,10 @@ class Stage1SocketServer:
                                 "compute_time_ms": round(t_compute, 3),
                                 "hmac_verified": True,
                             }
+                            canonical_egress = json.dumps(response, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                            response["hmac_signature"] = hmac.new(
+                                self.secret_key, canonical_egress, hashlib.sha256
+                            ).hexdigest()
                         except ValueError as ve:
                             with self._lock:
                                 self.auth_failures += 1

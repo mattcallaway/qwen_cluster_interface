@@ -171,6 +171,44 @@ def ensure_controller_node() -> Dict[str, Any]:
     return get_node(node_id)  # type: ignore[return-value]
 
 
+def get_controller_node_readonly_fallback() -> Dict[str, Any]:
+    """Build a side-effect-free in-memory controller descriptor when DB seeding has not yet run."""
+    hostname = platform.node() or "windows-controller"
+    now = _now()
+    return {
+        "id": "controller-local",
+        "name": f"Windows Controller ({hostname})",
+        "role": "controller",
+        "hostname": hostname,
+        "ip_address": "127.0.0.1",
+        "tailscale_status": "connected",
+        "os_name": platform.system(),
+        "os_version": platform.version(),
+        "architecture": platform.machine(),
+        "cpu_info": platform.processor() or "local",
+        "installed_ram_mb": None,
+        "available_ram_mb": None,
+        "storage_total_gb": None,
+        "storage_free_gb": None,
+        "installed_runtimes_json": json.dumps([f"python-{sys.version.split()[0]}", "fastapi", "sqlite3"]),
+        "registered_services_json": json.dumps(["QwenCollective"]),
+        "available_models_json": "[]",
+        "installed_runtimes": [f"python-{sys.version.split()[0]}", "fastapi", "sqlite3"],
+        "registered_services": ["QwenCollective"],
+        "available_models": [],
+        "capability_restrictions": {},
+        "health_status": "online",
+        "raw_health_status": "online",
+        "last_contact_at": now,
+        "last_inventory_at": now,
+        "capability_restrictions_json": "{}",
+        "notes": "Authoritative Windows Controller",
+        "is_enabled": 1,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
 def sync_from_existing_machines_and_vps() -> None:
     """Synchronize verified physical nodes between infrastructure_nodes and legacy machines table."""
     now = _now()
@@ -1031,7 +1069,7 @@ def build_architecture_context_packet(
 
     controller = next((n for n in nodes if n["role"] == "controller"), None)
     if not controller:
-        controller = ensure_controller_node()
+        controller = get_controller_node_readonly_fallback()
 
     verified_caps = [c for c in all_caps if c["verification_status"] == "verified"]
     unverified_caps = [c for c in all_caps if c["verification_status"] != "verified"]

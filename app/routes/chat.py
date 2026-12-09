@@ -34,6 +34,29 @@ def get_user_conversations(username: str) -> List[Dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
+def find_existing_conversation(username: str, session_id: Optional[str] = None) -> Tuple[Optional[str], str]:
+    """Read-only conversation lookup for HTTP GET endpoints (zero DB writes)."""
+    clean_sid = session_id.strip() if session_id and session_id.strip() else None
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        if clean_sid:
+            cursor.execute("SELECT * FROM chat_conversations WHERE id = ?", (clean_sid,))
+            conv = cursor.fetchone()
+            if conv:
+                if conv["user_id"] == username:
+                    return conv["id"], conv["title"]
+                if clean_sid != "default-session":
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to conversation.")
+        cursor.execute(
+            "SELECT * FROM chat_conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1",
+            (username,),
+        )
+        last_conv = cursor.fetchone()
+        if last_conv:
+            return last_conv["id"], last_conv["title"]
+    return None, "New Conversation"
+
+
 def get_or_create_conversation(username: str, session_id: Optional[str] = None) -> Tuple[str, str]:
     """
     Ensure the user accesses an authorized conversation.
@@ -225,8 +248,8 @@ def chat_view(request: Request, session_id: Optional[str] = Query(None)):
         return RedirectResponse(url="/auth/login", status_code=status.HTTP_302_FOUND)
 
     username = user if isinstance(user, str) else user["username"]
-    active_session_id, active_title = get_or_create_conversation(username, session_id)
-    active_project_id = get_conversation_project_id(active_session_id)
+    active_session_id, active_title = find_existing_conversation(username, session_id)
+    active_project_id = get_conversation_project_id(active_session_id) if active_session_id else None
     conversations = get_user_conversations(username)
     active_backend = get_active_backend()
     all_projects = proj_svc.list_projects()
@@ -235,14 +258,16 @@ def chat_view(request: Request, session_id: Optional[str] = Query(None)):
     if active_project_id:
         active_project = next((p for p in all_projects if p["id"] == active_project_id), None)
 
-    # Load complete stored message history for active conversation UI display
-    with db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
-            (active_session_id,)
-        )
-        messages = [dict(r) for r in cursor.fetchall()]
+    # Load complete stored message history for active conversation UI display (pure read-only)
+    messages: List[Dict[str, Any]] = []
+    if active_session_id:
+        with db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
+                (active_session_id,)
+            )
+            messages = [dict(r) for r in cursor.fetchall()]
 
     return templates.TemplateResponse(request=request, name="chat.html", context={
         "active_nav": "chat",
@@ -250,7 +275,7 @@ def chat_view(request: Request, session_id: Optional[str] = Query(None)):
         "csrf_token": get_csrf_token(request),
         "active_backend": active_backend,
         "messages": messages,
-        "session_id": active_session_id,
+        "session_id": active_session_id or "",
         "active_title": active_title,
         "active_project_id": active_project_id,
         "active_project": active_project,
@@ -285,16 +310,17 @@ def chat_new(request: Request, csrf_token: str = Form(...), project_id: Optional
 def chat_set_project(
     request: Request,
     csrf_token: str = Form(...),
-    session_id: str = Form(...),
+    session_id: str = Form(""),
     project_id: Optional[str] = Form(None),
 ):
     """Associate or disassociate a conversation with a project."""
     user = get_current_user(request)
     if not user or not verify_csrf(request, csrf_token):
-        return RedirectResponse(url=f"/chat?session_id={session_id}", status_code=status.HTTP_302_FOUND)
+        redir = f"/chat?session_id={session_id}" if session_id else "/chat"
+        return RedirectResponse(url=redir, status_code=status.HTTP_302_FOUND)
 
     username = user if isinstance(user, str) else user["username"]
-    active_session_id, _ = get_or_create_conversation(username, session_id)
+    active_session_id, _ = get_or_create_conversation(username, session_id.strip() or None)
     pid = project_id.strip() if project_id and project_id.strip() else None
 
     with db_connection() as conn:
@@ -325,8 +351,9 @@ def chat_context_preview(
     username = user if isinstance(user, str) else user["username"]
     target_project_id = project_id
     if not target_project_id and session_id:
-        active_session_id, _ = get_or_create_conversation(username, session_id)
-        target_project_id = get_conversation_project_id(active_session_id)
+        active_session_id, _ = find_existing_conversation(username, session_id)
+        if active_session_id:
+            target_project_id = get_conversation_project_id(active_session_id)
 
     now_iso = datetime.now(timezone.utc).isoformat()
 

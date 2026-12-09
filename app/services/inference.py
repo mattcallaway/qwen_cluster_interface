@@ -11,6 +11,7 @@ logger = logging.getLogger("qwen_collective.inference")
 import os
 from app.config import settings
 from app.services.network_security import safe_execute_http, safe_execute_http_sync, validate_endpoint_url
+from app.services.secret_crypto import decrypt_secret_at_rest, encrypt_secret_at_rest
 
 import threading
 
@@ -183,19 +184,30 @@ async def test_inference_endpoint(backend_type: str, endpoint_url: str, api_key:
     except Exception as e:
         return False, None, f"Endpoint probe failed: {str(e)}"
 
+def _hydrate_backend_row(row: Any) -> Dict[str, Any]:
+    d = dict(row)
+    raw_key = d.get("api_key")
+    if raw_key:
+        d["api_key"] = decrypt_secret_at_rest(raw_key)
+        d["has_api_key"] = True
+    else:
+        d["has_api_key"] = False
+    return d
+
+
 def get_all_backends() -> List[Dict[str, Any]]:
     with db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM inference_backends ORDER BY priority ASC, created_at ASC")
         rows = cursor.fetchall()
-        return [dict(r) for r in rows]
+        return [_hydrate_backend_row(r) for r in rows]
 
 def get_active_backend() -> Optional[Dict[str, Any]]:
     with db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM inference_backends WHERE is_active = 1 AND status = 'ready' ORDER BY priority ASC, created_at ASC LIMIT 1")
         row = cursor.fetchone()
-        return dict(row) if row else None
+        return _hydrate_backend_row(row) if row else None
 
 def get_ordered_backends(target_tier: Optional[str] = None) -> List[Dict[str, Any]]:
     """
@@ -207,7 +219,7 @@ def get_ordered_backends(target_tier: Optional[str] = None) -> List[Dict[str, An
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM inference_backends WHERE is_active = 1 ORDER BY priority ASC, created_at ASC")
         rows = cursor.fetchall()
-        all_backends = [dict(r) for r in rows]
+        all_backends = [_hydrate_backend_row(r) for r in rows]
 
     if not target_tier:
         return all_backends
@@ -233,8 +245,8 @@ def register_inference_backend(
         raise ValueError(f"Inference endpoint URL rejected by security policy: {reason}")
     backend_id = f"inf-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
-    conn = get_db_connection()
-    try:
+    encrypted_key = encrypt_secret_at_rest(api_key.strip()) if api_key and api_key.strip() else None
+    with db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("""
         INSERT INTO inference_backends (
@@ -243,12 +255,10 @@ def register_inference_backend(
             timeout_seconds, description, created_at
         ) VALUES (?, ?, ?, ?, ?, 'untested', ?, 1, ?, ?, ?, ?, ?)
         """, (
-            backend_id, name.strip(), backend_type, clean_url, api_key or None,
+            backend_id, name.strip(), backend_type, clean_url, encrypted_key,
             context_window, tier, priority, timeout_seconds, description.strip(), now
         ))
         conn.commit()
-    finally:
-        conn.close()
     return {"id": backend_id, "name": name}
 
 def update_backend_tier_priority(

@@ -63,13 +63,29 @@ class VPSWorkerAgent:
     def __init__(self, config: Optional[AgentConfig] = None, buffer: Optional[OfflineBuffer] = None):
         self.config = config or load_config()
         self.buffer = buffer if buffer is not None else OfflineBuffer(self.config.buffer_db_path)
-        self.session = requests.Session()
+        self._session_local = threading.local()
+        self._session_override: Optional[Any] = None
         self.token = self.config.worker_token
         self.is_registered = False
         self.last_heartbeat = 0.0
         self.auth_failed = False
         self.enrollment_failed = False
         self.consecutive_auth_failures = 0
+
+    @property
+    def session(self) -> Any:
+        """Return a thread-local requests.Session so heartbeat and polling threads never share connection pools."""
+        if self._session_override is not None:
+            return self._session_override
+        sess = getattr(self._session_local, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            self._session_local.session = sess
+        return sess
+
+    @session.setter
+    def session(self, value: Any) -> None:
+        self._session_override = value
 
     def _headers(self) -> Dict[str, str]:
         headers = {"Content-Type": "application/json"}

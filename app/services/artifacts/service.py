@@ -971,6 +971,14 @@ class ArtifactService:
             )
             conn.execute(
                 """
+                UPDATE artifact_metadata
+                SET validation_state = 'invalid', validation_detail = 'revoked'
+                WHERE id = ?
+                """,
+                (artifact_id,),
+            )
+            conn.execute(
+                """
                 UPDATE artifact_access_grants
                 SET status = 'revoked'
                 WHERE artifact_id = ?

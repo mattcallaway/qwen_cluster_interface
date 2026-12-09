@@ -56,6 +56,12 @@ class PinningSyncBackend(SyncBackend):
         local_address: str | None = None,
         socket_options: typing.Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.NetworkStream:
+        allowed_ports = getattr(self.policy, "allowed_ports", None) or {80, 443}
+        if int(port) not in allowed_ports:
+            logger.warning("PinningSyncBackend blocked non-web port %s:%d", host, port)
+            raise DestinationBlockedError(
+                f"Destination port {port} blocked by SSRF policy (allowed: {sorted(allowed_ports)})"
+            )
         is_dest_valid, dest_reason, resolved_ips = self.policy.resolve_and_verify_destination(host)
         if not is_dest_valid or not resolved_ips:
             logger.warning("PinningSyncBackend blocked destination %s:%d - %s", host, port, dest_reason)
@@ -118,6 +124,7 @@ class PinningHTTPTransport(httpx.HTTPTransport):
         self.policy = policy or get_security_policy()
         self.expected_ips = expected_ips or {}
         if limits is None:
+            # Zero keepalive to prevent DNS rebinding connection reuse across queries
             limits = httpx.Limits(max_connections=50, max_keepalive_connections=0, keepalive_expiry=0.0)
         super().__init__(
             verify=verify,
@@ -143,6 +150,7 @@ class PinningHTTPTransport(httpx.HTTPTransport):
         )
 
 
+# Indicators that page is a JavaScript Single Page App needing browser automation
 SPA_INDICATORS = [
     "you need to enable javascript to run this app",
     "please enable javascript to continue",
@@ -176,6 +184,7 @@ class FetchResult:
 
     @property
     def text(self) -> str:
+        """Decode content bytes to UTF-8 text."""
         try:
             return self.content_bytes.decode("utf-8", errors="replace")
         except Exception:
@@ -216,6 +225,10 @@ class SecureFetcher:
         max_bytes: Optional[int] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> FetchResult:
+        """
+        Fetch a public document with pre-connection SSRF screening, redirect revalidation,
+        and streaming byte-budget enforcement.
+        """
         start_time = time.time()
         timeout = timeout_seconds or self.policy.request_timeout_seconds
         byte_limit = max_bytes or self.policy.max_response_bytes
@@ -234,6 +247,7 @@ class SecureFetcher:
             req_headers.update(headers)
 
         while redirects_followed <= self.policy.max_redirects:
+            # 1. URL syntax and policy check
             is_valid, reason, hostname = self.policy.validate_url(current_url)
             if not is_valid:
                 duration_ms = round((time.time() - start_time) * 1000.0, 1)
@@ -252,6 +266,7 @@ class SecureFetcher:
                     redirect_chain=redirect_chain,
                 )
 
+            # 2. DNS resolution and address verification
             is_dest_valid, dest_reason, resolved_ips = self.policy.resolve_and_verify_destination(hostname)
             if not is_dest_valid:
                 duration_ms = round((time.time() - start_time) * 1000.0, 1)
@@ -270,6 +285,7 @@ class SecureFetcher:
                     redirect_chain=redirect_chain,
                 )
 
+            # 3. Domain rate limit
             allowed, wait = self.policy.check_rate_limit(hostname)
             if not allowed and wait > 0:
                 if wait > 3.0:
@@ -289,6 +305,7 @@ class SecureFetcher:
                     )
                 time.sleep(wait)
 
+            # 4. Perform streaming GET request without auto-following redirects
             try:
                 transport = PinningHTTPTransport(
                     policy=self.policy,
@@ -296,6 +313,7 @@ class SecureFetcher:
                 )
                 with httpx.Client(transport=transport, timeout=timeout, follow_redirects=False) as client:
                     with client.stream("GET", current_url, headers=req_headers) as resp:
+                        # Check redirect status codes (301, 302, 303, 307, 308)
                         if resp.status_code in (301, 302, 303, 307, 308):
                             loc = resp.headers.get("Location")
                             if not loc:
@@ -317,6 +335,7 @@ class SecureFetcher:
                             next_url = urljoin(current_url, loc)
                             redirect_chain.append(next_url)
 
+                            # Credential isolation: Strip sensitive auth headers on cross-origin redirects
                             orig_parsed = urlparse(url)
                             next_parsed = urlparse(next_url)
                             if (next_parsed.scheme, next_parsed.hostname, next_parsed.port) != (orig_parsed.scheme, orig_parsed.hostname, orig_parsed.port):
@@ -329,6 +348,7 @@ class SecureFetcher:
                             redirects_followed += 1
                             continue
 
+                        # Check non-200 responses
                         if resp.status_code >= 400:
                             duration_ms = round((time.time() - start_time) * 1000.0, 1)
                             return FetchResult(
@@ -345,6 +365,7 @@ class SecureFetcher:
                                 redirect_chain=redirect_chain,
                             )
 
+                        # Enforce streaming byte limits
                         chunks: List[bytes] = []
                         total_bytes = 0
                         for chunk in resp.iter_bytes(chunk_size=16384):
@@ -371,6 +392,7 @@ class SecureFetcher:
                         content_type = resp.headers.get("Content-Type", "")
                         duration_ms = round((time.time() - start_time) * 1000.0, 1)
 
+                        # Detect SPA shell needing browser automation
                         needs_browser = False
                         if "html" in content_type.lower():
                             sample_text = content_bytes[:4096].decode("utf-8", errors="ignore").lower()

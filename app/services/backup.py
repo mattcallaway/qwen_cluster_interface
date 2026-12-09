@@ -13,7 +13,7 @@ Security & Safety Guarantees:
 - Path traversal rejection prevents directory escape vulnerabilities on restore.
 - Checksums verified fail-closed: missing, corrupted, or tampered files abort restore.
 - Live production data overwrite is blocked unless explicitly authorized by an operator.
-- Zero secrets or credentials embedded in archives, manifests, or logs.
+- Database-stored backend API keys and worker tokens are encrypted at rest (`enc:v1:` Fernet keyed by `QC_SECRET_KEY`), external `.env` secret files are excluded, and backup archives enforce owner-restricted permissions (`0o600`).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ import tempfile
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple, Union
@@ -355,8 +355,8 @@ def create_backup(
                 except OSError:
                     pass
 
-            # Cross-Component Referential Consistency Verification
-            with sqlite3.connect(str(staged_db_path)) as chk_conn:
+            # Cross-Component Referential Consistency Verification + At-Rest Secret Scrubbing on Staged Copy
+            with closing(sqlite3.connect(str(staged_db_path))) as chk_conn:
                 chk_conn.row_factory = sqlite3.Row
                 chk_cur = chk_conn.cursor()
                 existing_tables = {
@@ -437,6 +437,17 @@ def create_backup(
                             f"Cross-component inconsistency: Broken artifact lineage references detected: "
                             f"{[r['id'] for r in broken_lineage]}"
                         )
+
+                # Ensure any raw-inserted plaintext tokens in staged DB snapshot are encrypted at rest before archiving
+                from app.services.secret_crypto import migrate_plaintext_db_secrets
+                migrate_plaintext_db_secrets(chk_conn)
+
+            # Clean up any ephemeral journal files generated during staged DB secret scrubbing
+            for ephem in stage_db_dir.glob("*.db-*"):
+                try:
+                    ephem.unlink()
+                except OSError:
+                    pass
 
             # 2. Gather record counts
             record_counts = query_db_record_counts(staged_db_path)
@@ -537,8 +548,12 @@ def create_backup(
             for rel_k in sorted(components.keys()):
                 tar.add(str(stage_dir / rel_k), arcname=rel_k)
 
-        # Atomic rename .part to final
+        # Atomic rename .part to final and enforce owner-only permissions
         part_archive_path.replace(final_archive_path)
+        try:
+            os.chmod(final_archive_path, 0o600)
+        except OSError:
+            pass
         logger.info("Backup archive successfully written: %s (%d bytes)", final_archive_path, final_archive_path.stat().st_size)
 
         return {

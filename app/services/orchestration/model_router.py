@@ -149,6 +149,14 @@ def eligible_nodes(task: Dict[str, Any], nodes: List[Dict[str, Any]],
                 return {"eligible": [(n, None)], "reasons": []}
         return {"eligible": [({"id": "controller-local", "role": "controller", "load": 0}, None)], "reasons": []}
 
+    batched_probes: Optional[Dict[str, Dict[str, Any]]] = None
+    if typ == "inference" and enforce_verified:
+        conn = get_db_connection()
+        try:
+            batched_probes = _load_batched_model_probe_statuses(conn)
+        finally:
+            conn.close()
+
     for n in nodes:
         why = None
         if not n["is_worker"]:
@@ -191,18 +199,10 @@ def eligible_nodes(task: Dict[str, Any], nodes: List[Dict[str, Any]],
                         why = f"insufficient free RAM ({n.get('available_ram_mb')} MiB)"
                     elif enforce_verified:
                         # Finding F-18 & CIS-AUD-0033: Per-(node_id, model) verification without N+1 queries
-                        probe_map_for_node = n.get("model_probe_status")
-                        if probe_map_for_node is None:
-                            conn = get_db_connection()
-                            try:
-                                all_p = _load_batched_model_probe_statuses(conn).get(
-                                    n["id"], {"by_model": {}, "wildcard_status": None}
-                                )
-                            finally:
-                                conn.close()
-                            p_status = all_p["by_model"].get(model, all_p["wildcard_status"])
-                        else:
-                            p_status = probe_map_for_node.get(model)
+                        all_p = (batched_probes or {}).get(
+                            n["id"], {"by_model": {}, "wildcard_status": None}
+                        )
+                        p_status = all_p["by_model"].get(model, all_p["wildcard_status"])
                         if p_status != "passed":
                             status_str = p_status or "probe_missing"
                             why = (

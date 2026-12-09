@@ -360,6 +360,7 @@ def test_live_general_coordinator_cross_domain_transfer_e2e(tmp_path: Path, monk
     from app.config import settings
     from app.database import get_db_connection, init_db
     from app.services.orchestration import model_router, working_memory as wm
+    from tests.benchmarks import acceptance_harness
 
     repo_root = Path(__file__).resolve().parent.parent
     controller_data_dir = tmp_path / "controller_data"

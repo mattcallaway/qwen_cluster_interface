@@ -10,8 +10,9 @@ and deterministic multi-step greedy autoregressive decoding.
 from __future__ import annotations
 
 import copy
+import os
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 try:
     import torch
@@ -97,16 +98,29 @@ class TransformerStagePartition:
 
             cos, sin = self.rotary_emb(hidden_states, position_ids)
             seq_len = hidden_states.shape[1]
-            causal_mask = attention_mask
-            if causal_mask is None and seq_len > 1:
-                min_dtype = torch.finfo(hidden_states.dtype).min
-                causal_mask = torch.full(
+            min_dtype = torch.finfo(hidden_states.dtype).min
+            base_causal: Optional[torch.Tensor] = None
+            if seq_len > 1:
+                base_causal = torch.full(
                     (1, 1, seq_len, seq_len),
                     fill_value=min_dtype,
                     dtype=hidden_states.dtype,
                     device=self.device,
                 )
-                causal_mask = torch.triu(causal_mask, diagonal=1)
+                base_causal = torch.triu(base_causal, diagonal=1)
+
+            if attention_mask is None:
+                causal_mask = base_causal
+            elif attention_mask.ndim == 2:
+                pad_mask = attention_mask.to(device=self.device)
+                pad_4d = torch.where(
+                    pad_mask[:, None, None, :] == 0,
+                    torch.tensor(min_dtype, dtype=hidden_states.dtype, device=self.device),
+                    torch.tensor(0.0, dtype=hidden_states.dtype, device=self.device),
+                )
+                causal_mask = pad_4d if base_causal is None else torch.minimum(base_causal, pad_4d)
+            else:
+                causal_mask = attention_mask.to(device=self.device, dtype=hidden_states.dtype)
 
             for layer in self.layers:
                 layer_outputs = layer(
@@ -136,12 +150,17 @@ class LocalSplitPipelineEngine:
         self,
         full_model: Any,
         layer_splits: Sequence[Tuple[int, int]],
-        secret_key: bytes = b"qc_wireguard_pipeline_secret_key_32b!",
+        secret_key: Optional[Union[bytes, str]] = None,
         device: str = "cuda:0",
         share_modules: bool = True,
     ):
         if not HAS_TORCH:
             raise RuntimeError("PyTorch is required for LocalSplitPipelineEngine.")
+        resolved_secret = secret_key if secret_key is not None else os.environ.get("QC_PIPELINE_STAGE_SECRET")
+        if resolved_secret is None:
+            raise ValueError(
+                "LocalSplitPipelineEngine requires an explicit secret_key (>= 16 bytes) or QC_PIPELINE_STAGE_SECRET environment variable."
+            )
         total_layers = len(full_model.model.layers)
         if not layer_splits:
             raise ValueError("layer_splits cannot be empty.")
@@ -158,7 +177,7 @@ class LocalSplitPipelineEngine:
                 f"layer_splits must cover all {total_layers} layers; ended at {expected_start}."
             )
 
-        self.protocol = ActivationProtocol(secret_key=secret_key)
+        self.protocol = ActivationProtocol(secret_key=resolved_secret)
         self.device = device
         self.model_dtype = next(full_model.parameters()).dtype
         self.stages: List[TransformerStagePartition] = [

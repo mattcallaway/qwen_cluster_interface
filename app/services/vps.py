@@ -5,6 +5,7 @@ import httpx
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 from app.database import db_connection, get_db_connection
+from app.services.secret_crypto import decrypt_secret_at_rest, encrypt_secret_at_rest
 
 logger = logging.getLogger("qwen_collective.vps")
 
@@ -21,6 +22,8 @@ def get_vps_nodes() -> List[Dict[str, Any]]:
     results = []
     for r in rows:
         d = dict(r)
+        if d.get("auth_token"):
+            d["auth_token"] = decrypt_secret_at_rest(d["auth_token"])
         try:
             d["capabilities"] = json.loads(d.get("capabilities_json", "[]"))
         except Exception:
@@ -44,6 +47,8 @@ def get_vps_node_by_id(vps_id: str) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     d = dict(row)
+    if d.get("auth_token"):
+        d["auth_token"] = decrypt_secret_at_rest(d["auth_token"])
     try:
         d["capabilities"] = json.loads(d.get("capabilities_json", "[]"))
     except Exception:
@@ -64,6 +69,7 @@ def register_vps_node(
 
     vps_id = f"vps-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
+    encrypted_token = encrypt_secret_at_rest(auth_token.strip()) or ""
     with db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("""
@@ -72,7 +78,7 @@ def register_vps_node(
             status, capabilities_json, permission_policy,
             created_at, updated_at
         ) VALUES (?, ?, ?, ?, 'unknown', '["health_check", "echo_ping", "network_probe"]', ?, ?, ?)
-        """, (vps_id, name.strip(), endpoint_url.strip(), auth_token.strip(), permission_policy, now, now))
+        """, (vps_id, name.strip(), endpoint_url.strip(), encrypted_token, permission_policy, now, now))
         conn.commit()
     return vps_id
 

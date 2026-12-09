@@ -24,13 +24,13 @@ from fastapi.testclient import TestClient
 from app.database import create_baseline_schema, get_db_connection
 from app.migrations import MIGRATIONS, apply_migrations
 from app.services.orchestration import (
-    acceptance_harness,
     deliberate_loop,
     engine,
     intake as intake_mod,
     protected_repo_verifier,
     working_memory as wm,
 )
+from tests.benchmarks import acceptance_harness
 
 
 @pytest.fixture

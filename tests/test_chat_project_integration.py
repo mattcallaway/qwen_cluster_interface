@@ -97,12 +97,12 @@ def test_conversation_project_association_and_context_preview(auth_client, db_co
     )
     proj_id = proj["id"]
 
-    # 2. Get chat page and CSRF token
+    # 2. Get chat page (read-only) and create conversation via POST /chat/new
     resp = auth_client.get("/chat")
     assert resp.status_code == 200
+    create_resp = auth_client.post("/chat/new", data={"csrf_token": _csrf(auth_client)}, follow_redirects=False)
+    assert create_resp.status_code == 302
 
-    csrf_resp = auth_client.get("/dashboard")
-    csrf_token = auth_client.cookies.get("qc_session") or ""
     # Retrieve session_id from DB
     conv = db_conn.execute("SELECT id FROM chat_conversations WHERE user_id = 'admin'").fetchone()
     session_id = conv["id"]

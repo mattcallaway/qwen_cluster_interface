@@ -30,11 +30,11 @@ from app.database import get_db_connection, init_db
 from app.migrations import current_version, latest_version
 from app.services import projects as P
 from app.services.orchestration import (
-    acceptance_harness,
     engine,
     intake as intake_mod,
     working_memory as wm,
 )
+from tests.benchmarks import acceptance_harness
 
 
 @pytest.fixture()

@@ -102,6 +102,10 @@ class ActivationProtocol:
         for v in activations:
             if not math.isfinite(v):
                 raise ValueError("Activation vector contains non-finite (NaN/Inf) value")
+            if tensor_dtype == "float16" and abs(v) > 65504.0:
+                raise ValueError(
+                    f"Activation value {v} exceeds IEEE-754 float16 finite range (-65504..65504)"
+                )
 
         payload_bytes = struct.pack(f">{hidden_dim}{format_char}", *activations)
 

@@ -64,11 +64,10 @@ def infrastructure_dashboard(
 
     tab = tab if tab in TABS else "overview"
 
-    # Ensure local controller node and default capabilities are active
-    infra_svc.ensure_controller_node()
-    infra_svc.sync_from_existing_machines_and_vps()
-
+    # Pure read-only inventory query (no DB writes or network sockets on HTTP GET)
     nodes = infra_svc.list_nodes()
+    if not any(n.get("role") == "controller" for n in nodes):
+        nodes = [infra_svc.get_controller_node_readonly_fallback()] + nodes
     all_nodes = infra_svc.list_nodes(include_retired=True)
     archived_nodes = [n for n in all_nodes if str(n.get("notes", "")).startswith("[RETIRED")]
     capabilities = infra_svc.list_capabilities()

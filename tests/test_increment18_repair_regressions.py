@@ -19,13 +19,13 @@ from app.main import app
 from app.services import tasks as T
 from app.services import worker as W
 from app.services.orchestration import (
-    acceptance_harness,
     artifact_manager,
     deliberate_loop,
     engine,
     intake as intake_mod,
     working_memory as wm,
 )
+from tests.benchmarks import acceptance_harness
 from app.services.orchestration.common import now_iso
 
 

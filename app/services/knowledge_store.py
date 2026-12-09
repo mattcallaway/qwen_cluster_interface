@@ -828,9 +828,26 @@ def list_knowledge_conflicts(status: Optional[str] = None) -> List[Dict[str, Any
         conn.close()
 
 
-def record_contradiction(record_a_id: str, record_b_id: str, details: str = "") -> None:
-    """Formally record a contradiction between two knowledge records and flag affected impacts."""
-    record_knowledge_conflict(record_a_id, record_b_id, conflict_type="direct_contradiction", details=details)
+def record_contradiction(
+    record_a_id: str = "",
+    record_b_id: str = "",
+    details: str = "",
+    *,
+    knowledge_id: str = "",
+    contradicting_knowledge_id: str = "",
+    reason: str = "",
+    notes: str = "",
+) -> str:
+    """Formally record a contradiction between two knowledge records, demote trust tier, and flag affected impacts."""
+    target_a = (record_a_id or knowledge_id).strip()
+    target_b = (record_b_id or contradicting_knowledge_id).strip()
+    eff_details = details or reason or notes or "Evidence conflicts with previously established finding"
+    return record_knowledge_conflict(
+        target_a,
+        target_b,
+        conflict_type="direct_contradiction",
+        details=eff_details,
+    )
 
 
 def supersede_knowledge_record(
@@ -915,23 +932,6 @@ def list_affected_impacts(project_id: str) -> List[Dict[str, Any]]:
         return [dict(r) for r in rows]
     finally:
         conn.close()
-
-
-def record_contradiction(
-    knowledge_id: str,
-    contradicting_knowledge_id: str,
-    reason: str = "Evidence conflicts with previously established finding",
-) -> None:
-    """Record that a knowledge record contradicts another, and flag dependent impacts."""
-    now = now_iso()
-    with db_transaction() as conn:
-        conn.execute(
-            """UPDATE knowledge_records
-               SET contradicts = ?, verification_status = 'contradicted', updated_at = ?
-               WHERE id = ?""",
-            (contradicting_knowledge_id, now, knowledge_id)
-        )
-    flag_affected_impacts(knowledge_id, f"Contradicted by record {contradicting_knowledge_id}: {reason}")
 
 
 # ---------------------------------------------------------------------------

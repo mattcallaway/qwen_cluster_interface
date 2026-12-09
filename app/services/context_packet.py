@@ -156,9 +156,11 @@ def build_project_context_packet(
     # Priority 4: Verified Deliverables and Decisions (trusted metadata separated from optional artifact previews)
     data_root_resolved = Path(settings.data_dir).resolve()
     canonical_artifacts: List[Dict[str, Any]] = []
+    art_svc_inst = None
     try:
-        from app.services.artifacts.service import artifact_service
-        for a in artifact_service.list_artifacts(project_id=project_id, validation_status="valid", limit=40):
+        from app.services.artifacts.service import ArtifactService
+        art_svc_inst = ArtifactService(storage_dir=data_root_resolved / "artifacts")
+        for a in art_svc_inst.list_artifacts(project_id=project_id, validation_status="valid", limit=40):
             if a.get("status") in ("revoked", "quarantined", "failed") or a.get("visibility") == "revoked":
                 continue
             if a.get("status") == "archived" and a.get("validation_detail") == "revoked":
@@ -171,7 +173,20 @@ def build_project_context_packet(
     with db_connection() as conn:
         try:
             art_rows = conn.execute(
-                "SELECT id, filename, mime_type, size_bytes, storage_path, provenance, validation_state FROM artifact_metadata WHERE project_id = ? AND validation_state = 'valid'",
+                """SELECT am.id, am.filename, am.mime_type, am.size_bytes, am.storage_path, am.provenance, am.validation_state
+                   FROM artifact_metadata am
+                   LEFT JOIN artifacts a ON a.id = am.id
+                   WHERE am.project_id = ?
+                     AND am.validation_state = 'valid'
+                     AND (
+                         a.id IS NULL
+                         OR (
+                             a.validation_status = 'valid'
+                             AND COALESCE(a.validation_detail, '') != 'revoked'
+                             AND a.status NOT IN ('revoked', 'quarantined', 'failed')
+                             AND COALESCE(a.visibility, '') != 'revoked'
+                         )
+                     )""",
                 (project_id,)
             ).fetchall()
             legacy_artifacts = [dict(r) for r in art_rows]
@@ -196,8 +211,11 @@ def build_project_context_packet(
 
     def _read_canonical_artifact_text(art: Dict[str, Any], max_chars: int = 2000) -> Optional[str]:
         try:
-            from app.services.artifacts.service import artifact_service
-            dl = artifact_service.get_download_info(art["id"], project_id=project_id)
+            svc = art_svc_inst
+            if svc is None:
+                from app.services.artifacts.service import ArtifactService
+                svc = ArtifactService(storage_dir=data_root_resolved / "artifacts")
+            dl = svc.resolve_download(art["id"], project_id=project_id)
             fp = Path(dl["file_path"]).resolve()
             if not fp.is_relative_to(data_root_resolved) or fp.is_symlink():
                 return None
