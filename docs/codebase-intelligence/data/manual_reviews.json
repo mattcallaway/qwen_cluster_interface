@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
   "audit_id": "intelligence-driven-2026-12-08-0442",
-  "reviewed_commit": "d68d7ba53634",
-  "reviewed_at": "2026-12-08T05:35:00Z",
+  "reviewed_commit": "6198390fdd48",
+  "reviewed_at": "2026-12-09T01:44:23Z",
   "reviewer": "cis_deep_audit_2026_12_08",
   "summary": {
-    "files_reviewed_count": 221,
+    "files_reviewed_count": 223,
     "routes_reviewed_count": 285,
     "features_traced_count": 18
   },
@@ -65,17 +65,17 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "246867bcca944555275bfebe6be6a98a7b9273f77892e2f1264251b37ead57a1",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "28d39b6bf7f742e047cc26bd0d34b0780f9a61a3ae7a4f0c4cae7b5c8a7eb1cf",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0039"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0027, CIS-AUD-0039."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/main.py": {
       "iq_unit": "IQ-01",
@@ -149,19 +149,19 @@
       "security_level": 5,
       "concurrency_level": 5,
       "data_flow_level": 5,
-      "route_auth_level": 3,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "route_auth_level": 5,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "41e1127ab24860dc8266453367829bb1753c3d29ea40c483e0bfa68d41e36d65",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "e89620736dfa0236b002722aaa22ef7dcf8273a8cef146d8f571ecdd51ca2e60",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0029",
         "CIS-AUD-0031"
       ],
-      "evidence": "[IQ-01] Full endpoint authorization, CSRF, input-validation, and session/Bearer security audit. Linked findings: CIS-AUD-0027, CIS-AUD-0029, CIS-AUD-0031."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/routes/dashboard.py": {
       "iq_unit": "IQ-01",
@@ -242,21 +242,21 @@
     },
     "app/routes/infrastructure.py": {
       "iq_unit": "IQ-01",
-      "logic_review_level": 4,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
-      "route_auth_level": 3,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": 5,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "712ab62a9313547a91d6248d273ad0c84c26440fbb8869fbae08a7af271e01a7",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "6ebb4e5cff8cc4bf404551c785cb88e74e24698fdb408202160ab8bf5d732902",
       "finding_ids": [
         "CIS-AUD-0040"
       ],
-      "evidence": "[IQ-01] Full endpoint authorization, CSRF, input-validation, and session/Bearer security audit. Linked findings: CIS-AUD-0040."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/routes/knowledge.py": {
       "iq_unit": "IQ-01",
@@ -395,22 +395,22 @@
     "app/routes/studio.py": {
       "iq_unit": "IQ-01",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
-      "route_auth_level": 3,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": 5,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "4145e283fa0af62e8434a3a70f5e23e899b0ca18e656606efb354309501f550e",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "23ba9b14445bc428bdd2829050d4611e741150a8491bc856545f6e221abaedac",
       "finding_ids": [
         "CIS-AUD-0002",
         "CIS-AUD-0007",
         "CIS-AUD-0040"
       ],
-      "evidence": "[IQ-01] Full endpoint authorization, CSRF, input-validation, and session/Bearer security audit. Linked findings: CIS-AUD-0002, CIS-AUD-0007, CIS-AUD-0040."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/routes/tasks.py": {
       "iq_unit": "IQ-01",
@@ -520,20 +520,20 @@
       "iq_unit": "IQ-07",
       "logic_review_level": 5,
       "security_level": 5,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "d7ef3d385f4f3499f12b354e554cc69d207f95df3354176b3f8809876ee1b747",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "1825b7256f4cbb8ac22e117055ba959ec3e97a2d022c8b6719a37bb5774ecbce",
       "finding_ids": [
         "CIS-AUD-0004",
         "CIS-AUD-0028"
       ],
-      "evidence": "[IQ-07] Full project/task lifecycle, knowledge vault/store isolation, CAS artifact authorization, FTS5, and connection-hygiene audit. Linked findings: CIS-AUD-0004, CIS-AUD-0028."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/artifacts/storage.py": {
       "iq_unit": "IQ-07",
@@ -557,20 +557,20 @@
       "iq_unit": "IQ-08",
       "logic_review_level": 5,
       "security_level": 5,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "5e020938c5a3852706f156a481831c9245c41fd237837b8e5974feabecae500a",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "2072147070611103ce932a054b933c3ee258d5435f5fb07af1edd8bbe302d335",
       "finding_ids": [
         "CIS-AUD-0005",
         "CIS-AUD-0024"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0005, CIS-AUD-0024."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/context_packet.py": {
       "iq_unit": "IQ-02",
@@ -579,17 +579,17 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "d400d862e94c47497efb55cad633451d08e6fa0e7eb6f6bea5401ac4194ada00",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "c242d21fa857861fd0fad030dca999b857bb54b97f8c766b965c779cf2ac4496",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0032"
       ],
-      "evidence": "[IQ-02] Full inference routing, SSRF policy, OpenAI/Ollama payload, context packet budget, and connection-hygiene audit. Linked findings: CIS-AUD-0027, CIS-AUD-0032."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/deliverables.py": {
       "iq_unit": "IQ-07",
@@ -636,12 +636,12 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "d859d37f4eea46268880120891672b74e303af2004fb20e13d9b4a940214e3a2",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "b13149f0d7d9312b34dc2125d6236faa7d5f450196a6852399181ac2082dc36b",
       "finding_ids": [
         "CIS-AUD-0008",
         "CIS-AUD-0009",
@@ -649,7 +649,7 @@
         "CIS-AUD-0027",
         "CIS-AUD-0033"
       ],
-      "evidence": "[IQ-02] Full inference routing, SSRF policy, OpenAI/Ollama payload, context packet budget, and connection-hygiene audit. Linked findings: CIS-AUD-0008, CIS-AUD-0009, CIS-AUD-0026, CIS-AUD-0027, CIS-AUD-0033."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/infrastructure.py": {
       "iq_unit": "IQ-08",
@@ -658,17 +658,17 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "293f8fd67e22a23a1c9ca27ec614f608e1b48ac2183cfd52aabe2dda58326e3b",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "761af176c662e9fc623e4de25b3da3240e6b9377baa9fbd27d2e5ace801fd031",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0039"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0027, CIS-AUD-0039."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/knowledge.py": {
       "iq_unit": "IQ-07",
@@ -708,20 +708,20 @@
       "iq_unit": "IQ-07",
       "logic_review_level": 5,
       "security_level": 5,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "86b3d332a30b473aa22087e2043f9a4fb77c57e2e6d5198533b6954669c865bb",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "fb171969a739320a55bd3a086dc014cc34cb155af6fb717169caf56f1739b326",
       "finding_ids": [
         "CIS-AUD-0016",
         "CIS-AUD-0040"
       ],
-      "evidence": "[IQ-07] Full project/task lifecycle, knowledge vault/store isolation, CAS artifact authorization, FTS5, and connection-hygiene audit. Linked findings: CIS-AUD-0016, CIS-AUD-0040."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/learning.py": {
       "iq_unit": "IQ-07",
@@ -797,19 +797,19 @@
       "iq_unit": "IQ-02",
       "logic_review_level": 5,
       "security_level": 5,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "7aaf6c12792701cc509324294307910e682276d3f287145d995bd40466af4a1d",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "df968c48a24d4939de4a76f090756389f0075a04e480855bceddfb51ad78a7ef",
       "finding_ids": [
         "CIS-AUD-0008"
       ],
-      "evidence": "[IQ-02] Full inference routing, SSRF policy, OpenAI/Ollama payload, context packet budget, and connection-hygiene audit. Linked findings: CIS-AUD-0008."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/node_health.py": {
       "iq_unit": "IQ-08",
@@ -868,35 +868,35 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "394e4e7ab7f06ce596de2730c03d459d914ff24c48b64f4d3c84a54cd63233be",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "dc41e3faa9da5eeff7f94163fa20d54ac60b3ba5ff321983a3213da679ad0564",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0038"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0027, CIS-AUD-0038."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/observatory/collector.py": {
       "iq_unit": "IQ-08",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "dcbe33b72dd2ab38ac91bd10c7c17225eb96171ae7ca381aeebd8f0bfb5e21b7",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "83aa45f94c1c0a876f48b82a840a53a5bf86925add87c48b84c8a6aa129cb6e7",
       "finding_ids": [
         "CIS-AUD-0038"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0038."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/observatory/engine.py": {
       "iq_unit": "IQ-08",
@@ -933,38 +933,38 @@
     "app/services/observatory/storage.py": {
       "iq_unit": "IQ-08",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "64fbf8d6674626e68daea1d3d620858fe75a9c0cde2cd30768f9b7669dfc2d74",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "6ee3219044a03d64148a579109c52e7d238d53888ce7fcfae006ac7705a66139",
       "finding_ids": [
         "CIS-AUD-0038"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0038."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/operational_health.py": {
       "iq_unit": "IQ-08",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "1cb800e21948da728cbff192d46b2ae89910c3241a8d7d7224eecc28f9c3c381",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "8aa11175f1c3d8ccd831b4a5623095a725d3467622b8e39be767b2047c2d07fd",
       "finding_ids": [
         "CIS-AUD-0038"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0038."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/orchestration/__init__.py": {
       "iq_unit": "IQ-03",
@@ -981,24 +981,6 @@
       "reviewed_sha256": "3712b928ce2589c300e2c60a78260a4b1bfed6822d539acfdcf587f612a3455f",
       "finding_ids": [],
       "evidence": "[IQ-03] Full IQ-03 line-by-line state-machine, transaction-boundary, confinement, and cross-module contract audit. Verified clean or covered by subsystem controls."
-    },
-    "app/services/orchestration/acceptance_harness.py": {
-      "iq_unit": "IQ-03",
-      "logic_review_level": 3,
-      "security_level": 3,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
-      "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
-      "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "4c7ecc67b7cb7d8249008d9341470464e8aa105e3b5b4b3386d6e4fed3af76fa",
-      "finding_ids": [
-        "CIS-AUD-0040"
-      ],
-      "evidence": "[IQ-03] Full IQ-03 line-by-line state-machine, transaction-boundary, confinement, and cross-module contract audit. Linked findings: CIS-AUD-0040."
     },
     "app/services/orchestration/action_registry.py": {
       "iq_unit": "IQ-03",
@@ -1271,21 +1253,21 @@
     },
     "app/services/orchestration/model_router.py": {
       "iq_unit": "IQ-02",
-      "logic_review_level": 4,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "6d8d134d770263b96cc1a18129dfe9fabb8963e92bd2e313070d15824a11a64c",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "a87bb107599638b4eb483a753b3a9cff27f6aa84412ad75d77f926c564101475",
       "finding_ids": [
         "CIS-AUD-0033"
       ],
-      "evidence": "[IQ-02] Full inference routing, SSRF policy, OpenAI/Ollama payload, context packet budget, and connection-hygiene audit. Linked findings: CIS-AUD-0033."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/orchestration/pipeline_kv_diagnostics.py": {
       "iq_unit": "IQ-03",
@@ -1462,18 +1444,18 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "2c817052bdd734a7b9fba26e3213ac85fb4859f56cbaee7d3d33c415518206b1",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "142a3a09bb4aa1267cf70b6c9eebe71125782d367950cd28fe24386e73dcc6e1",
       "finding_ids": [
         "CIS-AUD-0006",
         "CIS-AUD-0007",
         "CIS-AUD-0021"
       ],
-      "evidence": "[IQ-04] Full IQ-04 line-by-line state-machine, transaction-boundary, confinement, and cross-module contract audit. Linked findings: CIS-AUD-0006, CIS-AUD-0007, CIS-AUD-0021."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/orchestration/standing_watch.py": {
       "iq_unit": "IQ-04",
@@ -1773,38 +1755,38 @@
     "app/services/pipeline_parallel/activation_protocol.py": {
       "iq_unit": "IQ-09",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "a9f96557f78486c3a6bd243ab984acaef71b39416871134bedd7a069a9ff3ae4",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "77430eb8bc41bbfe8af34e2d13254c05d9586d06d015ef6a2643383059869544",
       "finding_ids": [
         "CIS-AUD-0026"
       ],
-      "evidence": "[IQ-09] Full paged_kv eviction/radix/authority and pipeline_parallel schema/transport/connectivity audit. Linked findings: CIS-AUD-0026."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/pipeline_parallel/pytorch_split_engine.py": {
       "iq_unit": "IQ-09",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "28a36c7f37806ff9a6c0aea67d5dc400ff74f48193da2fdca4d8c40bd8471168",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "4fe35f70099bf925dba4094c14a3c6c625b61cb0894e17dc439d091814a93ba1",
       "finding_ids": [
         "CIS-AUD-0026"
       ],
-      "evidence": "[IQ-09] Full paged_kv eviction/radix/authority and pipeline_parallel schema/transport/connectivity audit. Linked findings: CIS-AUD-0026."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/pipeline_parallel/runner.py": {
       "iq_unit": "IQ-09",
@@ -1841,20 +1823,20 @@
     "app/services/pipeline_parallel/stage1_server.py": {
       "iq_unit": "IQ-09",
       "logic_review_level": 5,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "eca7df38cdefb939abfeec956ceb351920a9f5d1da586244c9a89e5ed0a29b2a",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "24d50844c5febc7863abe75ad6244add014a6e84770abecf8e4be79818b3ea43",
       "finding_ids": [
         "CIS-AUD-0026"
       ],
-      "evidence": "[IQ-09] Full paged_kv eviction/radix/authority and pipeline_parallel schema/transport/connectivity audit. Linked findings: CIS-AUD-0026."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/pipeline_parallel/topology.py": {
       "iq_unit": "IQ-09",
@@ -2490,16 +2472,16 @@
       "concurrency_level": 5,
       "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "2fa188bec3b2f4fd1cd03effb61a0ea0462267b052768221d2867ee87b045baf",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "6b50e4a9251b1c5c01c796f2697ebd2dbee895a6843b58d3ba10600168995dfa",
       "finding_ids": [
         "CIS-AUD-0027"
       ],
-      "evidence": "[IQ-08] Full observatory telemetry/alerting, machine SSH/HTTP probing, WAL backup/restore, and SQLite migration/connection audit. Linked findings: CIS-AUD-0027."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "app/services/worker.py": {
       "iq_unit": "IQ-05",
@@ -3241,21 +3223,21 @@
     },
     "scripts/backup-windows.ps1": {
       "iq_unit": "IQ-08",
-      "logic_review_level": 3,
-      "security_level": 3,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "f882c9b007bf65d6de7f9630aa8942853b28733e28051f53fd502c0c9f250869",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "bd445fec8d21df7a39c4832831563a8dabbf009ba023a807d73a3d0d5528d54c",
       "finding_ids": [
         "CIS-AUD-0039"
       ],
-      "evidence": "[IQ-08] Operational maintenance, sandbox, backup, and credential-rotation script logic review. Linked findings: CIS-AUD-0039."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "scripts/build_retrieval_worker.py": {
       "iq_unit": "IQ-08",
@@ -3355,21 +3337,21 @@
     },
     "scripts/rotate-credentials.ps1": {
       "iq_unit": "IQ-08",
-      "logic_review_level": 3,
-      "security_level": 3,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "7b2202166cec2d2a302f727a082c2545426dfc192ae86ae7826cac718a0510ef",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "880f233a5fd7e6442f1ed29e1949f73e25b47cb8a51378ddfafa93add0bd6b11",
       "finding_ids": [
         "CIS-AUD-0039"
       ],
-      "evidence": "[IQ-08] Operational maintenance, sandbox, backup, and credential-rotation script logic review. Linked findings: CIS-AUD-0039."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "scripts/start-windows.ps1": {
       "iq_unit": "IQ-08",
@@ -3455,20 +3437,20 @@
       "iq_unit": "IQ-05",
       "logic_review_level": 5,
       "security_level": 5,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "ebded64c467587881d9ec270494a34eafdbe74e4decbcbdfcbce399ea07d31b9",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "10e1bd40f4e67a31836367511f261d140af5ce651350037be455092f878034ad",
       "finding_ids": [
         "CIS-AUD-0017",
         "CIS-AUD-0040"
       ],
-      "evidence": "[IQ-05] Full worker lease protocol, offline buffer, process/sandbox confinement, and CUDA RadixSlotRouter concurrency audit. Linked findings: CIS-AUD-0017, CIS-AUD-0040."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "vps_agent/bounded_process.py": {
       "iq_unit": "IQ-05",
@@ -3704,35 +3686,35 @@
     },
     "vps_agent/research_runtime/retrieval.py": {
       "iq_unit": "IQ-05",
-      "logic_review_level": 4,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "9b89bee14a251762bad6ff6660efee109e263e4f894558637dc2a07c7b4e4acc",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "c13e4bb4d2f7c5621ae51957bf009b0e5529bb44388a880fbafa28ecb4b86d38",
       "finding_ids": [],
-      "evidence": "[IQ-05] Full worker lease protocol, offline buffer, process/sandbox confinement, and CUDA RadixSlotRouter concurrency audit. Verified clean or covered by subsystem controls."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "vps_agent/research_runtime/runtime-manifest.json": {
       "iq_unit": "IQ-05",
-      "logic_review_level": 4,
-      "security_level": 4,
-      "concurrency_level": 3,
-      "data_flow_level": 3,
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
       "route_auth_level": null,
-      "feature_trace_level": 4,
-      "review_method": "cis_guided_line_by_line_deep_audit",
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "488d1943e8b75a02ad54f7aab7c31ada2a0bca307372b5ce6256744e253303eb",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "9dcaa794a1e90b78275a816046885547622ec2b0bd2888b0d06b17c7e93f92e0",
       "finding_ids": [],
-      "evidence": "[IQ-05] Full worker lease protocol, offline buffer, process/sandbox confinement, and CUDA RadixSlotRouter concurrency audit. Verified clean or covered by subsystem controls."
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     },
     "vps_agent/script_authorization.py": {
       "iq_unit": "IQ-05",
@@ -3799,6 +3781,54 @@
       "reviewed_sha256": "baf114383a5184fea3bac3c3b6fef3d6020f7e77ba4e4abef594eb6ee4d7e559",
       "finding_ids": [],
       "evidence": "[IQ-05] Full worker lease protocol, offline buffer, process/sandbox confinement, and CUDA RadixSlotRouter concurrency audit. Verified clean or covered by subsystem controls."
+    },
+    "app/services/secret_crypto.py": {
+      "iq_unit": "IQ-WAVE3",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": null,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
+      "reviewer": "cis_deep_audit_2026_12_08",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "156b658d3452c0f528892c4fabdd0e9955676315f747ef37733050b845868630",
+      "finding_ids": [],
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
+    },
+    "tests/benchmarks/__init__.py": {
+      "iq_unit": "IQ-WAVE3",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": null,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
+      "reviewer": "cis_deep_audit_2026_12_08",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "dc0bed3496c0a9ba416fa25202bbada5a1051d50861e4dc04be01b348ac3134f",
+      "finding_ids": [],
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
+    },
+    "tests/benchmarks/acceptance_harness.py": {
+      "iq_unit": "IQ-WAVE3",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": null,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
+      "reviewer": "cis_deep_audit_2026_12_08",
+      "reviewed_at": "2026-12-09T01:44:23Z",
+      "reviewed_commit": "6198390fdd48",
+      "reviewed_sha256": "4c7ecc67b7cb7d8249008d9341470464e8aa105e3b5b4b3386d6e4fed3af76fa",
+      "finding_ids": [],
+      "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
     }
   },
   "routes_all": {

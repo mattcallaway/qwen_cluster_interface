@@ -1,6 +1,6 @@
 # SYSTEM OVERVIEW — Qwen Collective
 
-> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## What Qwen Collective Is
 

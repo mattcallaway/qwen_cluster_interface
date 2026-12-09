@@ -1,13 +1,16 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `147` Git commits across all `1074` tracked files.
+Indexes `150` Git commits across all `1077` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
 | Commit | Timestamp | Files | Tags | Subject |
 |---|---|---:|---|---|
+| `6198390` | `2026-12-08T17:43:48` | 30 | `audit_or_remediation`, `gpu_or_distributed_inference`, `orchestration`, `route_surface`, `tests`, `vps_worker_agent` | fix(wave3-3b): preserve Stage-7 contradiction governance, relocate test harness, make GET routes idempotent, e |
+| `319b6dc` | `2026-12-08T17:18:07` | 12 | `audit_or_remediation`, `orchestration`, `route_surface` | fix(wave3-3a): isolate standalone chat, migrate context packets to M13 artifacts, fix OpenAI/probe routing, an |
+| `4d6bce2` | `2026-12-08T15:05:33` | 43 | — | docs(cis): record Wave 2 P1 repair completions and refresh CIS index & atlases |
 | `d68d7ba` | `2026-12-08T15:03:14` | 27 | `audit_or_remediation`, `auth_or_security`, `gpu_or_distributed_inference`, `orchestration`, `route_surface`, `tests` | fix(wave2-2d): serialize ticks/work sessions, reserve GPU KV slots, preserve Studio snapshots, and close all S |
 | `37034f9` | `2026-12-08T14:46:49` | 19 | `audit_or_remediation`, `orchestration`, `route_surface`, `tests` | fix(wave2-2c): harden orchestration evaluation, work mode approvals, watch SSRF, and UI route contracts (CIS-R |
 | `314cfae` | `2026-12-08T14:29:23` | 12 | `audit_or_remediation`, `orchestration`, `tests`, `vps_worker_agent` | fix(wave2-2b): add POSIX bounded process supervision, mask /etc/qwen-collective, and harden research FK/citati |
@@ -35,9 +38,6 @@ Indexes `147` Git commits across all `1074` tracked files.
 | `5d02df9` | `2026-12-07T23:59:07` | 4 | `feature_addition`, `orchestration`, `route_surface` | feat(work-watch-ux): cross-link Work Mode sessions with 1-click Standing Watch attachment |
 | `78daae5` | `2026-12-07T23:55:39` | 19 | `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests`, `vps_worker_agent` | feat(standing-watch): add topic-agnostic configurable Standing Watch, Linux sentinel probe, and Work Mode trig |
 | `69e88a3` | `2026-12-07T23:39:47` | 1 | `auth_or_security`, `route_surface` | fix(work-mode): redirect unauthenticated /work browser requests to /auth/login |
-| `a444192` | `2026-12-07T23:31:44` | 10 | `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests` | feat(work-mode): add compositional cross-domain DAG compiler and autonomous Work Mode workspace (Phase 1 / M25 |
-| `b6777b3` | `2026-12-07T22:53:27` | 1 | — | fix(compaction): use single-shot sqlite3.backup(pages=-1) to prevent WAL writer livelock |
-| `0b5a181` | `2026-12-07T22:27:16` | 11 | `auth_or_security`, `orchestration`, `route_surface`, `tests`, `vps_worker_agent` | fix(resilience): add tick circuit breaker, checkpoint idempotency, DB bloat alerts, auth backoff, and v1.1.0 c |
 
 ## 2. Top 25 Highest-Churn Tracked Files
 
@@ -47,15 +47,15 @@ Indexes `147` Git commits across all `1074` tracked files.
 | `app/migrations.py` | `core_control_server` | **24** | `05ad988` |
 | `docs/verified-work/ACCEPTANCE_MATRIX.md` | `audit_and_docs` | **23** | `1d8a07f` |
 | `docs/verified-work/TECHMAP.md` | `audit_and_docs` | **22** | `85358c8` |
+| `app/services/inference.py` | `inference_routing` | **17** | `6198390` |
 | `app/services/worker.py` | `worker_leases` | **17** | `2f9a21e` |
 | `app/main.py` | `core_control_server` | **16** | `05ad988` |
 | `app/services/orchestration/engine.py` | `orchestration` | **16** | `d68d7ba` |
 | `vps_agent/executor.py` | `vps_agent` | **16** | `314cfae` |
-| `app/services/inference.py` | `inference_routing` | **15** | `d68d7ba` |
+| `vps_agent/agent.py` | `vps_agent` | **15** | `6198390` |
 | `README.md` | `audit_and_docs` | **14** | `a74a35a` |
-| `vps_agent/agent.py` | `vps_agent` | **14** | `2f9a21e` |
+| `app/routes/chat.py` | `inference_routing` | **14** | `6198390` |
 | `TECHMAP.md` | `audit_and_docs` | **12** | `a74a35a` |
-| `app/routes/chat.py` | `inference_routing` | **12** | `d68d7ba` |
 | `app/services/orchestration/deliberate_loop.py` | `orchestration` | **12** | `05ad988` |
 | `app/templates/projects/detail.html` | `projects_tasks_metrics` | **12** | `37034f9` |
 | `app/routes/worker.py` | `worker_leases` | **11** | `8e15335` |
@@ -102,6 +102,6 @@ Indexes `147` Git commits across all `1074` tracked files.
 | `app/services/orchestration/work_mode.py` | `app/templates/base.html` | **5** | 0.333 | **No (Hidden Coupling)** |
 | `vps_agent/agent.py` | `vps_agent/config.py` | **5** | 0.333 | Yes |
 | `app/services/orchestration/deliberate_loop.py` | `app/services/orchestration/working_memory.py` | **5** | 0.333 | Yes |
-| `app/services/inference.py` | `app/services/paged_kv/manager.py` | **5** | 0.278 | **No (Hidden Coupling)** |
+| `app/services/inference.py` | `app/services/paged_kv/manager.py` | **5** | 0.263 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/services/orchestration/context_manager.py` | **5** | 0.227 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `vps_agent/agent.py` | **5** | 0.172 | **No (Hidden Coupling)** |

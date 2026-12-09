@@ -1,6 +1,6 @@
 # KNOWN BLIND SPOTS & EXTRACTION LIMITATIONS
 
-> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Non-Content-Indexed Repository Entries (Explicitly Accounted For)
 
@@ -8,10 +8,10 @@
 |---|---:|---|
 | `skipped_staging_copy` | 509 | Query full list via `query_index list-unindexed` |
 | `skipped_binary` | 101 | Query full list via `query_index list-unindexed` |
-| `metadata_only` | 71 | Query full list via `query_index list-unindexed` |
+| `metadata_only` | 72 | Query full list via `query_index list-unindexed` |
 | `skipped_sensitive` | 11 | Query full list via `query_index list-unindexed` |
 
-## 2. Unresolved Dynamic References & Dynamic SQL (`26` Sites)
+## 2. Unresolved Dynamic References & Dynamic SQL (`28` Sites)
 
 | Kind | Location | Expression | Limitation Reason |
 |---|---|---|---|
@@ -36,6 +36,8 @@
 | `dynamic_sql` | `app/services/orchestration/script_authorization.py:19` | `CREATE TRIGGER IF NOT EXISTS script_auth_no_{expr} BEFORE {expr} ON worker_scrip` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/research/feedback.py:30` | `CREATE TRIGGER IF NOT EXISTS feedback_no_{expr} BEFORE {expr} ON research_feedba` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/research/retrieval_attempts.py:35` | `CREATE TRIGGER IF NOT EXISTS retrieval_event_no_{expr} BEFORE {expr} ON research` | Dynamically constructed SQL query whose target table could not be resolved statically |
+| `dynamic_sql` | `app/services/secret_crypto.py:78` | `SELECT {expr}, {expr} FROM {expr} WHERE {expr} IS NOT NULL AND {expr} != ''` | Dynamically constructed SQL query whose target table could not be resolved statically |
+| `dynamic_sql` | `app/services/secret_crypto.py:86` | `UPDATE {expr} SET {expr} = ? WHERE {expr} = ?` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `tests/test_migration_robustness_and_backup.py:45` | `SELECT * FROM {expr}` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `tests/test_observatory.py:80` | `SELECT count(*) FROM {expr}` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `getattr_reflection` | `tests/test_linux_sandbox.py:171` | `getattr(host, operation)` | Dynamic attribute lookup with non-literal attribute name |

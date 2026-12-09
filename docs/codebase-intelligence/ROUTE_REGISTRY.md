@@ -1,6 +1,6 @@
 # ROUTE & ENDPOINT SECURITY REGISTRY
 
-> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 **Verified Live FastAPI Parity:** `287` routes across `control_server` (`273`), `qc_gpu_worker` (`9`), and `legacy_vps_worker` (`3`) — reconciled 1-for-1 against live FastAPI `APIRoute` introspection.
 
@@ -50,7 +50,7 @@
 | `control_server` | `POST` | `/api/v1/artifacts/{artifact_id}/revoke` | `app.routes.deliverables.api_revoke_artifact` (`app/routes/deliverables.py:888`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 0 |
 | `control_server` | `GET` | `/api/v1/artifacts/{artifact_id}/sandboxed-preview` | `app.routes.deliverables.api_sandboxed_preview` (`app/routes/deliverables.py:856`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 0 |
 | `control_server` | `POST` | `/api/v1/artifacts/{artifact_id}/transfer` | `app.routes.deliverables.api_transfer_artifact` (`app/routes/deliverables.py:698`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 5 | 0 |
-| `control_server` | `POST` | `/api/v1/chat/deliberate` | `app.routes.chat.chat_deliberate_api` (`app/routes/chat.py:486`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 7 | 0 |
+| `control_server` | `POST` | `/api/v1/chat/deliberate` | `app.routes.chat.chat_deliberate_api` (`app/routes/chat.py:522`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 8 | 0 |
 | `control_server` | `GET` | `/api/v1/files` | `app.routes.files.api_list_files` (`app/routes/files.py:45`) | `authenticated_principal` | `any_authenticated_principal (admin session or active worker token)` | `not_applicable_safe_method` | 0 | 0 |
 | `control_server` | `POST` | `/api/v1/files/ask` | `app.routes.files.api_ask_over_files` (`app/routes/files.py:182`) | `authenticated_principal` | `any_authenticated_principal (admin session or active worker token)` | `required_for_cookie_exempt_for_bearer (X-CSRF-Token)` | 1 | 0 |
 | `control_server` | `POST` | `/api/v1/files/compare` | `app.routes.files.api_compare_files` (`app/routes/files.py:167`) | `authenticated_principal` | `any_authenticated_principal (admin session or active worker token)` | `required_for_cookie_exempt_for_bearer (X-CSRF-Token)` | 1 | 0 |
@@ -174,12 +174,12 @@
 | `control_server` | `GET` | `/auth/login` | `app.routes.auth.login_page` (`app/routes/auth.py:135`) | `public_login_endpoint` | `public_entry` | `not_applicable_safe_method` | 0 | 0 |
 | `control_server` | `POST` | `/auth/login` | `app.routes.auth.login_submit` (`app/routes/auth.py:142`) | `public_login_endpoint` | `public_entry` | `none_login_form (see AUD-0007)` | 2 | 1 |
 | `control_server` | `POST` | `/auth/logout` | `app.routes.auth.logout` (`app/routes/auth.py:185`) | `session_cookie_optional` | `authenticated_or_anonymous_logout` | `verified_csrf_token` | 0 | 1 |
-| `control_server` | `GET` | `/chat` | `app.routes.chat.chat_view` (`app/routes/chat.py:229`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 3 | 1 |
-| `control_server` | `POST` | `/chat/clear` | `app.routes.chat.chat_clear` (`app/routes/chat.py:468`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
-| `control_server` | `GET` | `/chat/context-preview` | `app.routes.chat.chat_context_preview` (`app/routes/chat.py:319`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 1 |
-| `control_server` | `POST` | `/chat/new` | `app.routes.chat.chat_new` (`app/routes/chat.py:270`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
-| `control_server` | `POST` | `/chat/project` | `app.routes.chat.chat_set_project` (`app/routes/chat.py:292`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 1 | 1 |
-| `control_server` | `POST` | `/chat/send` | `app.routes.chat.chat_send` (`app/routes/chat.py:395`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 1 | 1 |
+| `control_server` | `GET` | `/chat` | `app.routes.chat.chat_view` (`app/routes/chat.py:244`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 5 | 1 |
+| `control_server` | `POST` | `/chat/clear` | `app.routes.chat.chat_clear` (`app/routes/chat.py:504`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
+| `control_server` | `GET` | `/chat/context-preview` | `app.routes.chat.chat_context_preview` (`app/routes/chat.py:337`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 2 | 1 |
+| `control_server` | `POST` | `/chat/new` | `app.routes.chat.chat_new` (`app/routes/chat.py:287`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 1 | 1 |
+| `control_server` | `POST` | `/chat/project` | `app.routes.chat.chat_set_project` (`app/routes/chat.py:309`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 1 | 1 |
+| `control_server` | `POST` | `/chat/send` | `app.routes.chat.chat_send` (`app/routes/chat.py:414`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 2 | 1 |
 | `control_server` | `GET` | `/deliverables` | `app.routes.deliverables.deliverables_library` (`app/routes/deliverables.py:176`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 2 |
 | `control_server` | `GET` | `/deliverables/{artifact_id}` | `app.routes.deliverables.deliverable_detail` (`app/routes/deliverables.py:268`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 0 |
 | `control_server` | `POST` | `/deliverables/{artifact_id}/create-project` | `app.routes.deliverables.handle_create_project_from_artifact` (`app/routes/deliverables.py:384`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
@@ -200,11 +200,11 @@
 | `control_server` | `GET` | `/inference/groups/{group_id}` | `app.routes.inference.view_group` (`app/routes/inference.py:162`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 0 | 0 |
 | `control_server` | `GET` | `/inference/paged-kv/widget` | `app.routes.inference.paged_kv_widget` (`app/routes/inference.py:270`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 1 |
 | `control_server` | `GET` | `/inference/pipeline/widget` | `app.routes.inference.pipeline_widget` (`app/routes/inference.py:280`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 1 |
-| `control_server` | `GET` | `/infrastructure` | `app.routes.infrastructure.infrastructure_dashboard` (`app/routes/infrastructure.py:52`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 6 | 2 |
-| `control_server` | `POST` | `/infrastructure/capabilities/{capability_id}/verify` | `app.routes.infrastructure.infrastructure_capability_verify` (`app/routes/infrastructure.py:124`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 2 | 1 |
-| `control_server` | `POST` | `/infrastructure/nodes/{node_id}/discover` | `app.routes.infrastructure.infrastructure_node_discover` (`app/routes/infrastructure.py:107`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 2 | 1 |
-| `control_server` | `POST` | `/infrastructure/reconciliations/{recon_id}/resolve` | `app.routes.infrastructure.infrastructure_reconciliation_resolve` (`app/routes/infrastructure.py:141`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 0 | 1 |
-| `control_server` | `POST` | `/infrastructure/sync-vault` | `app.routes.infrastructure.infrastructure_sync_vault` (`app/routes/infrastructure.py:159`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 1 | 1 |
+| `control_server` | `GET` | `/infrastructure` | `app.routes.infrastructure.infrastructure_dashboard` (`app/routes/infrastructure.py:52`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 7 | 2 |
+| `control_server` | `POST` | `/infrastructure/capabilities/{capability_id}/verify` | `app.routes.infrastructure.infrastructure_capability_verify` (`app/routes/infrastructure.py:123`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 2 | 1 |
+| `control_server` | `POST` | `/infrastructure/nodes/{node_id}/discover` | `app.routes.infrastructure.infrastructure_node_discover` (`app/routes/infrastructure.py:106`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 2 | 1 |
+| `control_server` | `POST` | `/infrastructure/reconciliations/{recon_id}/resolve` | `app.routes.infrastructure.infrastructure_reconciliation_resolve` (`app/routes/infrastructure.py:140`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 0 | 1 |
+| `control_server` | `POST` | `/infrastructure/sync-vault` | `app.routes.infrastructure.infrastructure_sync_vault` (`app/routes/infrastructure.py:158`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 1 | 1 |
 | `control_server` | `GET` | `/knowledge` | `app.routes.knowledge.knowledge_index` (`app/routes/knowledge.py:42`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 3 | 2 |
 | `control_server` | `POST` | `/knowledge/create` | `app.routes.knowledge.create_note_submit` (`app/routes/knowledge.py:375`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
 | `control_server` | `GET` | `/knowledge/new` | `app.routes.knowledge.new_note_page` (`app/routes/knowledge.py:362`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 0 | 0 |
@@ -279,7 +279,7 @@
 | `control_server` | `POST` | `/settings/vps/probe` | `app.routes.settings.probe_vps_submit` (`app/routes/settings.py:63`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
 | `control_server` | `POST` | `/settings/vps/register` | `app.routes.settings.register_vps_submit` (`app/routes/settings.py:42`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
 | `control_server` | `POST` | `/settings/vps/test-task` | `app.routes.settings.execute_vps_test` (`app/routes/settings.py:72`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
-| `control_server` | `GET` | `/studio` | `app.routes.studio.studio_index_page` (`app/routes/studio.py:170`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 1 |
+| `control_server` | `GET` | `/studio` | `app.routes.studio.studio_index_page` (`app/routes/studio.py:170`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 2 | 1 |
 | `control_server` | `POST` | `/studio/create` | `app.routes.studio.studio_create_form` (`app/routes/studio.py:192`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |
 | `control_server` | `GET` | `/studio/{run_id}` | `app.routes.studio.studio_detail_page` (`app/routes/studio.py:238`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 0 |
 | `control_server` | `POST` | `/studio/{run_id}/apply` | `app.routes.studio.studio_apply_form` (`app/routes/studio.py:283`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 1 |

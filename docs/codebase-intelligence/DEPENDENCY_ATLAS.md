@@ -1,61 +1,62 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
 | Module File | Production Importer Files |
 |---|---:|
-| `app/database.py` | **70** |
-| `app/config.py` | **38** |
-| `app/services/projects.py` | **31** |
-| `app/services/orchestration/common.py` | **28** |
+| `app/database.py` | **69** |
+| `app/config.py` | **40** |
+| `app/services/projects.py` | **30** |
+| `app/services/orchestration/common.py` | **27** |
 | `app/auth.py` | **24** |
 | `app/services/artifacts/__init__.py` | **12** |
 | `app/services/deliverables.py` | **12** |
 | `app/services/tasks.py` | **12** |
-| `app/services/orchestration/engine.py` | **11** |
-| `app/services/orchestration/intake.py` | **11** |
 | `app/services/inference.py` | **10** |
+| `app/services/orchestration/engine.py` | **10** |
 | `app/services/orchestration/file_ingestion.py` | **10** |
-| `app/services/orchestration/telemetry.py` | **10** |
-| `app/services/orchestration/working_memory.py` | **10** |
+| `app/services/orchestration/intake.py` | **10** |
 | `app/services/knowledge.py` | **9** |
+| `app/services/knowledge_store.py` | **9** |
 | `app/services/observatory/storage.py` | **9** |
 | `app/services/orchestration/model_router.py` | **9** |
+| `app/services/orchestration/telemetry.py` | **9** |
 | `app/services/orchestration/work_mode.py` | **9** |
+| `app/services/orchestration/working_memory.py` | **9** |
 | `app/services/research/retrieval.py` | **9** |
-| `app/services/knowledge_store.py` | **8** |
-| `app/services/orchestration/artifact_manager.py` | **8** |
 | `app/services/research/extraction.py` | **8** |
 | `app/services/research/policy.py` | **8** |
 | `app/services/worker.py` | **8** |
 | `tools/codebase_intelligence/schema.py` | **8** |
+| `app/services/network_security.py` | **7** |
 
 ## 2. Cross-Subsystem Import Matrix (Top 35 Directed Edges)
 
 | Source Subsystem | Target Subsystem | Import Statements |
 |---|---|---:|
-| `orchestration` | `core_control_server` | 38 |
+| `orchestration` | `core_control_server` | 36 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
-| `knowledge_memory` | `core_control_server` | 16 |
+| `knowledge_memory` | `core_control_server` | 17 |
 | `research` | `core_control_server` | 15 |
 | `file_ingestion` | `orchestration` | 14 |
 | `audit_and_docs` | `projects_tasks_metrics` | 13 |
 | `machines_infrastructure` | `core_control_server` | 13 |
 | `orchestration` | `artifacts_deliverables` | 13 |
 | `orchestration` | `knowledge_memory` | 13 |
-| `orchestration` | `projects_tasks_metrics` | 13 |
 | `orchestration` | `research` | 13 |
 | `standing_watch` | `orchestration` | 13 |
 | `studio_verifier` | `orchestration` | 13 |
+| `orchestration` | `projects_tasks_metrics` | 12 |
+| `studio_verifier` | `core_control_server` | 12 |
 | `audit_and_docs` | `codebase_intelligence` | 11 |
-| `studio_verifier` | `core_control_server` | 11 |
 | `studio_verifier` | `vps_agent` | 11 |
+| `inference_routing` | `core_control_server` | 10 |
 | `knowledge_memory` | `projects_tasks_metrics` | 10 |
-| `orchestration` | `studio_verifier` | 10 |
 | `audit_and_docs` | `orchestration` | 9 |
+| `orchestration` | `studio_verifier` | 9 |
 | `projects_tasks_metrics` | `core_control_server` | 9 |
 | `artifacts_deliverables` | `core_control_server` | 8 |
 | `inference_routing` | `auth_security` | 8 |
@@ -63,7 +64,6 @@
 | `root_misc` | `orchestration` | 8 |
 | `web_ui` | `core_control_server` | 8 |
 | `artifacts_deliverables` | `projects_tasks_metrics` | 7 |
-| `inference_routing` | `core_control_server` | 7 |
 | `observatory` | `core_control_server` | 7 |
 | `qc_gpu_worker` | `paged_kv` | 7 |
 | `audit_and_docs` | `vps_agent` | 6 |

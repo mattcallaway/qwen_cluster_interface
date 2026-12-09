@@ -1638,7 +1638,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "in_progress",
+      "status": "resolved",
       "category": "schema_mismatch_and_disconnected_feature",
       "subsystem": "pipeline_parallel",
       "affected_feature": "paged-kv-and-pipeline-parallel",
@@ -1692,7 +1692,9 @@
       "effort": "M",
       "priority": "P2",
       "wave2_resolved_in_commit": "f0f51b5",
-      "remediation_notes": "Wave 2 resolved P1 SQL column mismatch and stale stage1_worker launch reference (CIS-RT-B5); P2 prototype gating/HMAC secret hardening remains in Wave 3 (CIS-RT-E1, CIS-RT-F1)."
+      "remediation_notes": "Wave 2 resolved P1 SQL column mismatch and stale stage1_worker launch reference (CIS-RT-B5); P2 prototype gating/HMAC secret hardening remains in Wave 3 (CIS-RT-E1, CIS-RT-F1).",
+      "resolved_in_commit": "6198390",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0027",
@@ -1957,7 +1959,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "data_isolation_and_error_handling",
       "subsystem": "inference_routing",
       "affected_feature": "inference-routing-and-chat",
@@ -2015,7 +2017,9 @@
         "Strict project/user isolation in chat sessions; bounded and type-checked deliberate chat inputs."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "319b6dc",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0032",
@@ -2024,7 +2028,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "security_and_context_assembly",
       "subsystem": "knowledge_memory",
       "affected_feature": "knowledge-vault-and-epistemic-memory",
@@ -2069,7 +2073,9 @@
         "M13 artifacts supported; strict path & validation gating; final_tokens <= token_budget; core decisions preserved."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "6198390",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0033",
@@ -2078,7 +2084,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "inference_protocol_and_routing",
       "subsystem": "inference_routing",
       "affected_feature": "inference-routing-and-chat",
@@ -2133,7 +2139,9 @@
         "Standard OpenAI/vLLM payload compatibility; per-(node, model) capability verification without N+1 queries."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "6198390",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0034",
@@ -2142,7 +2150,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "in_progress",
+      "status": "resolved",
       "category": "cross_module_contract_bug",
       "subsystem": "research",
       "affected_feature": "autonomous-web-research-and-citations",
@@ -2199,7 +2207,9 @@
       "effort": "M",
       "priority": "P2",
       "wave2_resolved_in_commit": "314cfae",
-      "remediation_notes": "Wave 2 resolved P1 currency regex, coverage score/status alignment, project-scoped source versions, and ResearchSecurityScanner wiring (CIS-RT-C1); P2 runtime-manifest hash sync remains in Wave 3 (CIS-RT-F1)."
+      "remediation_notes": "Wave 2 resolved P1 currency regex, coverage score/status alignment, project-scoped source versions, and ResearchSecurityScanner wiring (CIS-RT-C1); P2 runtime-manifest hash sync remains in Wave 3 (CIS-RT-F1).",
+      "resolved_in_commit": "6198390",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0035",
@@ -2418,7 +2428,7 @@
       "confidence": "Confirmed",
       "verification_level": "behavior_reproduced_L5",
       "empirically_reproduced": true,
-      "status": "open",
+      "status": "resolved",
       "category": "observability_truthfulness_and_resource_leak",
       "subsystem": "observatory",
       "affected_feature": "system-observatory-and-alerting",
@@ -2478,7 +2488,9 @@
         "Accurate db_size_mb/wal_size_mb, zero Win32 handle leaks, clean alert lifecycle, and accurate queued/retry metrics."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "319b6dc",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0039",
@@ -2487,7 +2499,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "resolved",
       "category": "operational_truthfulness_and_scripts",
       "subsystem": "machines_infrastructure",
       "affected_feature": "fleet-machines-and-infrastructure",
@@ -2545,7 +2557,9 @@
         "All active machines sync to infrastructure_nodes; remote capabilities verified truthfully; Windows PowerShell scripts aligned with canonical backup/auth tooling."
       ],
       "effort": "M",
-      "priority": "P2"
+      "priority": "P2",
+      "resolved_in_commit": "6198390",
+      "regression_test": "tests/test_cis_wave3_repairs.py"
     },
     {
       "id": "CIS-AUD-0040",
@@ -2554,7 +2568,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "open",
+      "status": "in_progress",
       "category": "prior_audit_reassessment_and_architecture_hygiene",
       "subsystem": "knowledge_memory",
       "affected_feature": "knowledge-vault-and-epistemic-memory",
@@ -2611,7 +2625,9 @@
         "AUD-0010 repaired without losing Stage-7 trust demotion; stale migration test updated; GET routes idempotent."
       ],
       "effort": "S",
-      "priority": "P2"
+      "priority": "P2",
+      "wave3_resolved_in_commit": "6198390",
+      "remediation_notes": "Wave 3 resolved duplicate record_contradiction preserving Stage-7 conflict governance, relocated acceptance_harness.py to tests/benchmarks/, made HTTP GET routes side-effect-free, and added thread-local VPSWorkerAgent HTTP sessions (CIS-RT-E1); only P3 CIS JS IIFE / Python closure call-resolution enhancement (CIS-RT-H1) remains for Wave 4."
     }
   ]
 }

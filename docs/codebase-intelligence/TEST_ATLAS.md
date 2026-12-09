@@ -1,6 +1,6 @@
 # TEST & VERIFICATION ATLAS
 
-> Indexed Commit `d68d7ba53634` (`repair/cis-wave2-2026-12-08`) · Generated `2026-12-08T23:04:20.012850+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Test Outcomes (Linked from Latest Post-Batch-1 JUnit Run `72bd6c6`)
 
@@ -8,14 +8,14 @@
 |---|---:|
 | `passed` | 1,235 |
 | `failed` | 69 |
-| `unverified_static` | 43 |
+| `unverified_static` | 55 |
 | `skipped` | 5 |
 
 ## 2. Lowest-Coverage Production `app/` Modules (Measured Statement Coverage)
 
 | File | Subsystem | Lines | Statement Coverage |
 |---|---|---:|---:|
-| `app/services/pipeline_parallel/pytorch_split_engine.py` | `pipeline_parallel` | 285 | **13%** |
+| `app/services/pipeline_parallel/pytorch_split_engine.py` | `pipeline_parallel` | 304 | **13%** |
 | `app/services/paged_kv/pytorch_adapter.py` | `paged_kv` | 313 | **16%** |
 | `app/services/paged_kv/model_loader.py` | `paged_kv` | 404 | **22%** |
 | `app/routes/research.py` | `research` | 256 | **23%** |
@@ -23,7 +23,7 @@
 | `app/services/research/providers/api_provider.py` | `research` | 104 | **39%** |
 | `app/routes/studio.py` | `studio_verifier` | 329 | **40%** |
 | `app/services/observatory/engine.py` | `observatory` | 115 | **41%** |
-| `app/services/vps.py` | `core_control_server` | 165 | **42%** |
+| `app/services/vps.py` | `core_control_server` | 171 | **42%** |
 | `app/routes/work.py` | `work_mode` | 544 | **43%** |
 | `app/routes/watches.py` | `standing_watch` | 402 | **45%** |
 | `app/services/research/telemetry.py` | `research` | 209 | **45%** |
