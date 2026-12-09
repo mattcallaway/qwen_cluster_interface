@@ -10,7 +10,7 @@ logger = logging.getLogger("qwen_collective.inference")
 
 import os
 from app.config import settings
-from app.services.network_security import safe_execute_http, validate_endpoint_url
+from app.services.network_security import safe_execute_http, safe_execute_http_sync, validate_endpoint_url
 
 import threading
 
@@ -500,8 +500,10 @@ async def send_chat_completion(
                 headers["Authorization"] = f"Bearer {backend['api_key']}"
             if request_id:
                 headers["X-QC-Request-Id"] = str(request_id)
+                headers["X-Request-ID"] = str(request_id)
             if tenant_id:
                 headers["X-QC-Tenant-Id"] = str(tenant_id)
+                headers["X-Tenant-ID"] = str(tenant_id)
 
             logger.info(
                 "Attempting inference on backend %s [%s] (priority %s, tier %s, timeout %.1fs)...",
@@ -512,7 +514,7 @@ async def send_chat_completion(
                 async with httpx.AsyncClient(timeout=timeout_sec, follow_redirects=False) as client:
                     if backend["backend_type"] == "ollama":
                         payload = {
-                            "model": backend.get("model_name", "qwen2.5:3b"),
+                            "model": backend.get("model_name") or "qwen2.5:3b",
                             "messages": messages,
                             "options": {
                                 "num_ctx": min(backend.get("context_window") or 8192, 8192),
@@ -561,19 +563,29 @@ async def send_chat_completion(
                             attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
 
                     else:
-                        # First-party qc_gpu_worker / llama.cpp server / OpenAI API
+                        # Standard OpenAI / vLLM / llama.cpp / qc_gpu_worker `/v1/chat/completions` contract
+                        btype = str(backend.get("backend_type") or "").lower()
+                        is_local_gpu_or_llama = btype in ("local_gpu_worker", "llama_cpp") or url.endswith(":8091")
                         payload = {
+                            "model": backend.get("model_name") or "qwen2.5:1.5b",
                             "messages": messages,
                             "temperature": float(temperature),
                             "max_tokens": int(max_tokens),
-                            "stream": False
+                            "stream": False,
                         }
                         if json_schema is not None:
-                            payload["json_schema"] = json_schema
-                        if request_id:
-                            payload["request_id"] = str(request_id)
-                        if tenant_id:
-                            payload["tenant_id"] = str(tenant_id)
+                            if is_local_gpu_or_llama:
+                                payload["json_schema"] = json_schema
+                            else:
+                                payload["response_format"] = {
+                                    "type": "json_schema",
+                                    "json_schema": {"name": "structured_output", "schema": json_schema},
+                                }
+                        if btype == "local_gpu_worker" or url.endswith(":8091"):
+                            if request_id:
+                                payload["request_id"] = str(request_id)
+                            if tenant_id:
+                                payload["tenant_id"] = str(tenant_id)
                         resp = await safe_execute_http(client, "POST", f"{url}/v1/chat/completions", json=payload, headers=headers)
                         if resp.status_code == 200:
                             data = resp.json()
@@ -652,30 +664,136 @@ def send_chat_completion_sync(
     request_id: Optional[str] = None,
     tenant_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Thread-safe synchronous bridge to `send_chat_completion` for orchestration & threadpool workers."""
-    import asyncio
-    from concurrent.futures import ThreadPoolExecutor
+    """Direct synchronous `httpx.Client` completion with failover — zero nested event-loop thread spawning."""
+    candidates = get_ordered_backends(target_tier=target_tier)
+    if not candidates:
+        return {
+            "success": False,
+            "error": "No active inference backends are configured in the collective. Configure a backend in Machines -> Inference.",
+        }
+    if target_tier and not enable_fallback:
+        candidates = [b for b in candidates if b.get("tier") == target_tier]
+        if not candidates:
+            return {
+                "success": False,
+                "error": f"No active backends available in target tier '{target_tier}'.",
+            }
 
-    def _run_coro() -> Dict[str, Any]:
-        return asyncio.run(
-            send_chat_completion(
-                messages,
-                target_tier=target_tier,
-                enable_fallback=enable_fallback,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                json_schema=json_schema,
-                request_id=request_id,
-                tenant_id=tenant_id,
-            )
-        )
+    attempts_log: List[Dict[str, Any]] = []
+    for idx, backend in enumerate(candidates):
+        backend_id = backend["id"]
+        backend_name = backend["name"]
+        tier = backend.get("tier", "tier_1_primary")
+        url = backend["endpoint_url"].rstrip("/")
+        timeout_sec = float(backend.get("timeout_seconds") or 45.0)
+        headers: Dict[str, str] = {}
+        if backend.get("api_key"):
+            headers["Authorization"] = f"Bearer {backend['api_key']}"
+        if request_id:
+            headers["X-QC-Request-Id"] = str(request_id)
+            headers["X-Request-ID"] = str(request_id)
+        if tenant_id:
+            headers["X-QC-Tenant-Id"] = str(tenant_id)
+            headers["X-Tenant-ID"] = str(tenant_id)
 
-    try:
-        asyncio.get_running_loop()
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(_run_coro).result(timeout=130)
-    except RuntimeError:
-        return _run_coro()
+        try:
+            with httpx.Client(timeout=timeout_sec, follow_redirects=False) as client:
+                if backend["backend_type"] == "ollama":
+                    payload: Dict[str, Any] = {
+                        "model": backend.get("model_name") or "qwen2.5:3b",
+                        "messages": messages,
+                        "options": {
+                            "num_ctx": min(backend.get("context_window") or 8192, 8192),
+                            "temperature": float(temperature),
+                            "num_predict": int(max_tokens),
+                        },
+                        "stream": False,
+                    }
+                    if json_schema is not None:
+                        payload["format"] = json_schema
+                    resp = safe_execute_http_sync(client, "POST", f"{url}/api/chat", json=payload, headers=headers)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        content = data.get("message", {}).get("content", "")
+                        if not content:
+                            raise ValueError("Ollama returned empty response content.")
+                        update_backend_status(backend_id, "ready", error_details=None)
+                        return {
+                            "success": True,
+                            "content": content,
+                            "model": backend.get("model_name"),
+                            "backend": backend_name,
+                            "backend_id": backend_id,
+                            "tier": tier,
+                            "fallback_occurred": (idx > 0),
+                            "attempts": attempts_log,
+                        }
+                    err_msg = f"HTTP {resp.status_code} from {backend_name}: {resp.text[:200]}"
+                    update_backend_status(backend_id, "error", error_details=err_msg)
+                    attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
+                else:
+                    btype = str(backend.get("backend_type") or "").lower()
+                    is_local_gpu_or_llama = btype in ("local_gpu_worker", "llama_cpp") or url.endswith(":8091")
+                    payload = {
+                        "model": backend.get("model_name") or "qwen2.5:1.5b",
+                        "messages": messages,
+                        "temperature": float(temperature),
+                        "max_tokens": int(max_tokens),
+                        "stream": False,
+                    }
+                    if json_schema is not None:
+                        if is_local_gpu_or_llama:
+                            payload["json_schema"] = json_schema
+                        else:
+                            payload["response_format"] = {
+                                "type": "json_schema",
+                                "json_schema": {"name": "structured_output", "schema": json_schema},
+                            }
+                    if btype == "local_gpu_worker" or url.endswith(":8091"):
+                        if request_id:
+                            payload["request_id"] = str(request_id)
+                        if tenant_id:
+                            payload["tenant_id"] = str(tenant_id)
+                    resp = safe_execute_http_sync(client, "POST", f"{url}/v1/chat/completions", json=payload, headers=headers)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        choices = data.get("choices", [])
+                        content = choices[0].get("message", {}).get("content", "") if choices else ""
+                        if not content:
+                            raise ValueError("llama-server returned empty choices.")
+                        update_backend_status(backend_id, "ready", model_name=data.get("model") or backend.get("model_name"), error_details=None)
+                        return {
+                            "success": True,
+                            "content": content,
+                            "model": data.get("model") or backend.get("model_name"),
+                            "backend": backend_name,
+                            "backend_id": backend_id,
+                            "tier": tier,
+                            "fallback_occurred": (idx > 0),
+                            "attempts": attempts_log,
+                            "qc_gpu_metrics": data.get("qc_gpu_metrics"),
+                        }
+                    err_msg = f"HTTP {resp.status_code} from {backend_name}: {resp.text[:200]}"
+                    update_backend_status(backend_id, "error", error_details=err_msg)
+                    attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            err_msg = f"Unreachable: {str(e)}"
+            update_backend_status(backend_id, "offline", error_details=err_msg)
+            attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
+        except httpx.TimeoutException as e:
+            err_msg = f"Timed out after {timeout_sec}s: {str(e)}"
+            update_backend_status(backend_id, "error", error_details=err_msg)
+            attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
+        except Exception as e:
+            err_msg = f"Execution error: {str(e)}"
+            update_backend_status(backend_id, "error", error_details=err_msg)
+            attempts_log.append({"backend": backend_name, "error": err_msg, "tier": tier})
+
+    return {
+        "success": False,
+        "error": f"All {len(candidates)} candidate inference backend(s) failed. Failover summary: {json.dumps(attempts_log)}",
+        "attempts": attempts_log,
+    }
 
 
 def get_gpu_worker_status(endpoint_url: Optional[str] = None) -> Dict[str, Any]:

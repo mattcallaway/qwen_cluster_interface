@@ -31,60 +31,38 @@ if (-not (Test-Path $DbPath)) {
     exit 1
 }
 
+if (-not (Test-Path $VenvPython)) {
+    Write-Error "Virtual environment Python not found at: $VenvPython"
+    exit 1
+}
+
 # 2. Ensure Backup Directory
 if (-not (Test-Path $BackupDir)) {
     New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
 }
 
-$Timestamp = (Get-Date).ToString("yyyy-MM-dd_HHmmss")
-$TempStage = Join-Path $BackupDir "_stage_$Timestamp"
-New-Item -ItemType Directory -Path $TempStage -Force | Out-Null
-
+Push-Location $ProjectRoot
 try {
-    # 3. Create Atomic Online SQLite Snapshot
-    Write-Host "[1/3] Creating atomic online SQLite snapshot..." -ForegroundColor Yellow
-    $TempDb = Join-Path $TempStage "qwen_collective.db"
-
-    $BackupScript = @"
-import sqlite3
-src = sqlite3.connect(r'$DbPath')
-dst = sqlite3.connect(r'$TempDb')
-src.backup(dst)
-src.close()
-dst.close()
-print('Snapshot complete.')
-"@
-
-    & $VenvPython -c $BackupScript
-    if (-not (Test-Path $TempDb)) {
-        throw "Failed to create database snapshot."
+    # 3. Delegate to canonical Stage 8A backup engine (online SQLite snapshot + CAS blobs + artifacts + SHA-256 manifest)
+    Write-Host "[1/2] Running canonical verified backup engine (app.services.backup)..." -ForegroundColor Yellow
+    $env:QC_DATA_DIR = $DataDir
+    $env:QC_BACKUP_DIR = $BackupDir
+    & $VenvPython -m app.services.backup create --destination $BackupDir --created-by "windows-scheduled-backup"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Canonical backup engine exited with code $LASTEXITCODE."
     }
 
-    # 4. Copy Knowledge Markdown Vault
-    Write-Host "[2/3] Copying persistent Markdown knowledge vault..." -ForegroundColor Yellow
-    if (Test-Path $KnowledgePath) {
-        Copy-Item -Path $KnowledgePath -Destination (Join-Path $TempStage "knowledge") -Recurse -Force
-    }
-
-    # 5. Compress into ZIP Archive
-    Write-Host "[3/3] Compressing backup into archive..." -ForegroundColor Yellow
-    $ArchiveFile = Join-Path $BackupDir "qwen_collective_backup_$Timestamp.zip"
-    Compress-Archive -Path (Join-Path $TempStage "*") -DestinationPath $ArchiveFile -Force
-
-    $ArchiveSize = (Get-Item $ArchiveFile).Length / 1MB
-    Write-Host "Backup created successfully: $ArchiveFile ($([math]::Round($ArchiveSize, 2)) MB)" -ForegroundColor Green
-
-    # 6. Apply Retention Policy
+    # 4. Apply Retention Policy across both canonical (.tar.gz) and legacy (.zip) archives
+    Write-Host "[2/2] Applying $RetentionDays-day retention policy..." -ForegroundColor Yellow
     $CutoffDate = (Get-Date).AddDays(-$RetentionDays)
-    Get-ChildItem -Path $BackupDir -Filter "qwen_collective_backup_*.zip" | Where-Object { $_.CreationTime -lt $CutoffDate } | ForEach-Object {
-        Write-Host "Pruning old backup: $($_.Name)" -ForegroundColor DarkGray
+    Get-ChildItem -Path $BackupDir -File | Where-Object {
+        ($_.Name -like "qwen_collective_backup_*" -or $_.Name -like "qc_backup_*") -and $_.CreationTime -lt $CutoffDate
+    } | ForEach-Object {
+        Write-Host "Pruning expired backup: $($_.Name)" -ForegroundColor DarkGray
         Remove-Item $_.FullName -Force
     }
-
 } finally {
-    if ($TempStage -and [System.IO.Directory]::Exists($TempStage)) {
-        [System.IO.Directory]::Delete($TempStage, $true)
-    }
+    Pop-Location
 }
 
 Write-Host "==========================================================" -ForegroundColor Green

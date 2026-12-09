@@ -65,20 +65,30 @@ Set-Content -Path $EnvFile -Value $NewLines -Encoding UTF8
 Write-Host "[3/4] Enforcing restrictive NTFS permissions on $EnvFile..." -ForegroundColor Yellow
 icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" "SYSTEM:(R,W)" | Out-Null
 
-# 4. Synchronize database hash
+# 4. Synchronize database hash (run from ProjectRoot with override=True so inherited env vars cannot shadow rotated values)
 Write-Host "[4/4] Updating database admin credentials and invalidating active sessions..." -ForegroundColor Yellow
 $SyncScript = @"
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv(Path(r'$EnvFile'))
+env_path = Path(r'$EnvFile')
+os.environ['QC_CONFIG_FILE'] = str(env_path)
+load_dotenv(env_path, override=True)
 from app.config import settings
 from app.auth import ensure_default_admin
 ensure_default_admin()
 print('Database password hash synchronized successfully.')
 "@
 
-& $VenvPython -c "$SyncScript"
+Push-Location $ProjectRoot
+try {
+    & $VenvPython -c "$SyncScript"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to synchronize rotated admin password hash in SQLite (exit code $LASTEXITCODE)."
+    }
+} finally {
+    Pop-Location
+}
 
 Write-Host "`n==========================================================" -ForegroundColor Green
 Write-Host " CREDENTIAL ROTATION COMPLETED SUCCESSFULLY" -ForegroundColor Green

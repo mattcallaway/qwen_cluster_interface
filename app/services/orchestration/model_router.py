@@ -6,9 +6,11 @@ The controller never calls a worker's Ollama directly. Inference is a normal wor
 """
 from __future__ import annotations
 
+import json
 import logging
+import re
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.database import db_transaction, get_db_connection
 from app.services.node_health import effective_health
@@ -22,6 +24,49 @@ MAX_PROMPT_CHARS = 8000  # matches the worker-side hard cap
 
 
 # --- node inventory -------------------------------------------------------------------------------------
+
+def _extract_probed_models_from_details(details_raw: Optional[str]) -> Optional[List[str]]:
+    """Parse explicit model tags from `infrastructure_verifications.details` (JSON or `Model '<tag>':` prefix)."""
+    if not details_raw:
+        return None
+    s = str(details_raw).strip()
+    if s.startswith("{"):
+        try:
+            obj = json.loads(s)
+            if isinstance(obj, dict):
+                if isinstance(obj.get("models"), list):
+                    return [str(m).strip() for m in obj["models"] if str(m).strip()]
+                if obj.get("model"):
+                    return [str(obj["model"]).strip()]
+        except Exception:
+            pass
+    m = re.match(r"^Model\s+'([^']+)'\s*:", s)
+    if m:
+        return [m.group(1).strip()]
+    return None
+
+
+def _load_batched_model_probe_statuses(conn) -> Dict[str, Dict[str, Any]]:
+    """Batch-load per-(node_id, model) verification probe statuses in a single SQL query (zero N+1)."""
+    rows = conn.execute(
+        """SELECT node_id, result_status, details
+             FROM infrastructure_verifications
+            WHERE verification_test = 'model_inference_probe'
+            ORDER BY verified_at ASC, rowid ASC"""
+    ).fetchall()
+    by_node: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        nid = r["node_id"]
+        st = str(r["result_status"] or "")
+        entry = by_node.setdefault(nid, {"by_model": {}, "wildcard_status": None})
+        explicit_models = _extract_probed_models_from_details(r["details"])
+        if explicit_models:
+            for mtag in explicit_models:
+                entry["by_model"][mtag] = st
+        else:
+            entry["wildcard_status"] = st
+    return by_node
+
 
 def node_inventory() -> List[Dict[str, Any]]:
     """Derive per-node capabilities from persisted facts (see docs: declared capabilities are not stored)."""
@@ -38,22 +83,33 @@ def node_inventory() -> List[Dict[str, Any]]:
                    WHERE status IN ('queued','running','awaiting_approval') AND assigned_worker IS NOT NULL
                    GROUP BY assigned_worker""").fetchall():
             load[r["assigned_worker"]] = r["c"]
+        probe_map = _load_batched_model_probe_statuses(conn)
     finally:
         conn.close()
     out = []
     for n in nodes:
         runtimes = [str(x).lower() for x in jload(n.get("installed_runtimes_json"), [])]
         models = [m if isinstance(m, str) else str(m.get("name", "")) for m in jload(n.get("available_models_json"), [])]
+        clean_models = [m for m in models if m]
         health = effective_health(n["role"], n["health_status"], n.get("last_contact_at"))
         caps = set()
         if any(r.startswith("python") for r in runtimes):
             caps.add("python_execution")
-        if "ollama" in runtimes and models:
+        if "ollama" in runtimes and clean_models:
             caps.add("inference")
+        n_probes = probe_map.get(n["id"], {"by_model": {}, "wildcard_status": None})
+        model_probe_status: Dict[str, str] = {}
+        for cm in clean_models:
+            if cm in n_probes["by_model"]:
+                model_probe_status[cm] = n_probes["by_model"][cm]
+            elif n_probes["wildcard_status"] is not None:
+                model_probe_status[cm] = n_probes["wildcard_status"]
+        verified_models = sorted(m for m, st in model_probe_status.items() if st == "passed")
         out.append({
             "id": n["id"], "name": n["name"], "role": n["role"], "enabled": bool(n["is_enabled"]),
             "health": health, "authenticated": n["id"] in tokens, "is_worker": n["role"] in WORKER_ROLES,
-            "models": [m for m in models if m], "runtimes": runtimes, "capabilities": sorted(caps),
+            "models": clean_models, "verified_models": verified_models, "model_probe_status": model_probe_status,
+            "runtimes": runtimes, "capabilities": sorted(caps),
             "available_ram_mb": n.get("available_ram_mb"), "last_contact_at": n.get("last_contact_at"),
             "restrictions": jload(n.get("capability_restrictions_json"), {}), "load": load.get(n["id"], 0),
         })
@@ -134,21 +190,25 @@ def eligible_nodes(task: Dict[str, Any], nodes: List[Dict[str, Any]],
                     elif n.get("available_ram_mb") is not None and n.get("available_ram_mb") < MIN_FREE_RAM_FOR_INFERENCE_MB:
                         why = f"insufficient free RAM ({n.get('available_ram_mb')} MiB)"
                     elif enforce_verified:
-                        # Finding F-18: Verify persistent capability probe in database
-                        conn = get_db_connection()
-                        try:
-                            verif = conn.execute(
-                                """SELECT result_status FROM infrastructure_verifications
-                                   WHERE node_id = ? AND verification_test = 'model_inference_probe'
-                                   ORDER BY verified_at DESC LIMIT 1""",
-                                (n["id"],)
-                            ).fetchone()
-                            if not verif or verif["result_status"] != "passed":
-                                status_str = verif["result_status"] if verif else "probe_missing"
-                                why = (f"unverified model capability on node '{n['id']}' for model '{model}': "
-                                       f"status={status_str} (run verify_node_model_capability to verify)")
-                        finally:
-                            conn.close()
+                        # Finding F-18 & CIS-AUD-0033: Per-(node_id, model) verification without N+1 queries
+                        probe_map_for_node = n.get("model_probe_status")
+                        if probe_map_for_node is None:
+                            conn = get_db_connection()
+                            try:
+                                all_p = _load_batched_model_probe_statuses(conn).get(
+                                    n["id"], {"by_model": {}, "wildcard_status": None}
+                                )
+                            finally:
+                                conn.close()
+                            p_status = all_p["by_model"].get(model, all_p["wildcard_status"])
+                        else:
+                            p_status = probe_map_for_node.get(model)
+                        if p_status != "passed":
+                            status_str = p_status or "probe_missing"
+                            why = (
+                                f"unverified model capability on node '{n['id']}' for model '{model}': "
+                                f"status={status_str} (run verify_node_model_capability to verify)"
+                            )
             else:
                 why = "unsupported action type"
         if why:
@@ -358,12 +418,30 @@ class WorkerOllamaProvider(InferenceProvider):
         updated = parse_ts(t.get("updated_at")) or created
         if st in ("running", "in_progress"):
             if updated and (now - updated).total_seconds() > timeout_seconds:
-                self.cancel(request_id)
-                return self._finish(req, "timeout", error_class="model_timeout", timeout_type="execution_timeout")
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE tasks SET error_details = COALESCE(error_details, ?) WHERE id = ?",
+                        ("timed_out (execution_timeout)", req["task_id"]),
+                    )
+                res_to = self._finish(req, "timeout", error_class="model_timeout", timeout_type="execution_timeout")
+                try:
+                    T.cancel_task(req["task_id"])
+                except Exception:
+                    pass
+                return res_to
         else:
             if created and (now - created).total_seconds() > queue_timeout_seconds:
-                self.cancel(request_id)
-                return self._finish(req, "timeout", error_class="model_timeout", timeout_type="queue_timeout")
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE tasks SET error_details = COALESCE(error_details, ?) WHERE id = ?",
+                        ("timed_out (queue_timeout)", req["task_id"]),
+                    )
+                res_to = self._finish(req, "timeout", error_class="model_timeout", timeout_type="queue_timeout")
+                try:
+                    T.cancel_task(req["task_id"])
+                except Exception:
+                    pass
+                return res_to
         return {"status": "submitted", "task_status": st, "node_id": req["node_id"], "model": req["model"],
                 "task_id": req["task_id"]}
 

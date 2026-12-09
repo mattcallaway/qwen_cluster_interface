@@ -158,8 +158,8 @@ def _get_cluster_overview_on_conn(conn) -> Dict[str, Any]:
         """
         SELECT
             COUNT(*) as total_tasks,
-            SUM(CASE WHEN status IN ('pending', 'approved') THEN 1 ELSE 0 END) as queued_tasks,
-            SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) as active_tasks,
+            SUM(CASE WHEN status IN ('queued', 'pending', 'approved', 'awaiting_approval') THEN 1 ELSE 0 END) as queued_tasks,
+            SUM(CASE WHEN status IN ('running', 'in_progress') THEN 1 ELSE 0 END) as active_tasks,
             SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_tasks,
             SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_tasks
         FROM tasks
@@ -170,7 +170,8 @@ def _get_cluster_overview_on_conn(conn) -> Dict[str, Any]:
     task_completion_rate = round(((task_row.get("completed_tasks") or 0) / total_terminal) * 100.0, 1) if total_terminal > 0 else 100.0
     task_failure_rate = round(((task_row.get("failed_tasks") or 0) / total_terminal) * 100.0, 1) if total_terminal > 0 else 0.0
 
-    # 4. Token metrics and inference throughput (past 24h)
+    # 4. Token metrics and inference throughput (past 24h — ISO-8601 UTC string)
+    cutoff_24h = (now_dt - timedelta(hours=24)).isoformat()
     cursor.execute(
         """
         SELECT
@@ -181,8 +182,9 @@ def _get_cluster_overview_on_conn(conn) -> Dict[str, Any]:
             AVG(tokens_per_second) as avg_tokens_per_second,
             AVG(eval_duration_ms + prompt_eval_duration_ms) as avg_latency_ms
         FROM inference_telemetry
-        WHERE created_at >= datetime('now', '-24 hours')
-        """
+        WHERE created_at >= ?
+        """,
+        (cutoff_24h,),
     )
     inf_row = dict(cursor.fetchone() or {})
     tokens_24h = int(inf_row.get("total_tokens") or 0)
@@ -369,24 +371,27 @@ def get_token_accounting() -> Dict[str, Any]:
 def _get_token_accounting_on_conn(conn) -> Dict[str, Any]:
     cursor = conn.cursor()
 
-    # Time window totals
+    # Time window totals (ISO-8601 UTC cutoffs matching stored created_at format)
+    now_utc = datetime.now(timezone.utc)
+    start_of_day = now_utc.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     windows = {
-        "today": "datetime('now', 'start of day')",
-        "last_7d": "datetime('now', '-7 days')",
-        "last_30d": "datetime('now', '-30 days')",
-        "lifetime": "1970-01-01",
+        "today": start_of_day,
+        "last_7d": (now_utc - timedelta(days=7)).isoformat(),
+        "last_30d": (now_utc - timedelta(days=30)).isoformat(),
+        "lifetime": "1970-01-01T00:00:00+00:00",
     }
     window_results = {}
     for key, cut in windows.items():
         cursor.execute(
-            f"""
+            """
             SELECT
                 COALESCE(SUM(prompt_tokens), 0) as prompt_tokens,
                 COALESCE(SUM(gen_tokens), 0) as gen_tokens,
                 COALESCE(SUM(total_tokens), 0) as total_tokens
             FROM inference_telemetry
-            WHERE created_at >= {cut}
-            """
+            WHERE created_at >= ?
+            """,
+            (cut,),
         )
         row = dict(cursor.fetchone() or {})
         window_results[key] = row
@@ -504,7 +509,7 @@ def _get_task_and_worker_efficiency_on_conn(conn) -> Dict[str, Any]:
     )
     orch_tasks = dict(cursor.fetchone() or {})
     total_orch = orch_tasks.get("total_orch_tasks") or 0
-    retried_orch = orch_tasks.get("retried_orch_tasks") or 0
+    retried_orch = orch_tasks.get("retried_tasks") or 0
     retry_overhead_pct = round((retried_orch / total_orch) * 100.0, 1) if total_orch > 0 else 0.0
 
     return {

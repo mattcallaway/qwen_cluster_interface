@@ -204,11 +204,13 @@ def get_time_series_samples(
 
 
 def generate_minute_rollups() -> int:
-    """Consolidate samples into 1-minute rollup buckets. Returns count of new rollups."""
+    """Consolidate samples into 1-minute rollup buckets bounded by the latest rollup watermark."""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        # Group raw samples by node_id and minute bucket (YYYY-MM-DDTHH:MM:00)
+        wm_row = cursor.execute("SELECT MAX(bucket_time) FROM telemetry_rollups_minute").fetchone()
+        lower_bound = str(wm_row[0])[:16] if (wm_row and wm_row[0]) else "1970-01-01"
+        upper_bound = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()
         cursor.execute(
             """
             INSERT OR IGNORE INTO telemetry_rollups_minute (
@@ -231,9 +233,10 @@ def generate_minute_rollups() -> int:
                 avg(net_rx_kbs), avg(net_tx_kbs),
                 avg(disk_read_mbs), avg(disk_write_mbs), avg(latency_to_controller_ms)
             FROM telemetry_samples
-            WHERE timestamp < replace(datetime('now', '-2 minutes'), ' ', 'T')
+            WHERE timestamp >= ? AND timestamp < ?
             GROUP BY node_id, bucket_time
-            """
+            """,
+            (lower_bound, upper_bound),
         )
         inserted = cursor.rowcount
         conn.commit()
@@ -243,10 +246,13 @@ def generate_minute_rollups() -> int:
 
 
 def generate_hourly_rollups() -> int:
-    """Consolidate 1-minute rollups into 1-hour rollup buckets. Returns count of new rollups."""
+    """Consolidate 1-minute rollups into 1-hour rollup buckets bounded by the latest rollup watermark."""
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
+        wm_row = cursor.execute("SELECT MAX(bucket_time) FROM telemetry_rollups_hour").fetchone()
+        lower_bound = str(wm_row[0])[:13] if (wm_row and wm_row[0]) else "1970-01-01"
+        upper_bound = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
         cursor.execute(
             """
             INSERT OR IGNORE INTO telemetry_rollups_hour (
@@ -269,9 +275,10 @@ def generate_hourly_rollups() -> int:
                 avg(net_rx_avg), avg(net_tx_avg),
                 avg(disk_read_avg), avg(disk_write_avg), avg(latency_avg)
             FROM telemetry_rollups_minute
-            WHERE bucket_time < replace(datetime('now', '-2 hours'), ' ', 'T')
+            WHERE bucket_time >= ? AND bucket_time < ?
             GROUP BY node_id, substr(bucket_time, 1, 13)
-            """
+            """,
+            (lower_bound, upper_bound),
         )
         inserted = cursor.rowcount
         conn.commit()
@@ -310,6 +317,10 @@ def enforce_retention_policy(raw_days: int = 7, minute_days: int = 30, hour_days
             (alert_cutoff,),
         )
         stats["pruned_resolved_alerts"] = cursor.rowcount
+
+        # 5. Prune aged raw inference_telemetry records beyond hour_days retention window
+        cursor.execute("DELETE FROM inference_telemetry WHERE created_at < ?", (hour_cutoff,))
+        stats["pruned_inference_telemetry"] = cursor.rowcount
 
         conn.commit()
         try:
@@ -524,6 +535,19 @@ def seed_default_alert_rules() -> int:
         conn.close()
 
 
+def _normalize_alert_node_id(cursor, node_id: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
+    """Map unregistered node IDs (e.g. pre-seed controller-local) to NULL FK + reported_node_id consistently."""
+    if node_id is None:
+        return None, None
+    exists_node = cursor.execute(
+        "SELECT 1 FROM infrastructure_nodes WHERE id = ? LIMIT 1",
+        (node_id,),
+    ).fetchone()
+    if exists_node:
+        return node_id, None
+    return None, str(node_id)
+
+
 def create_alert(
     rule_name: str,
     category: str,
@@ -534,47 +558,66 @@ def create_alert(
     metrics: Dict[str, Any],
     cooldown_seconds: int = 300,
 ) -> Optional[str]:
-    """Create a new firing alert instance if not already firing or in cooldown."""
+    """Create a new firing alert instance if not already firing/acknowledged or in cooldown."""
     conn = get_db_connection()
     cursor = conn.cursor()
     now_dt = datetime.now(timezone.utc)
     now_iso = now_dt.isoformat()
     try:
-        effective_node_id = node_id
-        if effective_node_id is not None:
-            exists_node = cursor.execute(
-                "SELECT 1 FROM infrastructure_nodes WHERE id = ? LIMIT 1",
-                (effective_node_id,),
-            ).fetchone()
-            if not exists_node:
-                metrics = {**(metrics or {}), "reported_node_id": effective_node_id}
-                effective_node_id = None
+        effective_node_id, reported_nid = _normalize_alert_node_id(cursor, node_id)
+        if reported_nid is not None:
+            metrics = {**(metrics or {}), "reported_node_id": reported_nid}
         node_id = effective_node_id
 
-        # Check if an active alert for this rule and node already exists
-        cursor.execute(
-            """
-            SELECT id, cooldown_until FROM observatory_alerts
-            WHERE rule_name = ? AND (node_id = ? OR (node_id IS NULL AND ? IS NULL)) AND state = 'firing'
-            LIMIT 1
-            """,
-            (rule_name, node_id, node_id),
-        )
+        # Check if an active (firing OR acknowledged) alert for this rule and node already exists
+        if reported_nid is not None:
+            cursor.execute(
+                """
+                SELECT id, cooldown_until FROM observatory_alerts
+                WHERE rule_name = ? AND node_id IS NULL
+                  AND json_extract(metrics_json, '$.reported_node_id') = ?
+                  AND state IN ('firing', 'acknowledged')
+                LIMIT 1
+                """,
+                (rule_name, reported_nid),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT id, cooldown_until FROM observatory_alerts
+                WHERE rule_name = ? AND ((node_id IS NULL AND ? IS NULL) OR node_id = ?)
+                  AND state IN ('firing', 'acknowledged')
+                LIMIT 1
+                """,
+                (rule_name, node_id, node_id),
+            )
         existing = cursor.fetchone()
         if existing:
-            # Already firing, do not duplicate
+            # Already firing or acknowledged by operator, do not create duplicate storm
             return existing["id"]
 
         # Check if recently resolved alert is still in cooldown
-        cursor.execute(
-            """
-            SELECT id FROM observatory_alerts
-            WHERE rule_name = ? AND (node_id = ? OR (node_id IS NULL AND ? IS NULL))
-              AND cooldown_until IS NOT NULL AND cooldown_until > ?
-            LIMIT 1
-            """,
-            (rule_name, node_id, node_id, now_iso),
-        )
+        if reported_nid is not None:
+            cursor.execute(
+                """
+                SELECT id FROM observatory_alerts
+                WHERE rule_name = ? AND node_id IS NULL
+                  AND json_extract(metrics_json, '$.reported_node_id') = ?
+                  AND cooldown_until IS NOT NULL AND cooldown_until > ?
+                LIMIT 1
+                """,
+                (rule_name, reported_nid, now_iso),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT id FROM observatory_alerts
+                WHERE rule_name = ? AND ((node_id IS NULL AND ? IS NULL) OR node_id = ?)
+                  AND cooldown_until IS NOT NULL AND cooldown_until > ?
+                LIMIT 1
+                """,
+                (rule_name, node_id, node_id, now_iso),
+            )
         if cursor.fetchone():
             # In cooldown, suppress
             return None
@@ -608,19 +651,39 @@ def create_alert(
 
 
 def resolve_alert(rule_name: str, node_id: Optional[str]) -> bool:
-    """Mark a firing alert as resolved when conditions return to normal."""
+    """Mark a firing or acknowledged alert as resolved when conditions return to normal."""
     conn = get_db_connection()
     cursor = conn.cursor()
     now = _now_iso()
     try:
-        cursor.execute(
-            """
-            UPDATE observatory_alerts
-            SET state = 'resolved', resolved_at = ?
-            WHERE rule_name = ? AND (node_id = ? OR (node_id IS NULL AND ? IS NULL)) AND state = 'firing'
-            """,
-            (now, rule_name, node_id, node_id),
-        )
+        effective_node_id, reported_nid = _normalize_alert_node_id(cursor, node_id)
+        if reported_nid is not None:
+            cursor.execute(
+                """
+                UPDATE observatory_alerts
+                SET state = 'resolved', resolved_at = ?
+                WHERE rule_name = ?
+                  AND (
+                      node_id = ?
+                      OR (node_id IS NULL AND (
+                          json_extract(metrics_json, '$.reported_node_id') = ?
+                          OR json_extract(metrics_json, '$.reported_node_id') IS NULL
+                      ))
+                  )
+                  AND state IN ('firing', 'acknowledged')
+                """,
+                (now, rule_name, reported_nid, reported_nid),
+            )
+        else:
+            cursor.execute(
+                """
+                UPDATE observatory_alerts
+                SET state = 'resolved', resolved_at = ?
+                WHERE rule_name = ? AND ((node_id IS NULL AND ? IS NULL) OR node_id = ?)
+                  AND state IN ('firing', 'acknowledged')
+                """,
+                (now, rule_name, effective_node_id, effective_node_id),
+            )
         resolved = cursor.rowcount > 0
         conn.commit()
         return resolved

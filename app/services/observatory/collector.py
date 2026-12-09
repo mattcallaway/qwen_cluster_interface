@@ -131,17 +131,31 @@ def collect_process_memory_mb(pid: Optional[int] = None) -> Optional[float]:
                     ("PeakPagefileUsage", ctypes.c_size_t),
                 ]
 
+            from ctypes import wintypes
+
             pmc = PMC()
             pmc.cb = ctypes.sizeof(PMC)
             k32 = ctypes.windll.kernel32
-            k32.K32GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(PMC), ctypes.c_ulong]
-            k32.K32GetProcessMemoryInfo.restype = ctypes.c_int
-            h = k32.GetCurrentProcess() if pid is None else k32.OpenProcess(0x0410, False, pid)
-            if h and k32.K32GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
-                rss_mb = round(pmc.WorkingSetSize / (1024 * 1024), 2)
-                if pid is not None:
-                    k32.CloseHandle(h)
-                return rss_mb
+            k32.GetCurrentProcess.argtypes = []
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k32.OpenProcess.restype = wintypes.HANDLE
+            k32.CloseHandle.argtypes = [wintypes.HANDLE]
+            k32.CloseHandle.restype = wintypes.BOOL
+            k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            k32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
+            if pid is None:
+                h = k32.GetCurrentProcess()
+                if h and k32.K32GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
+                    return round(pmc.WorkingSetSize / (1024 * 1024), 2)
+            else:
+                h = k32.OpenProcess(0x0410, False, int(pid))
+                if h:
+                    try:
+                        if k32.K32GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
+                            return round(pmc.WorkingSetSize / (1024 * 1024), 2)
+                    finally:
+                        k32.CloseHandle(h)
         except Exception:
             pass
     elif platform.system() == "Linux":
@@ -274,13 +288,13 @@ def collect_controller_telemetry() -> Dict[str, Any]:
     db_wal_size_mb: Optional[float] = None
     engine_errors_5m: Optional[int] = None
     try:
-        db_file = Path(settings.database_path)
+        db_file = Path(settings.db_path)
         if db_file.exists():
             db_size_mb = round(db_file.stat().st_size / (1024 * 1024), 2)
             wal_file = Path(str(db_file) + "-wal")
             db_wal_size_mb = round(wal_file.stat().st_size / (1024 * 1024), 2) if wal_file.exists() else 0.0
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug("Database size telemetry error: %s", e)
 
     try:
         from datetime import timedelta

@@ -44,16 +44,17 @@ def get_or_create_conversation(username: str, session_id: Optional[str] = None) 
         cursor = conn.cursor()
         now = datetime.now(timezone.utc).isoformat()
 
-        # 1. If explicit session_id provided, verify ownership or migrate legacy session
+        # 1. If explicit session_id provided, verify ownership (isolating 'default-session' per user when already claimed)
         if session_id:
             cursor.execute("SELECT * FROM chat_conversations WHERE id = ?", (session_id,))
             conv = cursor.fetchone()
             if conv:
-                if conv["user_id"] != username:
+                if conv["user_id"] == username:
+                    return conv["id"], conv["title"]
+                if session_id != "default-session":
                     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to conversation.")
-                return conv["id"], conv["title"]
+                # 'default-session' belongs to another user: fall through to create/select this user's isolated session
             elif session_id == "default-session":
-                # Preserve legacy session by registering it to current user
                 cursor.execute("""
                 INSERT INTO chat_conversations (id, user_id, title, created_at, updated_at)
                 VALUES ('default-session', ?, 'Default Conversation', ?, ?)
@@ -61,7 +62,7 @@ def get_or_create_conversation(username: str, session_id: Optional[str] = None) 
                 conn.commit()
                 return "default-session", "Default Conversation"
 
-        # 2. If no session_id, retrieve user's most recent conversation
+        # 2. Retrieve user's own most recent conversation
         cursor.execute(
             "SELECT * FROM chat_conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1",
             (username,)
@@ -70,8 +71,8 @@ def get_or_create_conversation(username: str, session_id: Optional[str] = None) 
         if last_conv:
             return last_conv["id"], last_conv["title"]
 
-        # 3. Create a fresh conversation with unique persistent ID
-        new_id = f"conv-{uuid.uuid4().hex[:8]}"
+        # 3. Create a fresh user-scoped conversation with a unique persistent UUID
+        new_id = f"conv-{uuid.uuid4().hex[:12]}"
         cursor.execute("""
         INSERT INTO chat_conversations (id, user_id, title, created_at, updated_at)
         VALUES (?, ?, 'New Conversation', ?, ?)
@@ -93,52 +94,43 @@ def get_conversation_project_id(session_id: str) -> Optional[str]:
 def build_system_context(project_id: Optional[str], search_query: str = "") -> Optional[str]:
     """
     Build structured, authoritative system prompt integrating Project Context Packet
-    and Architecture Context Packet. Strictly isolates authoritative instructions.
+    and Architecture Context Packet. Strictly isolates standalone sessions from private project data.
     """
-    all_projects = proj_svc.list_projects()
-
-    # If no explicit project_id, attempt to match project name or ID mentioned in search_query
-    if not project_id and search_query:
-        query_lower = search_query.lower()
-        for p in all_projects:
-            if p["name"].lower() in query_lower or p["id"].lower() in query_lower:
-                project_id = p["id"]
-                break
-
     if not project_id:
-        # Build portfolio overview across all projects
+        # Standalone mode: strictly collective knowledge + architecture context (zero cross-project leakage)
         arch_packet = None
         try:
             arch_packet = build_architecture_context_packet(token_budget=1000, user_query=search_query)
         except Exception as ae:
             logger.warning("Could not build architecture context packet: %s", ae)
 
-        proj_summary_lines = ["### Portfolio of Collective Projects"]
-        if all_projects:
-            for p in all_projects[:8]:
-                desc = p.get("objective") or p.get("description") or "No objective recorded"
-                proj_summary_lines.append(f"- **{p['name']}** (ID: `{p['id']}` | Status: {p['status'].upper()}): {desc}")
-                try:
-                    delivs = deliv_svc.list_deliverables(p["id"])
-                    for d in delivs[:3]:
-                        proj_summary_lines.append(f"  - Deliverable: **{d['name']}** [{d['status'].upper()}]" + (f" (Artifacts: {d['artifact_references']})" if d.get('artifact_references') else ""))
-                except Exception:
-                    pass
-        else:
-            proj_summary_lines.append("- *No projects registered.*")
+        collective_lines = ["### Promoted Collective Knowledge"]
+        try:
+            from app.services.knowledge_store import list_knowledge_records, search_knowledge_records
+            if search_query and search_query.strip():
+                k_items = search_knowledge_records(search_query.strip(), project_id=None, include_collective=True, limit=5)
+            else:
+                k_items = list_knowledge_records(project_id=None, scope="collective")[:5]
+            if k_items:
+                for kr in k_items:
+                    collective_lines.append(f"- **{kr.get('subject') or 'Knowledge'}**: {str(kr.get('statement') or '')[:240]}")
+            else:
+                collective_lines.append("- *No promoted collective knowledge matched this query.*")
+        except Exception:
+            collective_lines.append("- *Collective knowledge unavailable.*")
 
         parts = [
-            "You are Qwen Collective's coordinating operational intelligence.",
-            "You have complete visibility into all projects, deliverables, tasks, and system architecture across the collective.\n",
-            "\n".join(proj_summary_lines) + "\n",
+            "You are Qwen Collective's coordinating operational intelligence operating in standalone conversation mode.",
+            "This session is not bound to a specific project; private project files, deliverables, and unpromoted project records are intentionally isolated.\n",
+            "\n".join(collective_lines) + "\n",
         ]
         if arch_packet:
             parts.append(arch_packet["rendered_prompt"])
 
         parts.append(
             "\n### OPERATIONAL RULES FOR QWEN INTELLIGENCE\n"
-            "1. Authoritative Bounds: Follow approved project paths and active stages. Do not invent goals or alter accepted deliverables.\n"
-            "2. Deliverables & Knowledge Access: You have direct visibility into all project definitions, stages, tasks, deliverables, and attached artifact outputs provided in this context. Use this authoritative evidence to explain findings, analyze outputs, and answer user questions in detail.\n"
+            "1. Session Isolation: Do not claim visibility into unbound private projects unless the operator links a project to this conversation.\n"
+            "2. Collective & Architectural Grounding: Use only verified collective knowledge and infrastructure facts supplied above.\n"
             "3. Separation of Concerns: External or retrieved assertions must be validated before becoming authoritative.\n"
         )
         return "\n".join(parts)
@@ -397,27 +389,31 @@ async def chat_send(
     request: Request,
     csrf_token: str = Form(...),
     message: str = Form(...),
-    session_id: str = Form("default-session")
+    session_id: Optional[str] = Form(None)
 ):
     user = get_current_user(request)
     if not user or not verify_csrf(request, csrf_token):
-        return RedirectResponse(url=f"/chat?session_id={session_id}", status_code=status.HTTP_302_FOUND)
+        redir = f"/chat?session_id={session_id}" if session_id else "/chat"
+        return RedirectResponse(url=redir, status_code=status.HTTP_302_FOUND)
 
     username = user if isinstance(user, str) else user["username"]
     clean_msg = message.strip()
+    if not clean_msg:
+        redir = f"/chat?session_id={session_id}" if session_id else "/chat"
+        return RedirectResponse(url=redir, status_code=status.HTTP_302_FOUND)
 
     def _prepare_chat_turn():
         act_sid, _ = get_or_create_conversation(username, session_id)
         act_pid = get_conversation_project_id(act_sid)
         act_be = get_active_backend()
-        if not act_be:
-            return act_sid, None, None
+        be_name = act_be["name"] if act_be else "Unavailable Backend"
+        be_model = act_be.get("model_name") if act_be else None
         now_ts = datetime.now(timezone.utc).isoformat()
         with db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 "INSERT INTO chat_messages (session_id, role, content, backend_used, model_used, created_at) VALUES (?, 'user', ?, ?, ?, ?)",
-                (act_sid, clean_msg, act_be["name"], act_be.get("model_name"), now_ts)
+                (act_sid, clean_msg, be_name, be_model, now_ts)
             )
             cursor.execute("SELECT COUNT(*) as c FROM chat_messages WHERE session_id = ?", (act_sid,))
             msg_count = cursor.fetchone()["c"]
@@ -429,7 +425,20 @@ async def chat_send(
                 )
             else:
                 cursor.execute("UPDATE chat_conversations SET updated_at = ? WHERE id = ?", (now_ts, act_sid))
+            if not act_be:
+                cursor.execute(
+                    "INSERT INTO chat_messages (session_id, role, content, backend_used, model_used, created_at) VALUES (?, 'assistant', ?, ?, ?, ?)",
+                    (
+                        act_sid,
+                        "[Retryable Turn Error] No active inference backend is currently ready. Configure or start a backend in Inference & Models and resend.",
+                        "Unavailable Backend",
+                        "none",
+                        now_ts,
+                    ),
+                )
             conn.commit()
+        if not act_be:
+            return act_sid, None, None
         ctx_msgs = build_context_messages(
             session_id=act_sid,
             project_id=act_pid,
@@ -466,7 +475,7 @@ async def chat_send(
 
 
 @router.post("/chat/clear")
-def chat_clear(request: Request, csrf_token: str = Form(...), session_id: str = Form("default-session")):
+def chat_clear(request: Request, csrf_token: str = Form(...), session_id: Optional[str] = Form(None)):
     user = get_current_user(request)
     if not user or not verify_csrf(request, csrf_token):
         return RedirectResponse(url="/chat", status_code=status.HTTP_302_FOUND)
@@ -512,8 +521,10 @@ async def chat_deliberate_api(request: Request):
 
     try:
         body = await request.json()
-    except Exception:
-        body = {}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON request body.") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
 
     intake_override = body.get("intake")
     has_fault_injection = bool(
@@ -578,11 +589,22 @@ async def chat_deliberate_api(request: Request):
         if "holdout_test_dir" in intake_override:
             intake_override["holdout_test_dir"] = validated_holdout
 
-    message = str(body.get("message") or "").strip()
+    raw_msg = body.get("message")
+    if raw_msg is not None and not isinstance(raw_msg, str):
+        raise HTTPException(status_code=400, detail="'message' must be a string.")
+    message = str(raw_msg or "").strip()
+    if len(message) > 16000:
+        raise HTTPException(status_code=400, detail="'message' exceeds maximum length of 16000 characters.")
     project_id = body.get("project_id")
+    if project_id is not None and not isinstance(project_id, str):
+        raise HTTPException(status_code=400, detail="'project_id' must be a string.")
     action = str(body.get("action") or "auto")
     should_advance = bool(body.get("advance", False) or action == "advance")
     use_live_worker = bool(body.get("use_live_worker", True))
+    try:
+        clamped_max_steps = max(1, min(12, int(body.get("max_steps", 5))))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="'max_steps' must be an integer between 1 and 12.") from exc
     actor_name = user if isinstance(user, str) else user["username"]
 
     from starlette.concurrency import run_in_threadpool
@@ -662,7 +684,7 @@ async def chat_deliberate_api(request: Request):
             adv_out = await run_in_threadpool(
                 deliberate_loop.advance_deliberate_project,
                 project_id,
-                max_steps=int(body.get("max_steps", 5)),
+                max_steps=clamped_max_steps,
                 use_live_worker=use_live_worker,
                 preferred_model=str(body.get("preferred_model") or "qwen2.5:3b"),
                 quotes_data=body.get("quotes"),
@@ -704,7 +726,7 @@ async def chat_deliberate_api(request: Request):
             adv_out = await run_in_threadpool(
                 deliberate_loop.advance_deliberate_project,
                 project_id,
-                max_steps=int(body.get("max_steps", 5)),
+                max_steps=clamped_max_steps,
                 use_live_worker=use_live_worker,
                 preferred_model=str(body.get("preferred_model") or "qwen2.5:3b"),
                 quotes_data=body.get("quotes"),
@@ -725,7 +747,7 @@ async def chat_deliberate_api(request: Request):
         adv_out = await run_in_threadpool(
             deliberate_loop.advance_deliberate_project,
             project_id,
-            max_steps=int(body.get("max_steps", 5)),
+            max_steps=clamped_max_steps,
             use_live_worker=use_live_worker,
             preferred_model=str(body.get("preferred_model") or "qwen2.5:3b"),
             quotes_data=body.get("quotes"),
@@ -848,7 +870,7 @@ async def chat_deliberate_api(request: Request):
         adv_out = await run_in_threadpool(
             deliberate_loop.advance_deliberate_project,
             project_id,
-            max_steps=int(body.get("max_steps", 5)),
+            max_steps=clamped_max_steps,
             use_live_worker=use_live_worker,
             preferred_model=str(body.get("preferred_model") or "qwen2.5:3b"),
             quotes_data=quotes_from_intake,

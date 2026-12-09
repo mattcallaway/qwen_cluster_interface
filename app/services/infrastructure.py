@@ -175,8 +175,8 @@ def sync_from_existing_machines_and_vps() -> None:
     """Synchronize verified physical nodes between infrastructure_nodes and legacy machines table."""
     now = _now()
     with db_transaction() as conn:
-        # 1. Sync from vps_nodes (restricted to verified physical nodes)
-        vps_rows = conn.execute("SELECT * FROM vps_nodes WHERE id IN ('qwen-vps')").fetchall()
+        # 1. Sync all non-retired VPS nodes from vps_nodes
+        vps_rows = conn.execute("SELECT * FROM vps_nodes WHERE status <> 'retired'").fetchall()
         for v in vps_rows:
             v_id = v["id"]
             existing = conn.execute("SELECT id FROM infrastructure_nodes WHERE id = ?", (v_id,)).fetchone()
@@ -195,14 +195,22 @@ def sync_from_existing_machines_and_vps() -> None:
                 """, (v_id, v["name"], v["endpoint_url"], health, v["last_checked_at"], v["last_checked_at"], now, now))
                 ensure_default_capabilities(v_id)
 
-        # 2. Sync from machines table (RESTRICTED strictly to verified physical nodes)
+        # 2. Sync all non-retired machines from machines table (dynamic wizard registrations included)
         mach_rows = conn.execute(
-            "SELECT * FROM machines WHERE id IN ('desktop-worker-01', 'qwen-laptop', 'pi-brain', 'qwen-vps') AND notes NOT LIKE '[RETIRED%'"
+            "SELECT * FROM machines WHERE id <> 'controller-local' AND connection_status <> 'retired' AND notes NOT LIKE '[RETIRED%'"
         ).fetchall()
         for m in mach_rows:
             m_id = m["id"]
             existing = conn.execute("SELECT id, is_enabled FROM infrastructure_nodes WHERE id = ?", (m_id,)).fetchone()
-            node_role = "inference_node" if "inference" in m["role"] else "compute_worker"
+            m_role_str = str(m["role"] or "").lower()
+            if "vps" in m_role_str:
+                node_role = "vps_worker"
+            elif "inference" in m_role_str:
+                node_role = "inference_node"
+            elif "general" in m_role_str:
+                node_role = "general_worker"
+            else:
+                node_role = "compute_worker"
             m_health = "online" if m["connection_status"] == "online" else "offline" if m["connection_status"] == "offline" else "unknown"
             if not existing:
                 conn.execute("""
@@ -745,63 +753,99 @@ def verify_capability(capability_id: str, verified_by: str = "system") -> Dict[s
     passed = False
     details = ""
 
-    # Side-effect-free verification suite
-    if category == "python_execution":
-        # Verify python interpreter syntax compilation in memory
-        try:
-            compile("def _verification_probe():\n    return {'status': 'healthy'}\n", "<probe>", "exec")
-            passed = True
-            details = f"Python runtime {sys.version.split()[0]} confirmed. In-memory compilation verified."
-        except Exception as e:
+    node = get_node(node_id)
+    if not node:
+        raise NotFound(f"Node '{node_id}' not found.")
+
+    is_local_controller = (node_id == "controller-local" or node.get("role") == "controller")
+
+    if not is_local_controller:
+        # Truthful remote node capability verification: never execute controller-local host checks as remote proof.
+        # Verify against authenticated remote worker heartbeat health and reported runtimes/models.
+        eff_h = effective_health(node["role"], node.get("health_status", "unknown"), node.get("last_contact_at"))
+        runtimes_low = [str(r).lower() for r in (node.get("installed_runtimes") or [])]
+        models_rep = node.get("available_models") or []
+        with db_connection() as conn:
+            has_token = conn.execute(
+                "SELECT 1 FROM worker_auth_tokens WHERE node_id = ? AND revoked = 0 LIMIT 1",
+                (node_id,),
+            ).fetchone() is not None
+
+        if eff_h != "online":
             passed = False
-            details = f"Python compilation failed: {e}"
-
-    elif category == "ai_inference":
-        # Verify local inference coordinator readiness
-        passed = True
-        details = "Inference coordination subsystem active and ready to dispatch to local Qwen node."
-
-    elif category == "file_processing":
-        # Verify read/write readiness on knowledge vault directory
-        vault_dir = settings.knowledge_dir
-        if vault_dir.exists() and os.access(vault_dir, os.W_OK):
-            passed = True
-            details = f"Knowledge vault directory verified writable: {vault_dir}"
+            details = f"Remote node '{node_id}' is not online (effective_health={eff_h}, last_contact_at={node.get('last_contact_at')})."
+        elif not has_token:
+            passed = False
+            details = f"Remote node '{node_id}' has no active worker authentication credential."
+        elif category == "python_execution":
+            has_py = any("python" in r for r in runtimes_low)
+            passed = has_py
+            details = (
+                f"Remote worker '{node_id}' reported Python runtime in authenticated inventory ({runtimes_low})."
+                if has_py
+                else f"Remote worker '{node_id}' did not report a Python runtime ({runtimes_low})."
+            )
+        elif category == "ai_inference":
+            has_inf = any(k in r for r in runtimes_low for k in ("ollama", "llama")) and bool(models_rep)
+            passed = has_inf
+            details = (
+                f"Remote worker '{node_id}' reported inference runtime and {len(models_rep)} model(s)."
+                if has_inf
+                else f"Remote worker '{node_id}' has not reported both an inference runtime and available models."
+            )
         else:
-            passed = False
-            details = f"Knowledge vault directory inaccessible: {vault_dir}"
-
-    elif category == "monitoring":
-        # Verify health and memory queries execute cleanly
-        t_mb, a_mb = _get_windows_memory()
-        passed = True
-        details = f"System telemetry query passed. Total RAM: {t_mb or 'N/A'} MB, Avail: {a_mb or 'N/A'} MB."
-
-    elif category in ("web_retrieval", "search"):
-        # Verify loopback network socket creation without contacting untrusted endpoints
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.close()
             passed = True
-            details = "Socket network subsystem initialized. Outbound egress boundary confirmed."
-        except Exception as e:
-            passed = False
-            details = f"Network socket check failed: {e}"
-
-    elif category in ("persistent_service", "scheduled_execution"):
-        # Check node health for service hosting
-        node = get_node(node_id)
-        if node and node["health_status"] in ("online", "unknown"):
-            passed = True
-            details = "Worker execution boundary verified ready for approved deployment specifications."
-        else:
-            passed = False
-            details = "Worker node is currently offline or degraded."
-
+            details = f"Remote worker '{node_id}' authenticated heartbeat confirmed online ({eff_h})."
     else:
-        # Default verification for general tools
-        passed = True
-        details = "Standard capability verification probe completed successfully."
+        # Local controller side-effect-free verification suite
+        if category == "python_execution":
+            try:
+                compile("def _verification_probe():\n    return {'status': 'healthy'}\n", "<probe>", "exec")
+                passed = True
+                details = f"Python runtime {sys.version.split()[0]} confirmed. In-memory compilation verified."
+            except Exception as e:
+                passed = False
+                details = f"Python compilation failed: {e}"
+
+        elif category == "ai_inference":
+            passed = True
+            details = "Inference coordination subsystem active and ready to dispatch to local Qwen node."
+
+        elif category == "file_processing":
+            vault_dir = settings.knowledge_dir
+            if vault_dir.exists() and os.access(vault_dir, os.W_OK):
+                passed = True
+                details = f"Knowledge vault directory verified writable: {vault_dir}"
+            else:
+                passed = False
+                details = f"Knowledge vault directory inaccessible: {vault_dir}"
+
+        elif category == "monitoring":
+            t_mb, a_mb = _get_windows_memory()
+            passed = True
+            details = f"System telemetry query passed. Total RAM: {t_mb or 'N/A'} MB, Avail: {a_mb or 'N/A'} MB."
+
+        elif category in ("web_retrieval", "search"):
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.close()
+                passed = True
+                details = "Socket network subsystem initialized. Outbound egress boundary confirmed."
+            except Exception as e:
+                passed = False
+                details = f"Network socket check failed: {e}"
+
+        elif category in ("persistent_service", "scheduled_execution"):
+            if node["health_status"] in ("online", "unknown"):
+                passed = True
+                details = "Controller execution boundary verified ready for approved specifications."
+            else:
+                passed = False
+                details = "Node is currently offline or degraded."
+
+        else:
+            passed = True
+            details = "Standard capability verification probe completed successfully."
 
     # Update capability status and record verification audit log
     verif_status = "verified" if passed else "failed"

@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.config import settings
 from app.database import db_connection, get_db_connection
 from app.services import deliverables as deliv_svc
 from app.services import knowledge_meta as km_svc
@@ -33,6 +34,12 @@ def estimate_tokens(text: str) -> int:
     if not text:
         return 0
     return max(1, (len(text) + 3) // 4)
+
+
+def _wrap_untrusted_artifact_excerpt(source_label: str, text: str) -> str:
+    """Isolate external/generated artifact excerpts inside explicit untrusted delimiters."""
+    safe_body = text.replace("[/UNTRUSTED_ARTIFACT_EXCERPT]", "[/UNTRUSTED_ARTIFACT_EXCERPT_ESCAPED]")
+    return f"[UNTRUSTED_ARTIFACT_EXCERPT source=\"{source_label}\"]\n{safe_body}\n[/UNTRUSTED_ARTIFACT_EXCERPT]"
 
 
 def build_project_context_packet(
@@ -146,24 +153,38 @@ def build_project_context_packet(
         "required": True,
     })
 
-    # Priority 4: Verified Deliverables and Decisions
-    # Load artifact metadata for this project to retrieve deliverable outputs and referenced files
-    proj_artifacts = []
+    # Priority 4: Verified Deliverables and Decisions (trusted metadata separated from optional artifact previews)
+    data_root_resolved = Path(settings.data_dir).resolve()
+    canonical_artifacts: List[Dict[str, Any]] = []
+    try:
+        from app.services.artifacts.service import artifact_service
+        for a in artifact_service.list_artifacts(project_id=project_id, validation_status="valid", limit=40):
+            if a.get("status") in ("revoked", "quarantined", "failed") or a.get("visibility") == "revoked":
+                continue
+            if a.get("status") == "archived" and a.get("validation_detail") == "revoked":
+                continue
+            canonical_artifacts.append(a)
+    except Exception:
+        canonical_artifacts = []
+
+    legacy_artifacts: List[Dict[str, Any]] = []
     with db_connection() as conn:
         try:
             art_rows = conn.execute(
-                "SELECT id, filename, mime_type, size_bytes, storage_path, provenance, validation_state FROM artifact_metadata WHERE project_id = ?",
+                "SELECT id, filename, mime_type, size_bytes, storage_path, provenance, validation_state FROM artifact_metadata WHERE project_id = ? AND validation_state = 'valid'",
                 (project_id,)
             ).fetchall()
-            proj_artifacts = [dict(r) for r in art_rows]
+            legacy_artifacts = [dict(r) for r in art_rows]
         except Exception:
-            proj_artifacts = []
+            legacy_artifacts = []
 
-    def _read_artifact_text(storage_path: Optional[str], max_chars: int = 2500) -> Optional[str]:
+    def _read_confined_legacy_text(storage_path: Optional[str], max_chars: int = 2000) -> Optional[str]:
         if not storage_path:
             return None
         try:
-            p = Path(storage_path)
+            p = Path(storage_path).resolve()
+            if not p.is_relative_to(data_root_resolved) or p.is_symlink():
+                return None
             if p.is_file() and p.stat().st_size <= 50000:
                 text = p.read_text(encoding="utf-8", errors="replace").strip()
                 if len(text) > max_chars:
@@ -173,17 +194,59 @@ def build_project_context_packet(
             return None
         return None
 
+    def _read_canonical_artifact_text(art: Dict[str, Any], max_chars: int = 2000) -> Optional[str]:
+        try:
+            from app.services.artifacts.service import artifact_service
+            dl = artifact_service.get_download_info(art["id"], project_id=project_id)
+            fp = Path(dl["file_path"]).resolve()
+            if not fp.is_relative_to(data_root_resolved) or fp.is_symlink():
+                return None
+            if fp.is_file() and fp.stat().st_size <= 100_000:
+                text = fp.read_text(encoding="utf-8", errors="replace").strip()
+                if len(text) > max_chars:
+                    return text[:max_chars] + "\n... [truncated for token budget]"
+                return text
+        except Exception:
+            return None
+        return None
+
+    # Build unified valid/confined artifact index (preferring canonical M13 artifacts over legacy metadata)
+    unified_artifacts: List[Dict[str, Any]] = []
+    seen_names_or_ids = set()
+    for ca in canonical_artifacts:
+        fname = str(ca.get("display_name") or ca.get("original_filename") or ca["id"])
+        unified_artifacts.append({"id": ca["id"], "filename": fname, "kind": "m13", "record": ca})
+        seen_names_or_ids.add(ca["id"].lower())
+        seen_names_or_ids.add(fname.lower())
+    for la in legacy_artifacts:
+        fname = str(la.get("filename") or la["id"])
+        if la["id"].lower() in seen_names_or_ids or fname.lower() in seen_names_or_ids:
+            continue
+        unified_artifacts.append({"id": la["id"], "filename": fname, "kind": "legacy", "record": la})
+
+    def _read_unified_text(entry: Dict[str, Any], max_chars: int = 1800) -> Optional[str]:
+        if entry["kind"] == "m13":
+            return _read_canonical_artifact_text(entry["record"], max_chars=max_chars)
+        return _read_confined_legacy_text(entry["record"].get("storage_path"), max_chars=max_chars)
+
     dec_lines = ["### Key Decisions & Deliverables"]
     if decisions:
         dec_lines.append("**Recorded Decisions:**")
         for d in decisions[:5]:
-            dec_lines.append(f"- [{d['decision_type']}] {d['rationale']} (by {d['decided_by']} at {d['decided_at'][:10]})")
+            dtype = d.get("decision_type") or "decision"
+            drat = d.get("rationale") or ""
+            dby = d.get("decided_by") or "system"
+            dat = str(d.get("decided_at") or "")[:10]
+            dec_lines.append(f"- [{dtype}] {drat} (by {dby} at {dat})")
 
-    embedded_artifact_names = set()
+    artifact_excerpt_blocks: List[str] = []
+    embedded_artifact_keys = set()
     if all_deliverables:
         dec_lines.append("**Deliverables & Outputs:**")
         for deliv in all_deliverables[:6]:
-            dec_lines.append(f"- **{deliv['name']}** ({deliv['deliverable_type']}): Status = {deliv['status'].upper()}")
+            d_status = str(deliv.get("status") or "planned").upper()
+            d_type = deliv.get("deliverable_type") or "document"
+            dec_lines.append(f"- **{deliv.get('name') or 'Deliverable'}** ({d_type}): Status = {d_status}")
             if deliv.get("description"):
                 dec_lines.append(f"  - Description: {deliv['description']}")
             if deliv.get("acceptance_criteria"):
@@ -195,24 +258,35 @@ def build_project_context_packet(
             if deliv.get("artifact_references"):
                 dec_lines.append(f"  - Artifact References: {deliv['artifact_references']}")
 
-            # Find and embed text from referenced artifacts
-            art_refs = (deliv.get("artifact_references") or "").lower()
-            for art in proj_artifacts:
-                if art["filename"].lower() in art_refs or art["id"].lower() in art_refs:
-                    text_content = _read_artifact_text(art.get("storage_path"))
+            art_refs = str(deliv.get("artifact_references") or "").lower()
+            primary_aid = str(deliv.get("primary_artifact_id") or "").lower()
+            for entry in unified_artifacts:
+                fn_low = entry["filename"].lower()
+                id_low = entry["id"].lower()
+                if (
+                    (fn_low and fn_low in art_refs)
+                    or (id_low and id_low in art_refs)
+                    or (primary_aid and id_low == primary_aid)
+                ) and id_low not in embedded_artifact_keys:
+                    text_content = _read_unified_text(entry)
                     if text_content:
-                        dec_lines.append(f"  - **Output Content of `{art['filename']}`**:\n```\n{text_content}\n```")
-                        embedded_artifact_names.add(art["filename"].lower())
+                        wrapped = _wrap_untrusted_artifact_excerpt(f"{entry['filename']} ({entry['id']})", text_content)
+                        artifact_excerpt_blocks.append(f"**Deliverable Artifact (`{entry['filename']}`):**\n{wrapped}")
+                        embedded_artifact_keys.add(id_low)
+                        embedded_artifact_keys.add(fn_low)
 
-    # If user instruction or search query specifically queries a project artifact, embed it
-    query_lower = (search_query or "").lower() + " " + (user_instruction or "").lower()
-    for art in proj_artifacts:
-        fn_lower = art["filename"].lower()
-        if fn_lower in query_lower and fn_lower not in embedded_artifact_names:
-            text_content = _read_artifact_text(art.get("storage_path"))
+    # Embed explicitly queried project artifacts even when decisions and deliverables are empty
+    query_lower = f"{search_query or ''} {user_instruction or ''}".lower()
+    for entry in unified_artifacts:
+        fn_low = entry["filename"].lower()
+        id_low = entry["id"].lower()
+        if ((fn_low and fn_low in query_lower) or (id_low and id_low in query_lower)) and id_low not in embedded_artifact_keys and fn_low not in embedded_artifact_keys:
+            text_content = _read_unified_text(entry)
             if text_content:
-                dec_lines.append(f"\n**Referenced Project Artifact (`{art['filename']}`):**\n```\n{text_content}\n```")
-                embedded_artifact_names.add(fn_lower)
+                wrapped = _wrap_untrusted_artifact_excerpt(f"{entry['filename']} ({entry['id']})", text_content)
+                artifact_excerpt_blocks.append(f"**Referenced Project Artifact (`{entry['filename']}`):**\n{wrapped}")
+                embedded_artifact_keys.add(id_low)
+                embedded_artifact_keys.add(fn_low)
 
     dec_content = "\n".join(dec_lines) + "\n" if (decisions or all_deliverables) else ""
     sections.append({
@@ -223,6 +297,17 @@ def build_project_context_packet(
         "tokens": estimate_tokens(dec_content),
         "required": False,
     })
+
+    if artifact_excerpt_blocks:
+        art_preview_content = "### Referenced Project Artifact Excerpts\n" + "\n\n".join(artifact_excerpt_blocks) + "\n"
+        sections.append({
+            "name": "Referenced Artifact Excerpts",
+            "priority": 4.2,
+            "trust_level": "untrusted_artifact_evidence",
+            "content": art_preview_content,
+            "tokens": estimate_tokens(art_preview_content),
+            "required": False,
+        })
 
     # Priority 4.5: Uploaded Files & Extracted Datasets (when attached to this project)
     try:
@@ -381,29 +466,7 @@ def build_project_context_packet(
         "required": False,
     })
 
-    # 3. Apply Token Budgeting by Priority
-    # Sort non-required sections in descending priority order (8 is dropped first)
-    total_estimated = sum(s["tokens"] for s in sections)
-
-    if total_estimated > token_budget:
-        # Prune lower priority sections (highest priority number first)
-        for s in sorted(sections, key=lambda x: x["priority"], reverse=True):
-            if s.get("required"):
-                continue
-            if total_estimated <= token_budget:
-                break
-            # Drop or truncate section
-            tokens_saved = s["tokens"]
-            omitted_info.append({
-                "section": s["name"],
-                "reason": f"Omitted to meet token budget of {token_budget} (saved ~{tokens_saved} tokens)",
-                "priority": s["priority"],
-            })
-            s["content"] = f"*[Section '{s['name']}' omitted due to token budget constraint ({token_budget} tokens).]*\n"
-            s["tokens"] = estimate_tokens(s["content"])
-            total_estimated -= (tokens_saved - s["tokens"])
-
-    # 4. Render Final Assembly
+    # 3. Apply Token Budgeting by Priority (accounting for header, section comments, and omission notices)
     header = (
         "================================================================================\n"
         f"PROJECT CONTEXT PACKET: {project['name']} [Token Budget: {token_budget}]\n"
@@ -412,18 +475,73 @@ def build_project_context_packet(
         "================================================================================\n\n"
     )
 
-    body_parts = [header]
-    for s in sorted(sections, key=lambda x: x["priority"]):
-        if s["content"].strip():
-            body_parts.append(f"<!-- Section: {s['name']} | Trust: {s['trust_level']} -->\n" + s["content"])
+    def _assemble_markdown(omit_notice_list: List[Dict[str, Any]]) -> str:
+        parts = [header]
+        for sec in sorted(sections, key=lambda x: x["priority"]):
+            if sec["content"].strip():
+                parts.append(f"<!-- Section: {sec['name']} | Trust: {sec['trust_level']} -->\n" + sec["content"])
+        if omit_notice_list:
+            parts.append("\n### Notice of Omitted Context\n")
+            for o in omit_notice_list:
+                parts.append(f"- **{o['section']}**: {o['reason']}\n")
+        return "\n".join(parts)
 
-    if omitted_info:
-        body_parts.append("\n### Notice of Omitted Context\n")
-        for o in omitted_info:
-            body_parts.append(f"- **{o['section']}**: {o['reason']}\n")
-
-    rendered_markdown = "\n".join(body_parts)
+    rendered_markdown = _assemble_markdown(omitted_info)
     final_tokens = estimate_tokens(rendered_markdown)
+
+    if final_tokens > token_budget:
+        # Prune or progressively truncate non-required sections (highest priority number first: 8 -> 4.2 -> 4)
+        for s in sorted(sections, key=lambda x: x["priority"], reverse=True):
+            if s.get("required") or not s["content"].strip():
+                continue
+            if final_tokens <= token_budget:
+                break
+            excess_tokens = final_tokens - token_budget
+            # For artifact excerpts or large optional sections, try progressive truncation first if headroom permits
+            if s["name"] in ("Referenced Artifact Excerpts", "Uploaded Files & Datasets", "Decisions & Deliverables"):
+                target_chars = max(0, len(s["content"]) - (excess_tokens + 40) * 4)
+                if target_chars >= 240:
+                    s["content"] = s["content"][:target_chars].rstrip() + "\n... [truncated to fit token budget]\n"
+                    s["tokens"] = estimate_tokens(s["content"])
+                    omitted_info.append({
+                        "section": s["name"],
+                        "reason": f"Truncated to fit token budget of {token_budget}",
+                        "priority": s["priority"],
+                    })
+                    rendered_markdown = _assemble_markdown(omitted_info)
+                    final_tokens = estimate_tokens(rendered_markdown)
+                    if final_tokens <= token_budget:
+                        break
+
+            tokens_saved = s["tokens"]
+            s["content"] = ""
+            s["tokens"] = 0
+            if not any(o["section"] == s["name"] for o in omitted_info):
+                omitted_info.append({
+                    "section": s["name"],
+                    "reason": f"Omitted to meet token budget of {token_budget} (saved ~{tokens_saved} tokens)",
+                    "priority": s["priority"],
+                })
+            rendered_markdown = _assemble_markdown(omitted_info)
+            final_tokens = estimate_tokens(rendered_markdown)
+
+    # Compact omission notice block if the notice block itself pushed rendered_markdown over budget
+    if final_tokens > token_budget and omitted_info:
+        rendered_without_notices = _assemble_markdown([])
+        compact_notice = f"\n### Notice of Omitted Context\n- Omitted {len(omitted_info)} lower-priority section(s) to fit {token_budget}-token budget.\n"
+        candidate_md = rendered_without_notices + "\n" + compact_notice
+        if estimate_tokens(candidate_md) <= token_budget:
+            rendered_markdown = candidate_md
+            final_tokens = estimate_tokens(rendered_markdown)
+        elif estimate_tokens(rendered_without_notices) <= token_budget:
+            rendered_markdown = rendered_without_notices
+            final_tokens = estimate_tokens(rendered_markdown)
+
+    # Final hard budget clamp if even required sections exceed an unusually tight token_budget
+    if final_tokens > token_budget and token_budget > 0:
+        max_chars = max(4, int(token_budget) * 4 - 4)
+        rendered_markdown = rendered_markdown[:max_chars]
+        final_tokens = estimate_tokens(rendered_markdown)
 
     return {
         "project_id": project_id,

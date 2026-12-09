@@ -354,3 +354,47 @@ async def safe_execute_http(
         return resp
 
     raise ValueError(f"Exceeded maximum redirects ({max_redirects})")
+
+
+def safe_execute_http_sync(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    max_redirects: int = 3,
+    **kwargs
+) -> httpx.Response:
+    """Synchronous mirror of `safe_execute_http` with identical DNS-pinning and redirect revalidation."""
+    current_url = url
+    for _ in range(max_redirects + 1):
+        is_safe, reason, pin_info = resolve_and_pin_endpoint_url(current_url, allow_localhost=True)
+        if not is_safe or not pin_info:
+            raise ValueError(f"Outbound request blocked by SSRF policy: {reason}")
+
+        headers = dict(kwargs.get("headers", {}))
+        if "Host" not in headers and "host" not in headers:
+            headers["Host"] = pin_info["host_header"]
+
+        req_kwargs = dict(kwargs)
+        req_kwargs["headers"] = headers
+
+        if pin_info["is_https"]:
+            extensions = dict(req_kwargs.get("extensions", {}))
+            extensions["sni_hostname"] = pin_info["hostname"]
+            req_kwargs["extensions"] = extensions
+
+        resp = client.request(
+            method,
+            pin_info["pinned_url"],
+            follow_redirects=False,
+            **req_kwargs,
+        )
+
+        if resp.status_code in (301, 302, 303, 307, 308):
+            location = resp.headers.get("Location")
+            if not location:
+                return resp
+            current_url = urljoin(current_url, location)
+            continue
+        return resp
+
+    raise ValueError(f"Exceeded maximum redirects ({max_redirects})")

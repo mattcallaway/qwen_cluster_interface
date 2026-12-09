@@ -98,14 +98,16 @@ def get_cluster_health_snapshot() -> Dict[str, Any]:
         cur.execute("SELECT COUNT(*) FROM tasks WHERE status IN ('running', 'in_progress')")
         active_tasks = cur.fetchone()[0] or 0
 
-        # P95 latency from past 24h inferences
+        # P95 latency from past 24h inferences (ISO-8601 UTC cutoff)
+        cutoff_24h = (now - timedelta(hours=24)).isoformat()
         cur.execute(
             """
             SELECT (eval_duration_ms + prompt_eval_duration_ms) as latency
             FROM inference_telemetry
-            WHERE created_at >= datetime('now', '-24 hours') AND (eval_duration_ms + prompt_eval_duration_ms) IS NOT NULL
+            WHERE created_at >= ? AND (eval_duration_ms + prompt_eval_duration_ms) IS NOT NULL
             ORDER BY latency ASC
-            """
+            """,
+            (cutoff_24h,),
         )
         latencies = [r[0] for r in cur.fetchall() if r[0] is not None]
         if latencies:
@@ -247,15 +249,17 @@ def get_operational_diagnostics() -> Dict[str, Any]:
         )
         blocked_count = cur.fetchone()[0] or 0
 
-        # Velocity in last 1 hour
+        # Velocity in last 1 hour (ISO-8601 UTC cutoff)
+        cutoff_1h = (now_dt - timedelta(hours=1)).isoformat()
         cur.execute(
             """
             SELECT
                 SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_1h,
                 SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_1h
             FROM tasks
-            WHERE updated_at >= datetime('now', '-1 hour')
-            """
+            WHERE updated_at >= ?
+            """,
+            (cutoff_1h,),
         )
         vel_row = dict(cur.fetchone() or {})
         completed_1h = vel_row.get("completed_1h") or 0
