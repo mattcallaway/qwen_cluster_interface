@@ -1,8 +1,8 @@
 {
-  "commit_sha": "f3516e18b64e3cf09fce88a3e7bb3bb6ddffb1a9",
+  "commit_sha": "7602cbc5cfc33ec9405407452b0431960a562b08",
   "branch": "repair/cis-wave4-2026-12-08",
-  "started_at": "2026-12-09T02:20:26.733425+00:00",
-  "updated_at": "2026-12-09T02:20:59.858433+00:00",
+  "started_at": "2026-12-09T04:56:30.174595+00:00",
+  "updated_at": "2026-12-09T04:57:48.501583+00:00",
   "batches": {
     "batch_1": {
       "status": "completed",
@@ -13,7 +13,7 @@
         "ignored_entries": 83,
         "directories_cataloged": 35
       },
-      "updated_at": "2026-12-09T02:20:28.340001+00:00"
+      "updated_at": "2026-12-09T04:57:14.461570+00:00"
     },
     "batch_2": {
       "status": "completed",
@@ -21,15 +21,15 @@
         "python_files_parsed": 411,
         "python_parse_errors": 0,
         "symbols_extracted": 5393,
-        "imports_extracted": 6560,
-        "ast_edges_extracted": 17320,
+        "imports_extracted": 6561,
+        "ast_edges_extracted": 17321,
         "unresolved_dynamic_refs": 15,
         "js_template_files_scanned": 40,
         "js_symbols_extracted": 53,
         "js_call_edges_extracted": 220,
         "ui_interactions_extracted": 165
       },
-      "updated_at": "2026-12-09T02:20:42.319442+00:00"
+      "updated_at": "2026-12-09T04:57:29.211408+00:00"
     },
     "batch_3": {
       "status": "completed",
@@ -41,7 +41,7 @@
         "ui_controls_wired_to_routes": 139,
         "unresolved_route_decorators": 0
       },
-      "updated_at": "2026-12-09T02:20:42.994845+00:00"
+      "updated_at": "2026-12-09T04:57:29.924607+00:00"
     },
     "batch_4": {
       "status": "completed",
@@ -49,7 +49,7 @@
         "data_models_cataloged": 122,
         "sqlite_tables": 118,
         "filesystem_stores": 4,
-        "sql_data_access_sites": 2058,
+        "sql_data_access_sites": 2063,
         "unresolved_dynamic_sql": 9,
         "configurations_cataloged": 126,
         "env_vars": 78,
@@ -64,7 +64,7 @@
         "routes_with_direct_tests": 138,
         "files_with_coverage_pct": 168
       },
-      "updated_at": "2026-12-09T02:20:52.692023+00:00"
+      "updated_at": "2026-12-09T04:57:40.221982+00:00"
     },
     "batch_5": {
       "status": "completed",
@@ -82,14 +82,14 @@
         "routes_linked_to_features": 287,
         "tests_linked_to_features": 1235
       },
-      "updated_at": "2026-12-09T02:20:57.429844+00:00"
+      "updated_at": "2026-12-09T04:57:45.475797+00:00"
     },
     "batch_6": {
       "status": "completed",
       "metrics": {
-        "git_commits_indexed": 152,
+        "git_commits_indexed": 154,
         "tracked_files_with_git_history": 1077,
-        "cochange_coupled_pairs": 99,
+        "cochange_coupled_pairs": 98,
         "hidden_cochanges_without_direct_import": 62,
         "audit_findings_imported_total": 109,
         "code_audit_2026_12": 35,
@@ -97,7 +97,7 @@
         "verified_work_2026_11": 16,
         "remediation_2026_10": 18
       },
-      "updated_at": "2026-12-09T02:20:53.666464+00:00"
+      "updated_at": "2026-12-09T04:57:41.561429+00:00"
     },
     "batch_7": {
       "status": "completed",
@@ -113,7 +113,7 @@
         "features_tracked": 18,
         "fts_documents": 6108
       },
-      "updated_at": "2026-12-09T02:20:58.157319+00:00"
+      "updated_at": "2026-12-09T04:57:46.152231+00:00"
     },
     "batch_8": {
       "status": "completed",
@@ -121,7 +121,7 @@
         "markdown_atlases_generated": 19,
         "validation_checks_passed": "9/9"
       },
-      "updated_at": "2026-12-09T02:20:59.858433+00:00"
+      "updated_at": "2026-12-09T04:57:48.501583+00:00"
     }
   }
 }

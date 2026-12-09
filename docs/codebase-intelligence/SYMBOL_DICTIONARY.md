@@ -1,6 +1,6 @@
 # SYMBOL DICTIONARY
 
-> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 Full machine-readable catalog (`5,446` records): `docs/codebase-intelligence/data/symbols.jsonl`.
 Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index symbol <name>`.
@@ -37,7 +37,7 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `app.services.research.synthesis.ResearchSynthesizer` | `class` | `app/services/research/synthesis.py:49-1265` | 1217 | **198** | `reachable` |
 | `app.services.artifacts.service.ArtifactService` | `class` | `app/services/artifacts/service.py:89-1441` | 1353 | **177** | `reachable` |
 | `app.services.orchestration.work_mode._run_single_dag_block` | `function` | `app/services/orchestration/work_mode.py:1368-2047` | 680 | **164** | `reachable` |
-| `app.services.context_packet.build_project_context_packet` | `function` | `app/services/context_packet.py:45-577` | 533 | **162** | `reachable` |
+| `app.services.context_packet.build_project_context_packet` | `function` | `app/services/context_packet.py:45-583` | 539 | **164** | `reachable` |
 | `app.services.orchestration.intake.RequirementLedger` | `class` | `app/services/orchestration/intake.py:123-570` | 448 | **159** | `reachable` |
 | `app.services.orchestration.evaluator.evaluate_report` | `function` | `app/services/orchestration/evaluator.py:301-644` | 344 | **127** | `reachable` |
 | `app.services.orchestration.tool_catalogue.ToolCatalogue` | `class` | `app/services/orchestration/tool_catalogue.py:1193-1759` | 567 | **121** | `reachable` |
@@ -49,8 +49,8 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `app.services.orchestration.task_graph.validate_plan` | `function` | `app/services/orchestration/task_graph.py:299-479` | 181 | **100** | `reachable` |
 | `docs.code-audit.intelligence-driven-2026-12-08-0442.raw.generate_audit_deliverables.generate_markdown_reports` | `function` | `docs/code-audit/intelligence-driven-2026-12-08-0442/raw/generate_audit_deliverables.py:339-1054` | 716 | **98** | `test_only` |
 | `vps_agent.executor.execute_task` | `function` | `vps_agent/executor.py:773-1322` | 550 | **98** | `reachable` |
+| `app.services.worker.submit_task_result` | `function` | `app/services/worker.py:1783-2176` | 394 | **98** | `reachable` |
 | `app.services.orchestration.working_memory.execute_checkpointed_work_boundary` | `function` | `app/services/orchestration/working_memory.py:1599-2173` | 575 | **97** | `reachable` |
-| `app.services.worker.submit_task_result` | `function` | `app/services/worker.py:1783-2163` | 381 | **97** | `reachable` |
 | `app.services.orchestration.code_proposals.CodeProposalReview` | `class` | `app/services/orchestration/code_proposals.py:71-274` | 204 | **93** | `reachable` |
 | `app.services.orchestration.compositional_dag.compile_compositional_dag` | `function` | `app/services/orchestration/compositional_dag.py:533-857` | 325 | **92** | `reachable` |
 | `app.routes.chat.chat_deliberate_api` | `async_function` | `app/routes/chat.py:523-916` | 394 | **91** | `reachable` |

@@ -1,6 +1,6 @@
 # AGENT NAVIGATION GUIDE
 
-> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!IMPORTANT]
 > **Golden Rule:** CIS indexes tell you *where* code lives, *how* components connect, and *what* has or hasn't been reviewed. **Never claim code is correct or broken from index metadata alone — always read the target `file:start_line-end_line` source and verify behavior.**

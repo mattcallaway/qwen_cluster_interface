@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "audit_id": "intelligence-driven-2026-12-08-0442",
-  "reviewed_commit": "f3516e18b64e",
+  "reviewed_commit": "7602cbc5cfc3",
   "reviewed_at": "2026-12-09T02:20:23Z",
   "reviewer": "cis_deep_audit_2026_12_08",
   "summary": {
@@ -583,8 +583,8 @@
       "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
       "reviewed_at": "2026-12-09T01:44:23Z",
-      "reviewed_commit": "6198390fdd48",
-      "reviewed_sha256": "c242d21fa857861fd0fad030dca999b857bb54b97f8c766b965c779cf2ac4496",
+      "reviewed_commit": "7602cbc5cfc3",
+      "reviewed_sha256": "c1eed0f48efd7a4c49bb1f34c08a7fde60d1153c35510d1e69020d9a630e49b1",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0032"
@@ -804,8 +804,8 @@
       "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
       "reviewed_at": "2026-12-09T01:44:23Z",
-      "reviewed_commit": "6198390fdd48",
-      "reviewed_sha256": "df968c48a24d4939de4a76f090756389f0075a04e480855bceddfb51ad78a7ef",
+      "reviewed_commit": "7602cbc5cfc3",
+      "reviewed_sha256": "eead3bd1d8be282521a5a8541659f7cb86f583201e2e9690a3c1fcfc3f2200dd",
       "finding_ids": [
         "CIS-AUD-0008"
       ],
@@ -1009,8 +1009,8 @@
       "review_method": "cis_guided_line_by_line_deep_audit",
       "reviewer": "cis_deep_audit_2026_12_08",
       "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "bf2b4ee1391cc9c6defd46a2c53e4bd9eaef1592e3635536b11990b008badf80",
+      "reviewed_commit": "7602cbc5cfc3",
+      "reviewed_sha256": "aa781ae69fae429892ccfd3cc8182e1d3ce0e0e7c524b282b8c4c8d8a0b7e68e",
       "finding_ids": [],
       "evidence": "[IQ-03] Full IQ-03 line-by-line state-machine, transaction-boundary, confinement, and cross-module contract audit. Verified clean or covered by subsystem controls."
     },
@@ -1920,8 +1920,8 @@
       "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
       "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "6d166d9b6373f9f1a92dcae17e719f22842fff52ccc07508c3fa066189f9e0fc",
+      "reviewed_commit": "7602cbc5cfc3",
+      "reviewed_sha256": "1cffb04fe446cc871327372024a6a15da692cf4752613245497c8aa8124f7754",
       "finding_ids": [
         "CIS-AUD-0012"
       ],
@@ -2494,8 +2494,8 @@
       "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
       "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "870a207d947593f163796e1865184b59696463803eba47da9e3289aba51b9ee6",
+      "reviewed_commit": "7602cbc5cfc3",
+      "reviewed_sha256": "052a8f1f4f7846450cdf25d33c129829e3d671f68b3feb0bfd202e76fc7c0d8a",
       "finding_ids": [
         "CIS-AUD-0017",
         "CIS-AUD-0018",

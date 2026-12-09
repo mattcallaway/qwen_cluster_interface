@@ -1,13 +1,15 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `152` Git commits across all `1077` tracked files.
+Indexes `154` Git commits across all `1077` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
 | Commit | Timestamp | Files | Tags | Subject |
 |---|---|---:|---|---|
+| `7602cbc` | `2026-12-08T20:55:44` | 7 | `orchestration`, `tests` | fix(tests): eliminate all 11 post-Wave-4 full-suite regressions and ui_states DB lock leak |
+| `4dc22e9` | `2026-12-08T18:22:06` | 40 | `audit_or_remediation` | docs(cis): mark CIS-RT-H1 and CIS-AUD-0040 completed (24/24 tasks, 40/40 findings) and finalize CIS index |
 | `f3516e1` | `2026-12-08T18:20:02` | 4 | `audit_or_remediation` | fix(wave4): resolve intra-IIFE JS calls and Python <locals> closures in CIS call graph (CIS-RT-H1) |
 | `0444eb9` | `2026-12-08T17:45:56` | 43 | — | docs(cis): record Wave 3 P2 repair completions (23/24 tasks, 39/40 findings) and refresh CIS index & atlases |
 | `6198390` | `2026-12-08T17:43:48` | 30 | `audit_or_remediation`, `gpu_or_distributed_inference`, `orchestration`, `route_surface`, `tests`, `vps_worker_agent` | fix(wave3-3b): preserve Stage-7 contradiction governance, relocate test harness, make GET routes idempotent, e |
@@ -36,8 +38,6 @@ Indexes `152` Git commits across all `1077` tracked files.
 | `80fda93` | `2026-12-08T01:37:45` | 4 | `orchestration`, `tests` | fix(software-studio): resolve operator SSH key under LocalSystem and serialize concurrent qwen-laptop sandbox  |
 | `f563ebe` | `2026-12-08T01:10:33` | 14 | `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests` | feat(software-studio): add Phase 3 multi-file Software Studio and AST mutation-gated TDD on qwen-laptop |
 | `801aaf8` | `2026-12-08T00:39:24` | 4 | `orchestration`, `tests`, `vps_worker_agent` | fix(standing-watch): preserve full structured JSON/XML probe payloads and filter retired sentinel fixtures |
-| `c5547a2` | `2026-12-08T00:09:01` | 2 | `vps_worker_agent` | fix(fleet-health): guard vps_agent PID lock against recycled/exited OS PIDs and overlay live heartbeat status  |
-| `5d02df9` | `2026-12-07T23:59:07` | 4 | `feature_addition`, `orchestration`, `route_surface` | feat(work-watch-ux): cross-link Work Mode sessions with 1-click Standing Watch attachment |
 
 ## 2. Top 25 Highest-Churn Tracked Files
 
@@ -47,8 +47,8 @@ Indexes `152` Git commits across all `1077` tracked files.
 | `app/migrations.py` | `core_control_server` | **24** | `05ad988` |
 | `docs/verified-work/ACCEPTANCE_MATRIX.md` | `audit_and_docs` | **23** | `1d8a07f` |
 | `docs/verified-work/TECHMAP.md` | `audit_and_docs` | **22** | `85358c8` |
+| `app/services/worker.py` | `worker_leases` | **18** | `7602cbc` |
 | `app/services/inference.py` | `inference_routing` | **17** | `6198390` |
-| `app/services/worker.py` | `worker_leases` | **17** | `2f9a21e` |
 | `app/main.py` | `core_control_server` | **16** | `05ad988` |
 | `app/services/orchestration/engine.py` | `orchestration` | **16** | `d68d7ba` |
 | `vps_agent/executor.py` | `vps_agent` | **16** | `314cfae` |
@@ -63,11 +63,11 @@ Indexes `152` Git commits across all `1077` tracked files.
 | `app/services/paged_kv/manager.py` | `paged_kv` | **11** | `f0f51b5` |
 | `app/templates/base.html` | `web_ui` | **11** | `37034f9` |
 | `docs/verified-work/INCREMENT_17_REPAIR_AND_EVALUATION_REPORT.md` | `audit_and_docs` | **11** | `0706804` |
+| `app/services/context_packet.py` | `knowledge_memory` | **10** | `7602cbc` |
 | `app/services/orchestration/planner.py` | `orchestration` | **10** | `37034f9` |
 | `docs/verified-work/RELEASE_PR_INCREMENT17.md` | `audit_and_docs` | **10** | `0706804` |
 | `tests/test_migrations.py` | `tests` | **10** | `a593e59` |
 | `app/routes/knowledge.py` | `knowledge_memory` | **9** | `37034f9` |
-| `app/routes/projects.py` | `projects_tasks_metrics` | **9** | `2f9a21e` |
 
 ## 3. Historical Co-Change Coupled File Pairs (Top 30)
 
@@ -75,19 +75,19 @@ Indexes `152` Git commits across all `1077` tracked files.
 
 | File A | File B | Co-Change Commits | Jaccard | Direct Import? |
 |---|---|---:|---:|---|
-| `app/services/worker.py` | `vps_agent/agent.py` | **9** | 0.529 | **No (Hidden Coupling)** |
+| `app/services/worker.py` | `vps_agent/agent.py` | **9** | 0.500 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `tests/test_migrations.py` | **9** | 0.409 | Yes |
 | `app/routes/projects.py` | `app/templates/projects/detail.html` | **8** | 0.727 | **No (Hidden Coupling)** |
 | `app/main.py` | `app/templates/base.html` | **8** | 0.571 | **No (Hidden Coupling)** |
-| `app/routes/worker.py` | `app/services/worker.py` | **8** | 0.533 | Yes |
 | `tests/test_vps_agent.py` | `vps_agent/executor.py` | **8** | 0.533 | Yes |
+| `app/routes/worker.py` | `app/services/worker.py` | **8** | 0.500 | Yes |
 | `app/main.py` | `app/migrations.py` | **8** | 0.308 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/services/orchestration/deliberate_loop.py` | **8** | 0.308 | **No (Hidden Coupling)** |
 | `app/services/orchestration/compositional_dag.py` | `app/services/orchestration/work_mode.py` | **7** | 0.700 | Yes |
 | `app/services/paged_kv/manager.py` | `app/services/paged_kv/store.py` | **7** | 0.636 | Yes |
 | `app/routes/worker.py` | `vps_agent/agent.py` | **7** | 0.500 | **No (Hidden Coupling)** |
 | `vps_agent/agent.py` | `vps_agent/executor.py` | **7** | 0.350 | Yes |
-| `app/services/worker.py` | `vps_agent/executor.py` | **7** | 0.318 | **No (Hidden Coupling)** |
+| `app/services/worker.py` | `vps_agent/executor.py` | **7** | 0.304 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/routes/projects.py` | **7** | 0.292 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/templates/base.html` | **7** | 0.280 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/templates/projects/detail.html` | **7** | 0.280 | **No (Hidden Coupling)** |

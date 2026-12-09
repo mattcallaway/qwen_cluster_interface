@@ -1,6 +1,6 @@
 # START HERE — Qwen Collective Codebase Intelligence
 
-> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Measured Repository Snapshot
 
@@ -10,9 +10,9 @@
 | **Content-indexed text files** | **1,243** | `0` active Python parser errors |
 | **Indexed symbols** | **5,446** | Python classes, functions, async defs, methods, fixtures, constants + JS functions |
 | **HTTP routes registered** | **287** | `273` `control_server` · `9` `qc_gpu_worker` · `3` `legacy_vps_worker` (100% live FastAPI parity) |
-| **Typed execution/dependency edges** | **25,335** | `CALLS`, `IMPORTS`, `INHERITS`, `HANDLED_BY`, `READS_TABLE`, `WRITES_TABLE`, `READS_CONFIG`, `TESTS_*`, `UI_CALLS_ROUTE` |
+| **Typed execution/dependency edges** | **25,341** | `CALLS`, `IMPORTS`, `INHERITS`, `HANDLED_BY`, `READS_TABLE`, `WRITES_TABLE`, `READS_CONFIG`, `TESTS_*`, `UI_CALLS_ROUTE` |
 | **Unresolved dynamic references** | **24** | Dynamic imports, `getattr`, dynamic SQL queries explicitly isolated |
-| **Data models & persistence stores** | **122** | `118` SQLite tables / FTS5 indexes + `4` filesystem vaults (`2,058` SQL query sites) |
+| **Data models & persistence stores** | **122** | `118` SQLite tables / FTS5 indexes + `4` filesystem vaults (`2,063` SQL query sites) |
 | **Configuration settings** | **126** | Environment variables, Pydantic `Settings` fields, and CLI flags |
 | **Product & operational features** | **18** | End-to-end mapped from UI templates → routes → services → SQLite tables → tests |
 | **Test functions cataloged** | **1,364** | Across `156` test files, linked to latest JUnit pass/fail outcomes & coverage % |
