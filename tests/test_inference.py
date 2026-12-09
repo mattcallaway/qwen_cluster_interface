@@ -72,7 +72,7 @@ def test_pipeline_parallel_group_and_command_generation():
     assert "Stage 0: Desktop GPU" in cmd
     assert "Qwen/Qwen2.5-0.5B-Instruct" in cmd
     assert "100.101.187.115:8990" in cmd
-    assert "stage1_worker.py --port 8990" in cmd
+    assert "app.services.pipeline_parallel.stage1_server --port 8990" in cmd
 
 
 def test_benchmark_recorder_and_durability():

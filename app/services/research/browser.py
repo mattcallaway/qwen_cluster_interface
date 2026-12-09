@@ -164,7 +164,7 @@ class HeadlessBrowserService:
             with sync_playwright() as p:
                 browser = p.chromium.launch(
                     headless=True,
-                    proxy={"server": proxy.proxy_url, "bypass": "<-loopback>"},
+                    proxy={"server": proxy.proxy_url, "bypass": ""},
                     args=[
                         f"--proxy-server={proxy.proxy_url}",
                         "--proxy-bypass-list=<-loopback>",

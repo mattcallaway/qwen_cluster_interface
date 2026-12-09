@@ -1899,18 +1899,31 @@ def submit_task_result(
         # 1. Atomically fence lease status transition before any artifact writes
         lease_status = "cancelled" if is_cancel_ack else ("completed" if status == "success" else "failed")
         if actual_lease_id:
-            lease_cas = conn.execute(
-                """
-                UPDATE worker_task_leases
-                SET status = ?,
-                    updated_at = ?
-                WHERE id = ?
-                  AND worker_id = ?
-                  AND status IN ('leased', 'active')
-                  AND lease_expires_at > ?
-                """,
-                (lease_status, now, actual_lease_id, worker_id, now),
-            )
+            if is_cancel_ack:
+                lease_cas = conn.execute(
+                    """
+                    UPDATE worker_task_leases
+                    SET status = 'cancelled',
+                        updated_at = ?
+                    WHERE id = ?
+                      AND worker_id = ?
+                      AND status IN ('leased', 'active', 'cancelled', 'revoked', 'expired')
+                    """,
+                    (now, actual_lease_id, worker_id),
+                )
+            else:
+                lease_cas = conn.execute(
+                    """
+                    UPDATE worker_task_leases
+                    SET status = ?,
+                        updated_at = ?
+                    WHERE id = ?
+                      AND worker_id = ?
+                      AND status IN ('leased', 'active')
+                      AND lease_expires_at > ?
+                    """,
+                    (lease_status, now, actual_lease_id, worker_id, now),
+                )
             if lease_cas.rowcount == 0:
                 raise TaskAuthorizationError(
                     f"Task lease '{actual_lease_id}' expired or transitioned concurrently before submission could commit.",

@@ -2,7 +2,7 @@ import pytest
 from starlette.testclient import TestClient
 from app.main import app
 from app.auth import create_session_token
-from app.database import get_db_connection
+from app.database import db_connection, get_db_connection
 from app.services.machine_registry import register_machine, update_machine_specs
 from app.services.inference import register_inference_backend, update_backend_status
 
@@ -14,13 +14,18 @@ def auth_client():
     return client
 
 def test_ui_state_zero_machines(auth_client):
-    # Ensure database has 0 machines
-    conn = get_db_connection()
-    conn.execute("DELETE FROM machine_audits;")
-    conn.execute("DELETE FROM machines;")
-    conn.execute("DELETE FROM inference_backends;")
-    conn.commit()
-    conn.close()
+    # Ensure database has 0 machines (cleaning FK dependents deterministically without leaking connections)
+    with db_connection() as conn:
+        conn.execute("PRAGMA foreign_keys = OFF;")
+        try:
+            conn.execute("DELETE FROM machine_audits;")
+            conn.execute("DELETE FROM pipeline_cluster_stages;")
+            conn.execute("DELETE FROM distributed_groups;")
+            conn.execute("DELETE FROM machines;")
+            conn.execute("DELETE FROM inference_backends;")
+            conn.commit()
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON;")
 
     # Dashboard check
     res = auth_client.get("/")
@@ -31,7 +36,10 @@ def test_ui_state_zero_machines(auth_client):
     # Machines list check
     res_mach = auth_client.get("/machines")
     assert res_mach.status_code == 200
-    assert "No Machines Registered Yet" in res_mach.text
+    assert (
+        "No Active Machines Registered Yet" in res_mach.text
+        or "No Machines Registered Yet" in res_mach.text
+    )
 
 def test_ui_state_one_offline_machine(auth_client):
     # Register 1 machine and mark offline

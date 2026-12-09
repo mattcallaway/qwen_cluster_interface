@@ -94,6 +94,10 @@ def approve_plan(run_id: str, actor: str, rationale: str = "", revision_id: Opti
         raise NotFound("Revision does not belong to this run.")
     if revision_id and run["current_revision_id"] != revision_id:
         raise OrchestrationError(f"Revision {revision_id} is not the active proposed revision (current is {run['current_revision_id']}).")
+    if rev["status"] == "rejected":
+        stored_errs = "; ".join(((rev.get("validation") or {}).get("errors") or [])[:5])
+        suffix = f": {stored_errs}" if stored_errs else " (revision is rejected)."
+        raise OrchestrationError(f"Plan is not valid{suffix}")
     if rev["status"] != "proposed":
         raise OrchestrationError(f"Revision is {rev['status']}, not proposed.")
 

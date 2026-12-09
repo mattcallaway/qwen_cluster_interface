@@ -338,12 +338,26 @@ async def safe_execute_http(
             extensions["sni_hostname"] = pin_info["hostname"]
             req_kwargs["extensions"] = extensions
 
-        resp = await client.request(
-            method,
-            pin_info["pinned_url"],
-            follow_redirects=False,
-            **req_kwargs
-        )
+        m_up = method.upper()
+        if m_up == "POST":
+            resp = await client.post(
+                pin_info["pinned_url"],
+                follow_redirects=False,
+                **req_kwargs,
+            )
+        elif m_up == "GET":
+            resp = await client.get(
+                pin_info["pinned_url"],
+                follow_redirects=False,
+                **req_kwargs,
+            )
+        else:
+            resp = await client.request(
+                method,
+                pin_info["pinned_url"],
+                follow_redirects=False,
+                **req_kwargs,
+            )
         
         if resp.status_code in (301, 302, 303, 307, 308):
             location = resp.headers.get("Location")
@@ -382,12 +396,26 @@ def safe_execute_http_sync(
             extensions["sni_hostname"] = pin_info["hostname"]
             req_kwargs["extensions"] = extensions
 
-        resp = client.request(
-            method,
-            pin_info["pinned_url"],
-            follow_redirects=False,
-            **req_kwargs,
-        )
+        m_up = method.upper()
+        if m_up == "POST":
+            resp = client.post(
+                pin_info["pinned_url"],
+                follow_redirects=False,
+                **req_kwargs,
+            )
+        elif m_up == "GET":
+            resp = client.get(
+                pin_info["pinned_url"],
+                follow_redirects=False,
+                **req_kwargs,
+            )
+        else:
+            resp = client.request(
+                method,
+                pin_info["pinned_url"],
+                follow_redirects=False,
+                **req_kwargs,
+            )
 
         if resp.status_code in (301, 302, 303, 307, 308):
             location = resp.headers.get("Location")

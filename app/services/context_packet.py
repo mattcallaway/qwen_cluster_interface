@@ -544,21 +544,27 @@ def build_project_context_packet(
             final_tokens = estimate_tokens(rendered_markdown)
 
     # Compact omission notice block if the notice block itself pushed rendered_markdown over budget
+    compact_notice = (
+        f"\n### Notice of Omitted Context\n- Omitted {len(omitted_info)} lower-priority section(s) to fit {token_budget}-token budget.\n"
+        if omitted_info
+        else ""
+    )
     if final_tokens > token_budget and omitted_info:
         rendered_without_notices = _assemble_markdown([])
-        compact_notice = f"\n### Notice of Omitted Context\n- Omitted {len(omitted_info)} lower-priority section(s) to fit {token_budget}-token budget.\n"
         candidate_md = rendered_without_notices + "\n" + compact_notice
         if estimate_tokens(candidate_md) <= token_budget:
             rendered_markdown = candidate_md
             final_tokens = estimate_tokens(rendered_markdown)
-        elif estimate_tokens(rendered_without_notices) <= token_budget:
-            rendered_markdown = rendered_without_notices
-            final_tokens = estimate_tokens(rendered_markdown)
 
-    # Final hard budget clamp if even required sections exceed an unusually tight token_budget
+    # Final hard budget clamp if even required sections exceed an unusually tight token_budget (preserving compact omission notice when space allows)
     if final_tokens > token_budget and token_budget > 0:
         max_chars = max(4, int(token_budget) * 4 - 4)
-        rendered_markdown = rendered_markdown[:max_chars]
+        if compact_notice and max_chars > len(compact_notice) + 48:
+            base_text = _assemble_markdown([])
+            head_budget = max_chars - len(compact_notice) - 1
+            rendered_markdown = base_text[:head_budget].rstrip() + "\n" + compact_notice
+        else:
+            rendered_markdown = rendered_markdown[:max_chars]
         final_tokens = estimate_tokens(rendered_markdown)
 
     return {
