@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
   "audit_id": "intelligence-driven-2026-12-08-0442",
-  "reviewed_commit": "6198390fdd48",
-  "reviewed_at": "2026-12-09T01:44:23Z",
+  "reviewed_commit": "f3516e18b64e",
+  "reviewed_at": "2026-12-09T02:20:23Z",
   "reviewer": "cis_deep_audit_2026_12_08",
   "summary": {
-    "files_reviewed_count": 223,
+    "files_reviewed_count": 226,
     "routes_reviewed_count": 285,
     "features_traced_count": 18
   },
@@ -3829,6 +3829,60 @@
       "reviewed_sha256": "4c7ecc67b7cb7d8249008d9341470464e8aa105e3b5b4b3386d6e4fed3af76fa",
       "finding_ids": [],
       "evidence": "[Wave 3 P2 Remediation] Repaired and behavior-verified via tests/test_cis_wave3_repairs.py at commit 6198390fdd48."
+    },
+    "tools/codebase_intelligence/extractors/python_ast.py": {
+      "iq_unit": "IQ-WAVE4",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": null,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave4_remediation_and_pytest_verification_L5",
+      "reviewer": "cis_deep_audit_2026_12_08",
+      "reviewed_at": "2026-12-09T02:20:23Z",
+      "reviewed_commit": "f3516e18b64e",
+      "reviewed_sha256": "fafd6b37c4bdb16b0203c1513ddc5f3186848903b540e84fb3894a8a1043e121",
+      "finding_ids": [
+        "CIS-AUD-0040"
+      ],
+      "evidence": "[Wave 4 P3 Remediation] Enhanced CIS Python <locals> closure and JS IIFE call resolution and verified 9/9 CIS validation checks + 4/4 pytest tests at commit f3516e18b64e."
+    },
+    "tools/codebase_intelligence/extractors/js_template_ast.py": {
+      "iq_unit": "IQ-WAVE4",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": null,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave4_remediation_and_pytest_verification_L5",
+      "reviewer": "cis_deep_audit_2026_12_08",
+      "reviewed_at": "2026-12-09T02:20:23Z",
+      "reviewed_commit": "f3516e18b64e",
+      "reviewed_sha256": "0f865500afe2024d1533df0f7bd5bd1073c54f3fd18c2c32345f4b07576c1acb",
+      "finding_ids": [
+        "CIS-AUD-0040"
+      ],
+      "evidence": "[Wave 4 P3 Remediation] Enhanced CIS Python <locals> closure and JS IIFE call resolution and verified 9/9 CIS validation checks + 4/4 pytest tests at commit f3516e18b64e."
+    },
+    "tools/codebase_intelligence/analyzers/graph_and_reachability.py": {
+      "iq_unit": "IQ-WAVE4",
+      "logic_review_level": 5,
+      "security_level": 5,
+      "concurrency_level": 5,
+      "data_flow_level": 5,
+      "route_auth_level": null,
+      "feature_trace_level": 5,
+      "review_method": "cis_wave4_remediation_and_pytest_verification_L5",
+      "reviewer": "cis_deep_audit_2026_12_08",
+      "reviewed_at": "2026-12-09T02:20:23Z",
+      "reviewed_commit": "f3516e18b64e",
+      "reviewed_sha256": "62bd83b652e208259669e40b6e46c4308e555897d8a7f8539694a90a92ae68e0",
+      "finding_ids": [
+        "CIS-AUD-0040"
+      ],
+      "evidence": "[Wave 4 P3 Remediation] Enhanced CIS Python <locals> closure and JS IIFE call resolution and verified 9/9 CIS validation checks + 4/4 pytest tests at commit f3516e18b64e."
     }
   },
   "routes_all": {

@@ -70,7 +70,7 @@
       "check": "jsonl_sqlite_roundtrip_parity",
       "passed": true,
       "tables_verified": 18,
-      "hydrated_fts_rows": 6057,
+      "hydrated_fts_rows": 6108,
       "mismatches": {}
     },
     {

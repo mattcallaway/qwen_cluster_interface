@@ -2568,7 +2568,7 @@
       "confidence": "Confirmed",
       "verification_level": "execution_traced_L4",
       "empirically_reproduced": false,
-      "status": "in_progress",
+      "status": "resolved",
       "category": "prior_audit_reassessment_and_architecture_hygiene",
       "subsystem": "knowledge_memory",
       "affected_feature": "knowledge-vault-and-epistemic-memory",
@@ -2627,7 +2627,9 @@
       "effort": "S",
       "priority": "P2",
       "wave3_resolved_in_commit": "6198390",
-      "remediation_notes": "Wave 3 resolved duplicate record_contradiction preserving Stage-7 conflict governance, relocated acceptance_harness.py to tests/benchmarks/, made HTTP GET routes side-effect-free, and added thread-local VPSWorkerAgent HTTP sessions (CIS-RT-E1); only P3 CIS JS IIFE / Python closure call-resolution enhancement (CIS-RT-H1) remains for Wave 4."
+      "remediation_notes": "All components resolved across Wave 3 (6198390: Stage-7 contradiction governance, harness relocation, side-effect-free GET routes, thread-local VPSWorkerAgent HTTP sessions) and Wave 4 (f3516e1: intra-IIFE JS call graph and Python <locals> closure resolution, reducing potentially_orphaned from 77 to 15 with zero closure/IIFE false positives).",
+      "resolved_in_commit": "f3516e1",
+      "regression_test": "tools/codebase_intelligence/tests/test_cis_system.py"
     }
   ]
 }

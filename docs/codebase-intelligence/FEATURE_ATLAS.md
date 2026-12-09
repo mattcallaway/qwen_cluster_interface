@@ -1,6 +1,6 @@
 # FEATURE & USER WORKFLOW ATLAS
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index trace-feature <feature_id>`.
 
@@ -9,22 +9,22 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 | Feature ID | Subsystem | Routes | Services | Table Ops | Linked Tests | Verification Status |
 |---|---|---:|---:|---:|---:|---|
 | `auth-and-session-security` | `auth_security` | 3 | 2 | 8 | 73 | `partially_verified_mixed_tests (57 passing, 5 failing)` |
-| `autonomous-project-orchestrator` | `orchestration` | 38 | 7 | 75 | 261 | `partially_verified_mixed_tests (216 passing, 37 failing)` |
+| `autonomous-project-orchestrator` | `orchestration` | 38 | 7 | 76 | 261 | `partially_verified_mixed_tests (216 passing, 37 failing)` |
 | `autonomous-web-research-and-citations` | `research` | 10 | 33 | 42 | 212 | `partially_verified_mixed_tests (196 passing, 10 failing)` |
-| `autonomous-work-mode-compositional-dag` | `work_mode` | 21 | 3 | 33 | 14 | `verified_by_tests (12 passing, 0 failing)` |
+| `autonomous-work-mode-compositional-dag` | `work_mode` | 21 | 3 | 44 | 14 | `verified_by_tests (12 passing, 0 failing)` |
 | `cas-artifacts-and-deliverables` | `artifacts_deliverables` | 19 | 5 | 44 | 76 | `partially_verified_mixed_tests (54 passing, 14 failing)` |
 | `fleet-machines-and-infrastructure` | `machines_infrastructure` | 15 | 4 | 22 | 45 | `partially_verified_mixed_tests (39 passing, 3 failing)` |
-| `inference-routing-and-chat` | `inference_routing` | 20 | 4 | 64 | 68 | `partially_verified_mixed_tests (54 passing, 5 failing)` |
+| `inference-routing-and-chat` | `inference_routing` | 20 | 4 | 74 | 68 | `partially_verified_mixed_tests (54 passing, 5 failing)` |
 | `knowledge-vault-and-epistemic-memory` | `knowledge_memory` | 15 | 5 | 35 | 73 | `partially_verified_mixed_tests (65 passing, 2 failing)` |
-| `local-cuda-gpu-worker` | `qc_gpu_worker` | 9 | 6 | 3 | 6 | `verified_by_tests (5 passing, 0 failing)` |
-| `multiformat-file-ingestion-and-comparison` | `file_ingestion` | 11 | 3 | 38 | 22 | `verified_by_tests (21 passing, 0 failing)` |
+| `local-cuda-gpu-worker` | `qc_gpu_worker` | 9 | 6 | 0 | 6 | `verified_by_tests (5 passing, 0 failing)` |
+| `multiformat-file-ingestion-and-comparison` | `file_ingestion` | 11 | 3 | 23 | 22 | `verified_by_tests (21 passing, 0 failing)` |
 | `operator-dashboard-settings-and-backups` | `core_control_server` | 10 | 4 | 25 | 86 | `partially_verified_mixed_tests (82 passing, 1 failing)` |
 | `paged-kv-and-pipeline-parallel` | `pipeline_parallel` | 0 | 15 | 1 | 114 | `verified_by_tests (92 passing, 0 failing)` |
-| `projects-paths-metrics-and-learning` | `projects_tasks_metrics` | 89 | 5 | 122 | 213 | `partially_verified_mixed_tests (181 passing, 16 failing)` |
-| `software-studio-and-mutation-verifier` | `studio_verifier` | 14 | 3 | 23 | 40 | `partially_verified_mixed_tests (35 passing, 1 failing)` |
+| `projects-paths-metrics-and-learning` | `projects_tasks_metrics` | 89 | 5 | 124 | 213 | `partially_verified_mixed_tests (181 passing, 16 failing)` |
+| `software-studio-and-mutation-verifier` | `studio_verifier` | 14 | 3 | 24 | 40 | `partially_verified_mixed_tests (35 passing, 1 failing)` |
 | `standing-watches-and-feed-monitors` | `standing_watch` | 19 | 3 | 32 | 11 | `verified_by_tests (10 passing, 0 failing)` |
 | `system-observatory-and-alerting` | `observatory` | 16 | 8 | 38 | 19 | `partially_verified_mixed_tests (15 passing, 1 failing)` |
-| `tasks-and-worker-lease-protocol` | `worker_leases` | 22 | 4 | 53 | 168 | `partially_verified_mixed_tests (147 passing, 16 failing)` |
+| `tasks-and-worker-lease-protocol` | `worker_leases` | 22 | 4 | 53 | 167 | `partially_verified_mixed_tests (146 passing, 16 failing)` |
 | `vps-worker-agent-and-sandbox` | `vps_agent` | 3 | 23 | 4 | 194 | `partially_verified_mixed_tests (181 passing, 7 failing)` |
 
 ## Detailed Feature Implementation Maps
@@ -53,7 +53,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (38):** `control_server POST:/api/v1/orchestrator/runs`, `control_server POST:/api/v1/orchestrator/runs/{run_id}/plan`, `control_server POST:/api/v1/orchestrator/runs/{run_id}/approve`, `control_server POST:/api/v1/orchestrator/tick`, `control_server POST:/api/v1/orchestration/projects`, `control_server POST:/api/v1/projects/{project_id}/orchestration/init`, `control_server POST:/api/v1/projects/{project_id}/orchestration/plan`, `control_server GET:/api/v1/projects/{project_id}/orchestration/plan`, `control_server PUT:/api/v1/projects/{project_id}/orchestration/plan`, `control_server POST:/api/v1/projects/{project_id}/orchestration/approve` *(+28 more)*
 - **Primary Services (7):** `app/routes/orchestration.py`, `app/services/orchestration/deliberate_loop.py`, `app/services/orchestration/engine.py`, `app/services/orchestration/evaluator.py`, `app/services/orchestration/planner.py`, `app/services/orchestration/task_graph.py`, `app/services/orchestration/working_memory.py`
 - **UI Templates (2):** `app/static/js/orchestrator.js`, `app/static/js/orchestrator_new.js`
-- **Database Operations (75):** `DELETE:orchestration_scheduler_lock`, `DELETE:project_epistemic_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:knowledge_impacts`, `INSERT:orchestration_approvals`, `INSERT:orchestration_attempts`, `INSERT:orchestration_checkpoints`, `INSERT:orchestration_events`, `INSERT:orchestration_plan_revisions` *(+65 more)*
+- **Database Operations (76):** `DELETE:orchestration_scheduler_lock`, `DELETE:project_epistemic_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:knowledge_impacts`, `INSERT:orchestration_approvals`, `INSERT:orchestration_attempts`, `INSERT:orchestration_checkpoints`, `INSERT:orchestration_events`, `INSERT:orchestration_plan_revisions` *(+66 more)*
 - **Config Flags:** `config:env_var:QC_ORCHESTRATOR_ENABLED`
 - **Linked Tests:** `261` test cases · **Historical Audit Findings:** `AUD-01 (verified_historical)`, `AUD-02 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-07 (verified_historical)`, `AUD-10a (verified_historical)`, `AUD-12 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0015 (resolved)`
 - **Execution Trace:**
@@ -90,7 +90,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (21):** `control_server GET:/api/v1/work/blocks`, `control_server POST:/api/v1/work/dag/compile`, `control_server GET:/api/v1/work/sessions`, `control_server POST:/api/v1/work/sessions`, `control_server GET:/api/v1/work/sessions/{session_id}`, `control_server POST:/api/v1/work/sessions/{session_id}/advance`, `control_server POST:/api/v1/work/sessions/{session_id}/scan-changes`, `control_server POST:/api/v1/work/sessions/{session_id}/approvals/{approval_id}/decide`, `control_server POST:/api/v1/work/sessions/{session_id}/snapshots/{snapshot_id}/rollback`, `control_server POST:/api/v1/work/sessions/{session_id}/pause` *(+11 more)*
 - **Primary Services (3):** `app/routes/work.py`, `app/services/orchestration/compositional_dag.py`, `app/services/orchestration/work_mode.py`
 - **UI Templates (2):** `app/templates/work/detail.html`, `app/templates/work/index.html`
-- **Database Operations (33):** `DELETE:project_task_contracts`, `INSERT:orchestration_events`, `INSERT:project_working_checkpoints`, `INSERT:work_change_events`, `INSERT:work_file_snapshots`, `INSERT:work_sessions`, `INSERT:work_watched_urls`, `INSERT:work_workspace_leases`, `SELECT:artifact_metadata`, `SELECT:infrastructure_nodes` *(+23 more)*
+- **Database Operations (44):** `DELETE:ingested_files`, `DELETE:ingested_files_fts`, `DELETE:project_task_contracts`, `INSERT:ingested_file_sections`, `INSERT:ingested_file_tables`, `INSERT:ingested_files`, `INSERT:ingested_files_fts`, `INSERT:orchestration_events`, `INSERT:project_working_checkpoints`, `INSERT:work_change_events` *(+34 more)*
 - **Config Flags:** `config:env_var:QC_ALLOWED_WORKSPACE_ROOTS`
 - **Linked Tests:** `14` test cases · **Historical Audit Findings:** `AUD-0012 (open)`, `AUD-0019 (resolved)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0003 (resolved)`, `CIS-AUD-0006 (resolved)`, `CIS-AUD-0021 (resolved)`, `CIS-AUD-0022 (resolved)`, `CIS-AUD-0035 (resolved)`
 - **Execution Trace:**
@@ -99,7 +99,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
   3. Auth Guard: authenticated_principal
   4. Core Service(s): app/routes/work.py, app/services/orchestration/compositional_dag.py, app/services/orchestration/work_mode.py
   5. Async/Background Primitive: app/routes/work.py:232 [asyncio_task] run_in_threadpool(wm_work.list_work_sessions)
-  6. SQLite Data Access: DELETE:project_task_contracts, INSERT:orchestration_events, INSERT:project_working_checkpoints, INSERT:work_change_events, INSERT:work_file_snapshots, INSERT:work_sessions
+  6. SQLite Data Access: DELETE:ingested_files, DELETE:ingested_files_fts, DELETE:project_task_contracts, INSERT:ingested_file_sections, INSERT:ingested_file_tables, INSERT:ingested_files
 
 ### `cas-artifacts-and-deliverables` — Unified CAS Artifact Vault, Lineage & Verified Project Deliverables
 - **Subsystem:** `artifacts_deliverables` · **Verification Status:** `partially_verified_mixed_tests (54 passing, 14 failing)`
@@ -125,7 +125,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (4):** `app/templates/infrastructure/index.html`, `app/templates/machines/add_wizard.html`, `app/templates/machines/detail.html`, `app/templates/machines/list.html`
 - **Database Operations (22):** `DELETE:infrastructure_nodes`, `INSERT:infrastructure_capabilities`, `INSERT:infrastructure_nodes`, `INSERT:infrastructure_reconciliations`, `INSERT:infrastructure_verifications`, `INSERT:machine_audits`, `INSERT:machines`, `SELECT:infrastructure_capabilities`, `SELECT:infrastructure_nodes`, `SELECT:infrastructure_reconciliations` *(+12 more)*
 - **Config Flags:** `config:env_var:QC_KNOWN_HOSTS_PATH`
-- **Linked Tests:** `45` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-04 (verified_historical)`, `CIS-AUD-0001 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0039 (resolved)`, `CIS-AUD-0040 (in_progress)`
+- **Linked Tests:** `45` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-04 (verified_historical)`, `CIS-AUD-0001 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0039 (resolved)`, `CIS-AUD-0040 (resolved)`
 - **Execution Trace:**
   1. UI Template: app/templates/infrastructure/index.html
   2. HTTP Route: GET /infrastructure -> app/routes/infrastructure.py
@@ -139,7 +139,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (20):** `control_server GET:/chat`, `control_server POST:/chat/new`, `control_server POST:/chat/project`, `control_server GET:/chat/context-preview`, `control_server POST:/chat/send`, `control_server POST:/chat/clear`, `control_server POST:/api/v1/chat/deliberate`, `control_server GET:/inference`, `control_server POST:/inference/backends/add`, `control_server POST:/inference/backends/{backend_id}/test` *(+10 more)*
 - **Primary Services (4):** `app/routes/chat.py`, `app/routes/inference.py`, `app/services/inference.py`, `app/services/orchestration/model_router.py`
 - **UI Templates (5):** `app/templates/chat.html`, `app/templates/inference/group_detail.html`, `app/templates/inference/index.html`, `app/templates/inference/paged_kv_widget.html`, `app/templates/inference/pipeline_widget.html`
-- **Database Operations (64):** `DELETE:chat_messages`, `FTS_MATCH:ingested_files_fts`, `INSERT:benchmarks`, `INSERT:chat_conversations`, `INSERT:chat_messages`, `INSERT:distributed_groups`, `INSERT:inference_backends`, `INSERT:infrastructure_capabilities`, `INSERT:infrastructure_verifications`, `INSERT:model_inference_requests` *(+54 more)*
+- **Database Operations (74):** `DELETE:chat_messages`, `DELETE:project_epistemic_fts`, `FTS_MATCH:ingested_files_fts`, `INSERT:benchmarks`, `INSERT:chat_conversations`, `INSERT:chat_messages`, `INSERT:distributed_groups`, `INSERT:inference_backends`, `INSERT:infrastructure_capabilities`, `INSERT:infrastructure_verifications` *(+64 more)*
 - **Config Flags:** *(none specific)*
 - **Linked Tests:** `68` test cases · **Historical Audit Findings:** `AUD-0038 (resolved)`, `AUD-03 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-09 (partial_open)`, `CIS-AUD-0008 (resolved)`, `CIS-AUD-0009 (resolved)`, `CIS-AUD-0026 (resolved)`, `CIS-AUD-0027 (resolved)`
 - **Execution Trace:**
@@ -148,7 +148,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
   3. Auth Guard: authenticated_session
   4. Core Service(s): app/routes/chat.py, app/routes/inference.py, app/services/inference.py, app/services/orchestration/model_router.py
   5. Async/Background Primitive: app/routes/chat.py:476 [asyncio_task] run_in_threadpool(_prepare_chat_turn)
-  6. SQLite Data Access: DELETE:chat_messages, FTS_MATCH:ingested_files_fts, INSERT:benchmarks, INSERT:chat_conversations, INSERT:chat_messages, INSERT:distributed_groups
+  6. SQLite Data Access: DELETE:chat_messages, DELETE:project_epistemic_fts, FTS_MATCH:ingested_files_fts, INSERT:benchmarks, INSERT:chat_conversations, INSERT:chat_messages
 
 ### `knowledge-vault-and-epistemic-memory` — Markdown Knowledge Vault, FTS5 Search, Promotions & Epistemic Memory
 - **Subsystem:** `knowledge_memory` · **Verification Status:** `partially_verified_mixed_tests (65 passing, 2 failing)`
@@ -158,7 +158,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (3):** `app/templates/knowledge/index.html`, `app/templates/knowledge/new.html`, `app/templates/knowledge/note.html`
 - **Database Operations (35):** `DELETE:knowledge_fts`, `FTS_MATCH:knowledge_fts`, `FTS_MATCH:knowledge_records_fts`, `INSERT:knowledge_conflicts`, `INSERT:knowledge_fts`, `INSERT:knowledge_impacts`, `INSERT:knowledge_metadata`, `INSERT:knowledge_promotions`, `INSERT:knowledge_records`, `INSERT:knowledge_relations` *(+25 more)*
 - **Config Flags:** `config:env_var:QC_DATA_DIR`
-- **Linked Tests:** `73` test cases · **Historical Audit Findings:** `AUD-0010 (open)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `CIS-AUD-0014 (resolved)`, `CIS-AUD-0016 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0029 (resolved)`, `CIS-AUD-0030 (resolved)`, `CIS-AUD-0032 (resolved)`, `CIS-AUD-0040 (in_progress)`
+- **Linked Tests:** `73` test cases · **Historical Audit Findings:** `AUD-0010 (open)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `CIS-AUD-0014 (resolved)`, `CIS-AUD-0016 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0029 (resolved)`, `CIS-AUD-0030 (resolved)`, `CIS-AUD-0032 (resolved)`, `CIS-AUD-0040 (resolved)`
 - **Execution Trace:**
   1. UI Template: app/templates/knowledge/index.html
   2. HTTP Route: GET /knowledge -> app/routes/knowledge.py
@@ -174,7 +174,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (9):** `qc_gpu_worker GET:/health`, `qc_gpu_worker GET:/v1/gpu/status`, `qc_gpu_worker GET:/v1/models`, `qc_gpu_worker GET:/api/tags`, `qc_gpu_worker POST:/v1/models/switch`, `qc_gpu_worker POST:/v1/requests/{request_id}/cancel`, `qc_gpu_worker GET:/api/generation-status`, `qc_gpu_worker POST:/v1/chat/completions`, `qc_gpu_worker POST:/api/generate`
 - **Primary Services (6):** `qc_gpu_worker/__init__.py`, `qc_gpu_worker/__main__.py`, `qc_gpu_worker/daemon.py`, `qc_gpu_worker/radix_slot_router.py`, `qc_gpu_worker/schema_constraints.py`, `qc_gpu_worker/vram_planner.py`
 - **UI Templates (0):** *(none)*
-- **Database Operations (3):** `INSERT:tasks`, `SELECT:path_stages`, `SELECT:tasks`
+- **Database Operations (0):** *(none)*
 - **Config Flags:** `config:env_var:QC_GPU_WORKER_HOST`, `config:env_var:QC_GPU_WORKER_PORT`
 - **Linked Tests:** `6` test cases · **Historical Audit Findings:** `AUD-0008 (open)`, `CIS-AUD-0020 (resolved)`
 - **Execution Trace:**
@@ -182,7 +182,6 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
   2. Auth Guard: public_health_probe
   3. Core Service(s): qc_gpu_worker/__init__.py, qc_gpu_worker/__main__.py, qc_gpu_worker/daemon.py, qc_gpu_worker/radix_slot_router.py
   4. Async/Background Primitive: qc_gpu_worker/daemon.py:668 [asyncio_task] asyncio.to_thread(sup.cancel_request, request_id)
-  5. SQLite Data Access: INSERT:tasks, SELECT:path_stages, SELECT:tasks
 - **Open Questions / Known Findings:**
   - Mutating loopback endpoints `/v1/models/switch` and `/v1/requests/{id}/cancel` currently rely on `127.0.0.1` loopback binding without bearer auth (`AUD-0008`).
 
@@ -192,7 +191,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (11):** `control_server GET:/api/v1/files`, `control_server POST:/api/v1/files/upload`, `control_server GET:/api/v1/files/{file_id}`, `control_server DELETE:/api/v1/files/{file_id}`, `control_server POST:/api/v1/files/compare`, `control_server POST:/api/v1/files/ask`, `control_server GET:/files`, `control_server POST:/files/upload`, `control_server POST:/files/analyze`, `control_server GET:/files/{file_id}` *(+1 more)*
 - **Primary Services (3):** `app/routes/files.py`, `app/services/orchestration/file_ingestion.py`, `app/services/upload_security.py`
 - **UI Templates (2):** `app/templates/files/detail.html`, `app/templates/files/index.html`
-- **Database Operations (38):** `DELETE:ingested_files`, `DELETE:ingested_files_fts`, `FTS_MATCH:ingested_files_fts`, `INSERT:ingested_file_sections`, `INSERT:ingested_file_tables`, `INSERT:ingested_files`, `INSERT:ingested_files_fts`, `INSERT:orchestration_runs`, `INSERT:project_requirement_items`, `INSERT:project_requirement_revisions` *(+28 more)*
+- **Database Operations (23):** `DELETE:ingested_files`, `DELETE:ingested_files_fts`, `FTS_MATCH:ingested_files_fts`, `INSERT:ingested_file_sections`, `INSERT:ingested_file_tables`, `INSERT:ingested_files`, `INSERT:ingested_files_fts`, `INSERT:work_change_events`, `INSERT:work_sessions`, `INSERT:work_watched_urls` *(+13 more)*
 - **Config Flags:** *(none specific)*
 - **Linked Tests:** `22` test cases · **Historical Audit Findings:** `CIS-AUD-0002 (resolved)`, `CIS-AUD-0015 (resolved)`, `CIS-AUD-0036 (resolved)`
 - **Execution Trace:**
@@ -247,7 +246,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (89):** `control_server GET:/api/v1/projects/{project_id}/artifacts`, `control_server POST:/projects/{project_id}/knowledge-records/{record_id}/promote`, `control_server POST:/api/v1/projects/{project_id}/orchestration/init`, `control_server POST:/api/v1/projects/{project_id}/orchestration/plan`, `control_server GET:/api/v1/projects/{project_id}/orchestration/plan`, `control_server PUT:/api/v1/projects/{project_id}/orchestration/plan`, `control_server POST:/api/v1/projects/{project_id}/orchestration/approve`, `control_server POST:/api/v1/projects/{project_id}/orchestration/reject`, `control_server POST:/api/v1/projects/{project_id}/orchestration/clarify`, `control_server POST:/api/v1/projects/{project_id}/orchestration/start` *(+79 more)*
 - **Primary Services (5):** `app/routes/projects.py`, `app/services/learning.py`, `app/services/metrics.py`, `app/services/projects.py`, `app/services/proposals.py`
 - **UI Templates (6):** `app/templates/projects/_knowledge_results.html`, `app/templates/projects/context_packet.html`, `app/templates/projects/detail.html`, `app/templates/projects/index.html`, `app/templates/projects/orchestrator.html`, `app/templates/projects/orchestrator_new.html`
-- **Database Operations (122):** `DELETE:project_epistemic_fts`, `DELETE:task_dependencies`, `FTS_MATCH:ingested_files_fts`, `FTS_MATCH:knowledge_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:artifact_knowledge_links`, `INSERT:artifact_project_links`, `INSERT:deliverable_evaluations`, `INSERT:deliverable_revisions` *(+112 more)*
+- **Database Operations (124):** `DELETE:project_epistemic_fts`, `DELETE:task_dependencies`, `FTS_MATCH:ingested_files_fts`, `FTS_MATCH:knowledge_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:artifact_knowledge_links`, `INSERT:artifact_project_links`, `INSERT:deliverable_evaluations`, `INSERT:deliverable_revisions` *(+114 more)*
 - **Config Flags:** *(none specific)*
 - **Linked Tests:** `213` test cases · **Historical Audit Findings:** `AUD-0001 (resolved)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0011 (resolved)`, `CIS-AUD-0015 (resolved)`, `CIS-AUD-0021 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0030 (resolved)`
 - **Execution Trace:**
@@ -266,16 +265,16 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **Routes (14):** `control_server GET:/api/v1/studio/sandbox`, `control_server GET:/api/v1/studio/runs`, `control_server POST:/api/v1/studio/runs`, `control_server GET:/api/v1/studio/runs/{run_id}`, `control_server POST:/api/v1/studio/runs/{run_id}/bundle`, `control_server POST:/api/v1/studio/runs/{run_id}/verify`, `control_server POST:/api/v1/studio/runs/{run_id}/apply`, `control_server POST:/api/v1/studio/runs/{run_id}/rollback`, `control_server GET:/studio`, `control_server POST:/studio/create` *(+4 more)*
 - **Primary Services (3):** `app/routes/studio.py`, `app/services/orchestration/code_proposals.py`, `app/services/orchestration/protected_repo_verifier.py`
 - **UI Templates (2):** `app/templates/studio/detail.html`, `app/templates/studio/index.html`
-- **Database Operations (23):** `DELETE:software_studio_mutants`, `DELETE:software_studio_snapshots`, `INSERT:software_review_items`, `INSERT:software_studio_mutants`, `INSERT:software_studio_snapshots`, `SELECT:artifact_versions`, `SELECT:artifacts`, `SELECT:infrastructure_nodes`, `SELECT:machines`, `SELECT:orchestration_plan_revisions` *(+13 more)*
+- **Database Operations (24):** `DELETE:software_studio_mutants`, `DELETE:software_studio_snapshots`, `INSERT:software_review_items`, `INSERT:software_studio_mutants`, `INSERT:software_studio_runs`, `INSERT:software_studio_snapshots`, `SELECT:artifact_versions`, `SELECT:artifacts`, `SELECT:infrastructure_nodes`, `SELECT:machines` *(+14 more)*
 - **Config Flags:** `config:env_var:QC_ALLOWED_WORKSPACE_ROOTS`, `config:env_var:QC_KNOWN_HOSTS_PATH`
-- **Linked Tests:** `40` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0007 (resolved)`, `CIS-AUD-0022 (resolved)`, `CIS-AUD-0040 (in_progress)`
+- **Linked Tests:** `40` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0007 (resolved)`, `CIS-AUD-0022 (resolved)`, `CIS-AUD-0040 (resolved)`
 - **Execution Trace:**
   1. UI Template: app/templates/studio/detail.html
   2. HTTP Route: GET /api/v1/studio/sandbox -> app/routes/studio.py
   3. Auth Guard: authenticated_principal
   4. Core Service(s): app/routes/studio.py, app/services/orchestration/code_proposals.py, app/services/orchestration/protected_repo_verifier.py
   5. Async/Background Primitive: app/routes/studio.py:175 [asyncio_task] run_in_threadpool(studio_svc.get_qwen_laptop_sandbox_passive_status)
-  6. SQLite Data Access: DELETE:software_studio_mutants, DELETE:software_studio_snapshots, INSERT:software_review_items, INSERT:software_studio_mutants, INSERT:software_studio_snapshots, SELECT:artifact_versions
+  6. SQLite Data Access: DELETE:software_studio_mutants, DELETE:software_studio_snapshots, INSERT:software_review_items, INSERT:software_studio_mutants, INSERT:software_studio_runs, INSERT:software_studio_snapshots
 - **Open Questions / Known Findings:**
   - `protected_repo_verifier._ssh_client` currently uses `paramiko.AutoAddPolicy()` instead of `RejectPolicy` + `known_hosts` (`AUD-0002` HIGH — scheduled for `RT-A1`).
 
@@ -314,14 +313,14 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
   6. SQLite Data Access: DELETE:inference_telemetry, DELETE:observatory_alerts, DELETE:telemetry_rollups_hour, DELETE:telemetry_rollups_minute, DELETE:telemetry_samples, INSERT:inference_telemetry
 
 ### `tasks-and-worker-lease-protocol` — Pull-Based Worker Lease Protocol, Enrollment, Heartbeats & Execution Ledger
-- **Subsystem:** `worker_leases` · **Verification Status:** `partially_verified_mixed_tests (147 passing, 16 failing)`
+- **Subsystem:** `worker_leases` · **Verification Status:** `partially_verified_mixed_tests (146 passing, 16 failing)`
 - **Purpose:** Pull-based worker API (`/api/v1/worker/*`) enforcing single-use enrollment tokens, SHA-256 node bearer tokens, atomic SQLite task leasing, lease extension heartbeats, script-start authorization nonces, and idempotent result submission.
 - **Routes (22):** `control_server GET:/tasks`, `control_server POST:/tasks/create`, `control_server GET:/tasks/{task_id}`, `control_server POST:/tasks/{task_id}/approve`, `control_server POST:/tasks/{task_id}/cancel`, `control_server POST:/api/v1/worker/register`, `control_server POST:/api/v1/worker/enrollment-tokens`, `control_server GET:/api/v1/worker/enrollment-tokens`, `control_server DELETE:/api/v1/worker/enrollment-tokens/{token_id}`, `control_server DELETE:/api/v1/worker/tokens/{token_id}` *(+12 more)*
 - **Primary Services (4):** `app/routes/tasks.py`, `app/routes/worker.py`, `app/services/tasks.py`, `app/services/worker.py`
 - **UI Templates (2):** `app/templates/tasks/detail.html`, `app/templates/tasks/index.html`
 - **Database Operations (53):** `DELETE:task_dependencies`, `INSERT:deliverable_revisions`, `INSERT:inference_telemetry`, `INSERT:infrastructure_nodes`, `INSERT:infrastructure_reconciliations`, `INSERT:metric_observations`, `INSERT:observatory_alerts`, `INSERT:task_dependencies`, `INSERT:task_execution_events`, `INSERT:tasks` *(+43 more)*
 - **Config Flags:** *(none specific)*
-- **Linked Tests:** `168` test cases · **Historical Audit Findings:** `AUD-04 (verified_historical)`, `CIS-AUD-0017 (resolved)`, `CIS-AUD-0018 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0030 (resolved)`, `CIS-AUD-0037 (resolved)`
+- **Linked Tests:** `167` test cases · **Historical Audit Findings:** `AUD-04 (verified_historical)`, `CIS-AUD-0017 (resolved)`, `CIS-AUD-0018 (resolved)`, `CIS-AUD-0027 (resolved)`, `CIS-AUD-0030 (resolved)`, `CIS-AUD-0037 (resolved)`
 - **Execution Trace:**
   1. UI Template: app/templates/tasks/detail.html
   2. HTTP Route: GET /tasks -> app/routes/tasks.py
@@ -338,7 +337,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (0):** *(none)*
 - **Database Operations (4):** `DELETE:pending_submissions`, `INSERT:pending_submissions`, `SELECT:pending_submissions`, `UPDATE:pending_submissions`
 - **Config Flags:** `config:env_var:QC_ALLOW_PUBLIC_BIND`, `config:env_var:QC_AUTH_TOKEN`, `config:env_var:QC_CONTROLLER_URL`, `config:env_var:QC_WORKER_TOKEN`
-- **Linked Tests:** `194` test cases · **Historical Audit Findings:** `AUD-0015 (resolved)`, `AUD-0022 (open)`, `AUD-0040 (open)`, `AUD-11a (partial_open)`, `AUD-11b (verified_historical)`, `AUD-11c (verified_historical)`, `CIS-AUD-0017 (resolved)`, `CIS-AUD-0019 (resolved)`, `CIS-AUD-0040 (in_progress)`
+- **Linked Tests:** `194` test cases · **Historical Audit Findings:** `AUD-0015 (resolved)`, `AUD-0022 (open)`, `AUD-0040 (open)`, `AUD-11a (partial_open)`, `AUD-11b (verified_historical)`, `AUD-11c (verified_historical)`, `CIS-AUD-0017 (resolved)`, `CIS-AUD-0019 (resolved)`, `CIS-AUD-0040 (resolved)`
 - **Execution Trace:**
   1. HTTP Route: GET / -> worker/vps_worker.py
   2. Auth Guard: none_detected

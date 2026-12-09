@@ -914,7 +914,7 @@
       "risk": "Low",
       "quick_win": true,
       "requires_design_decision": false,
-      "status": "not_started",
+      "status": "completed",
       "depends_on": [],
       "files": [
         "tools/codebase_intelligence/extractors/js_template_ast.py",
@@ -925,7 +925,9 @@
       "verification": "python -m tools.codebase_intelligence.validate_index passes 9/9 checks and unused-candidates reports only genuinely unwired symbols.",
       "acceptance_criteria": [
         "Zero JS IIFE / Python local-closure false positives in CIS unused-candidates; CIS index stays synchronized with HEAD."
-      ]
+      ],
+      "completed_in_commit": "f3516e1",
+      "verified_by_test": "tools/codebase_intelligence/tests/test_cis_system.py"
     }
   ]
 }

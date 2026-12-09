@@ -1,20 +1,20 @@
 # SYMBOL DICTIONARY
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Full machine-readable catalog (`5,395` records): `docs/codebase-intelligence/data/symbols.jsonl`.
+Full machine-readable catalog (`5,446` records): `docs/codebase-intelligence/data/symbols.jsonl`.
 Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index symbol <name>`.
 
 ## 1. Symbol Counts by Kind
 
 | Symbol Kind | Count |
 |---|---:|
-| `function` | 2,998 |
-| `method` | 701 |
-| `constant` | 623 |
+| `function` | 3,029 |
+| `method` | 705 |
+| `constant` | 625 |
 | `module` | 411 |
-| `class` | 256 |
-| `async_function` | 208 |
+| `class` | 267 |
+| `async_function` | 211 |
 | `fixture` | 111 |
 | `js_function` | 53 |
 | `variable` | 22 |
@@ -24,17 +24,16 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 
 | Reachability Classification | Symbol Count | Meaning |
 |---|---:|---|
-| `test_only` | 2,316 | Conservative static graph reachability from production vs test roots |
-| `reachable` | 1,903 | Conservative static graph reachability from production vs test roots |
-| `indirectly_reachable` | 1,095 | Conservative static graph reachability from production vs test roots |
-| `potentially_orphaned` | 77 | Conservative static graph reachability from production vs test roots |
-| `dynamically_reachable_or_unresolved` | 4 | Conservative static graph reachability from production vs test roots |
+| `test_only` | 2,311 | Conservative static graph reachability from production vs test roots |
+| `reachable` | 2,190 | Conservative static graph reachability from production vs test roots |
+| `indirectly_reachable` | 930 | Conservative static graph reachability from production vs test roots |
+| `potentially_orphaned` | 15 | Conservative static graph reachability from production vs test roots |
 
 ## 3. Top 30 Production Cyclomatic Complexity Hotspots
 
 | Qualified Symbol | Kind | Location | Lines | Cyclomatic Complexity | Reachability |
 |---|---|---|---:|---:|---|
-| `app.services.orchestration.deliberate_loop.advance_deliberate_project` | `function` | `app/services/orchestration/deliberate_loop.py:2392-3929` | 1538 | **238** | `indirectly_reachable` |
+| `app.services.orchestration.deliberate_loop.advance_deliberate_project` | `function` | `app/services/orchestration/deliberate_loop.py:2392-3929` | 1538 | **238** | `reachable` |
 | `app.services.research.synthesis.ResearchSynthesizer` | `class` | `app/services/research/synthesis.py:49-1265` | 1217 | **198** | `reachable` |
 | `app.services.artifacts.service.ArtifactService` | `class` | `app/services/artifacts/service.py:89-1441` | 1353 | **177** | `reachable` |
 | `app.services.orchestration.work_mode._run_single_dag_block` | `function` | `app/services/orchestration/work_mode.py:1368-2047` | 680 | **164** | `reachable` |

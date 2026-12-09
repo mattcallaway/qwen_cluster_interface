@@ -1,6 +1,6 @@
 # DATABASE & DATA FLOW DICTIONARY
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 Catalogs `122` storage structures (`118` SQLite tables/FTS5 virtual tables across 3 SQLite databases + `4` structured filesystem vaults) and `2,058` AST-extracted SQL operations.
 Use `query_index table <name>` for full column/FK/trigger schemas and `query_index table-consumers <name>` for every reader/writer symbol.

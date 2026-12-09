@@ -1,15 +1,15 @@
 # TECHNOLOGY CATALOG
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Languages & File Formats by Git State
 
 | Language / Format | Git State | File Count | Total Lines |
 |---|---|---:|---:|
 | `python` | `untracked` | 483 | 24,711 |
-| `python` | `tracked` | 414 | 157,049 |
-| `markdown` | `tracked` | 274 | 41,368 |
-| `json` | `tracked` | 150 | 102,795 |
+| `python` | `tracked` | 414 | 157,455 |
+| `markdown` | `tracked` | 274 | 41,364 |
+| `json` | `tracked` | 150 | 102,855 |
 | `markdown` | `untracked` | 96 | 8,950 |
 | `binary_image` | `tracked` | 91 | 0 |
 | `ignored_path` | `ignored` | 83 | 0 |
@@ -19,7 +19,7 @@
 | `html_jinja2` | `tracked` | 37 | 9,851 |
 | `json` | `untracked` | 30 | 5,727 |
 | `text` | `untracked` | 20 | 34,821 |
-| `jsonl` | `tracked` | 19 | 43,162 |
+| `jsonl` | `tracked` | 19 | 44,780 |
 | `powershell` | `untracked` | 10 | 0 |
 | `batch` | `untracked` | 8 | 0 |
 | `sql` | `untracked` | 7 | 428 |

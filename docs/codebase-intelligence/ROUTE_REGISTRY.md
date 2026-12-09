@@ -1,6 +1,6 @@
 # ROUTE & ENDPOINT SECURITY REGISTRY
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 **Verified Live FastAPI Parity:** `287` routes across `control_server` (`273`), `qc_gpu_worker` (`9`), and `legacy_vps_worker` (`3`) — reconciled 1-for-1 against live FastAPI `APIRoute` introspection.
 

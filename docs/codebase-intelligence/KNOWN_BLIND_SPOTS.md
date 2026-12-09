@@ -1,6 +1,6 @@
 # KNOWN BLIND SPOTS & EXTRACTION LIMITATIONS
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Non-Content-Indexed Repository Entries (Explicitly Accounted For)
 
@@ -11,7 +11,7 @@
 | `metadata_only` | 72 | Query full list via `query_index list-unindexed` |
 | `skipped_sensitive` | 11 | Query full list via `query_index list-unindexed` |
 
-## 2. Unresolved Dynamic References & Dynamic SQL (`28` Sites)
+## 2. Unresolved Dynamic References & Dynamic SQL (`24` Sites)
 
 | Kind | Location | Expression | Limitation Reason |
 |---|---|---|---|
@@ -22,12 +22,8 @@
 | `callback_dispatch` | `tests/test_audit_r4_lifecycle_and_recovery.py:621` | `threading.Thread(target=lambda: (srv.first_chunk_sent.wait(timeout=2.0), time.sl` | Thread/Process target could not be resolved statically |
 | `callback_dispatch` | `tests/test_audit_r4_lifecycle_and_recovery.py:647` | `threading.Thread(target=lambda: (srv.first_chunk_sent.wait(timeout=2.0), time.sl` | Thread/Process target could not be resolved statically |
 | `callback_dispatch` | `tests/test_audit_r4_live_interruption_checks.py:213` | `threading.Thread(target=self._server.serve_forever, daemon=True)` | Thread/Process target could not be resolved statically |
-| `callback_dispatch` | `tests/test_audit_r4_live_interruption_checks.py:469` | `threading.Thread(target=_cancel_after_live_tokens_start, daemon=True)` | Thread/Process target could not be resolved statically |
-| `callback_dispatch` | `tests/test_audit_r4_live_interruption_checks.py:532` | `threading.Thread(target=_trigger_c2, daemon=True)` | Thread/Process target could not be resolved statically |
-| `callback_dispatch` | `tests/test_audit_r4_live_interruption_checks.py:700` | `threading.Thread(target=_killer, daemon=True)` | Thread/Process target could not be resolved statically |
 | `callback_dispatch` | `tests/test_audit_repairs.py:73` | `threading.Thread(target=srv.serve_forever, daemon=True)` | Thread/Process target could not be resolved statically |
 | `callback_dispatch` | `tests/test_native_worker_stage.py:120` | `threading.Thread(target=lambda: server.run(sockets=[sock]), daemon=True)` | Thread/Process target could not be resolved statically |
-| `callback_dispatch` | `tests/test_stage08a_backup_recovery.py:1060` | `threading.Thread(target=concurrent_writer)` | Thread/Process target could not be resolved statically |
 | `callback_dispatch` | `tests/test_stage08c2_browser_egress.py:145` | `threading.Thread(target=server.serve_forever, daemon=True, name='DeterministicMo` | Thread/Process target could not be resolved statically |
 | `callback_dispatch` | `tests/test_stage08c3_upload_security.py:1008` | `threading.Thread(target=server.run, daemon=True)` | Thread/Process target could not be resolved statically |
 | `dynamic_import` | `tests/test_orchestrator_units.py:756` | `__import__('pathlib')` | Dynamic module import via `__import__` |

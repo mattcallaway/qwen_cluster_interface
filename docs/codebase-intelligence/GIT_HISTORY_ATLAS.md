@@ -1,13 +1,15 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `6198390fdd48` (`repair/cis-wave3-2026-12-08`) · Generated `2026-12-09T01:44:32.746219+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `f3516e18b64e` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T02:20:26.750059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `150` Git commits across all `1077` tracked files.
+Indexes `152` Git commits across all `1077` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
 | Commit | Timestamp | Files | Tags | Subject |
 |---|---|---:|---|---|
+| `f3516e1` | `2026-12-08T18:20:02` | 4 | `audit_or_remediation` | fix(wave4): resolve intra-IIFE JS calls and Python <locals> closures in CIS call graph (CIS-RT-H1) |
+| `0444eb9` | `2026-12-08T17:45:56` | 43 | — | docs(cis): record Wave 3 P2 repair completions (23/24 tasks, 39/40 findings) and refresh CIS index & atlases |
 | `6198390` | `2026-12-08T17:43:48` | 30 | `audit_or_remediation`, `gpu_or_distributed_inference`, `orchestration`, `route_surface`, `tests`, `vps_worker_agent` | fix(wave3-3b): preserve Stage-7 contradiction governance, relocate test harness, make GET routes idempotent, e |
 | `319b6dc` | `2026-12-08T17:18:07` | 12 | `audit_or_remediation`, `orchestration`, `route_surface` | fix(wave3-3a): isolate standalone chat, migrate context packets to M13 artifacts, fix OpenAI/probe routing, an |
 | `4d6bce2` | `2026-12-08T15:05:33` | 43 | — | docs(cis): record Wave 2 P1 repair completions and refresh CIS index & atlases |
@@ -36,8 +38,6 @@ Indexes `150` Git commits across all `1077` tracked files.
 | `801aaf8` | `2026-12-08T00:39:24` | 4 | `orchestration`, `tests`, `vps_worker_agent` | fix(standing-watch): preserve full structured JSON/XML probe payloads and filter retired sentinel fixtures |
 | `c5547a2` | `2026-12-08T00:09:01` | 2 | `vps_worker_agent` | fix(fleet-health): guard vps_agent PID lock against recycled/exited OS PIDs and overlay live heartbeat status  |
 | `5d02df9` | `2026-12-07T23:59:07` | 4 | `feature_addition`, `orchestration`, `route_surface` | feat(work-watch-ux): cross-link Work Mode sessions with 1-click Standing Watch attachment |
-| `78daae5` | `2026-12-07T23:55:39` | 19 | `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests`, `vps_worker_agent` | feat(standing-watch): add topic-agnostic configurable Standing Watch, Linux sentinel probe, and Work Mode trig |
-| `69e88a3` | `2026-12-07T23:39:47` | 1 | `auth_or_security`, `route_surface` | fix(work-mode): redirect unauthenticated /work browser requests to /auth/login |
 
 ## 2. Top 25 Highest-Churn Tracked Files
 
