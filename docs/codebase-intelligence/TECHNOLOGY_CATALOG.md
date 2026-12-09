@@ -1,45 +1,28 @@
 # TECHNOLOGY CATALOG
 
-> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Languages & File Formats by Git State
 
 | Language / Format | Git State | File Count | Total Lines |
 |---|---|---:|---:|
-| `python` | `untracked` | 483 | 24,711 |
-| `python` | `tracked` | 414 | 157,514 |
+| `python` | `tracked` | 414 | 157,811 |
 | `markdown` | `tracked` | 274 | 41,363 |
-| `json` | `tracked` | 150 | 102,779 |
-| `markdown` | `untracked` | 96 | 8,950 |
+| `json` | `tracked` | 150 | 102,853 |
 | `binary_image` | `tracked` | 91 | 0 |
-| `ignored_path` | `ignored` | 83 | 0 |
+| `ignored_path` | `ignored` | 76 | 0 |
 | `text` | `tracked` | 57 | 26,609 |
-| `html_jinja2` | `untracked` | 52 | 0 |
-| `unknown` | `untracked` | 43 | 2,680 |
 | `html_jinja2` | `tracked` | 37 | 9,851 |
-| `json` | `untracked` | 30 | 5,727 |
-| `text` | `untracked` | 20 | 34,821 |
-| `jsonl` | `tracked` | 19 | 44,793 |
-| `powershell` | `untracked` | 10 | 0 |
-| `batch` | `untracked` | 8 | 0 |
-| `sql` | `untracked` | 7 | 428 |
+| `jsonl` | `tracked` | 19 | 44,794 |
 | `batch` | `tracked` | 6 | 147 |
-| `javascript` | `untracked` | 6 | 0 |
-| `binary_image` | `untracked` | 5 | 0 |
 | `powershell` | `tracked` | 5 | 480 |
-| `css` | `untracked` | 4 | 0 |
 | `javascript` | `tracked` | 4 | 501 |
 | `shell` | `tracked` | 4 | 158 |
 | `xml` | `tracked` | 4 | 8,025 |
-| `binary_docx` | `untracked` | 3 | 0 |
-| `csv` | `untracked` | 3 | 37 |
-| `binary_pdf` | `untracked` | 2 | 0 |
 | `css` | `tracked` | 2 | 647 |
 | `diff` | `tracked` | 2 | 23,908 |
 | `env_template` | `tracked` | 2 | 50 |
-| `env_template` | `untracked` | 2 | 0 |
-| `gitignore` | `tracked` | 2 | 74 |
-| `vbscript` | `untracked` | 2 | 0 |
+| `gitignore` | `tracked` | 2 | 78 |
 | `ini` | `tracked` | 1 | 7 |
 | `sql` | `tracked` | 1 | 27 |
 | `systemd_unit` | `tracked` | 1 | 50 |

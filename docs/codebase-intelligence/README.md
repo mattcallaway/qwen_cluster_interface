@@ -1,6 +1,6 @@
 # Qwen Collective — Codebase Intelligence System (CIS)
 
-> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 This directory contains the generated **human-readable reference atlases** and **portable JSONL machine-readable index** (`data/*.jsonl`) for **Qwen Collective** (`qwen_cluster_interface`).
 
@@ -37,15 +37,15 @@ This directory contains the generated **human-readable reference atlases** and *
 | [ARCHITECTURE_ATLAS.md](ARCHITECTURE_ATLAS.md) | Component diagrams, request/worker data flows, and package boundaries |
 | [TECHNOLOGY_CATALOG.md](TECHNOLOGY_CATALOG.md) | Languages, frameworks, storage engines, external integrations, and optional ML deps |
 | [DIRECTORY_ATLAS.md](DIRECTORY_ATLAS.md) | Every tracked, untracked, and ignored directory with ownership & purpose |
-| [SYMBOL_DICTIONARY.md](SYMBOL_DICTIONARY.md) | 5,446 AST-indexed Python & JS symbols, complexity hotspots, and reachability |
+| [SYMBOL_DICTIONARY.md](SYMBOL_DICTIONARY.md) | 5,447 AST-indexed Python & JS symbols, complexity hotspots, and reachability |
 | [ROUTE_REGISTRY.md](ROUTE_REGISTRY.md) | Complete 287-endpoint HTTP registry & auth/CSRF security matrix across all 3 FastAPI apps |
 | [FEATURE_ATLAS.md](FEATURE_ATLAS.md) | 18 end-to-end product features & operational workflows with execution traces |
-| [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | 122 SQLite tables, FTS5 indexes & filesystem vaults + 2,063 SQL access sites |
+| [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | 122 SQLite tables, FTS5 indexes & filesystem vaults + 2,078 SQL access sites |
 | [DEPENDENCY_ATLAS.md](DEPENDENCY_ATLAS.md) | Subsystem import graph, fan-in hubs, and third-party dependency mappings |
 | [CONFIGURATION_REGISTRY.md](CONFIGURATION_REGISTRY.md) | 126 environment variables, `Settings` fields, and CLI flags (secrets redacted) |
 | [TEST_ATLAS.md](TEST_ATLAS.md) | 1,364 test functions, latest pass/fail outcomes, fixtures, and coverage map |
-| [GIT_HISTORY_ATLAS.md](GIT_HISTORY_ATLAS.md) | 154 commits, architectural milestones, churn hotspots, and co-change coupling |
-| [CONCURRENCY_MAP.md](CONCURRENCY_MAP.md) | 365 background threads, async tasks, locks, Job Objects, leases, and SQLite transactions |
+| [GIT_HISTORY_ATLAS.md](GIT_HISTORY_ATLAS.md) | 156 commits, architectural milestones, churn hotspots, and co-change coupling |
+| [CONCURRENCY_MAP.md](CONCURRENCY_MAP.md) | 366 background threads, async tasks, locks, Job Objects, leases, and SQLite transactions |
 | [AUDIT_COVERAGE_LEDGER.md](AUDIT_COVERAGE_LEDGER.md) | L0–L5 coverage tracking, prioritized unreviewed audit gaps, and 109 multi-era audit findings |
 | [KNOWN_BLIND_SPOTS.md](KNOWN_BLIND_SPOTS.md) | Explicit accounting of exclusions, 24 dynamic unresolved refs, and unverified areas |
 | [INDEX_VALIDATION_REPORT.md](INDEX_VALIDATION_REPORT.md) | 9 independent reconciliation & round-trip validation checks |

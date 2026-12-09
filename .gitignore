@@ -68,3 +68,7 @@ TAILSCALE_DIAGNOSTIC_REPORT.md
 *DIAGNOSTIC_REPORT.md
 WINDOWS_SERVICE_REPAIR_REPORT.md
 
+# Local Historical Workspace Archives (preserved untracked deliverables & staging snapshots)
+/_local_historical_archive_*/
+
+

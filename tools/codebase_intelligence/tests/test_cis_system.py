@@ -15,7 +15,7 @@ def test_cis_artifacts_and_atlases_exist() -> None:
     manifest = json.loads((DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["table_counts"]["routes"] >= 285
     assert manifest["table_counts"]["symbols"] >= 5000
-    assert manifest["table_counts"]["files"] >= 1800
+    assert manifest["table_counts"]["files"] >= 1100
 
     required_docs = [
         "README.md",

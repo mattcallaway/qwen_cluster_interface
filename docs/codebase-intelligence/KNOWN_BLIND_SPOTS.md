@@ -1,14 +1,13 @@
 # KNOWN BLIND SPOTS & EXTRACTION LIMITATIONS
 
-> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Non-Content-Indexed Repository Entries (Explicitly Accounted For)
 
 | Index Status | Count | Reason |
 |---|---:|---|
-| `skipped_staging_copy` | 509 | Query full list via `query_index list-unindexed` |
-| `skipped_binary` | 101 | Query full list via `query_index list-unindexed` |
-| `metadata_only` | 72 | Query full list via `query_index list-unindexed` |
+| `skipped_binary` | 91 | Query full list via `query_index list-unindexed` |
+| `metadata_only` | 65 | Query full list via `query_index list-unindexed` |
 | `skipped_sensitive` | 11 | Query full list via `query_index list-unindexed` |
 
 ## 2. Unresolved Dynamic References & Dynamic SQL (`24` Sites)

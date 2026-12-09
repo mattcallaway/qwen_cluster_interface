@@ -1,13 +1,15 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `154` Git commits across all `1077` tracked files.
+Indexes `156` Git commits across all `1077` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
 | Commit | Timestamp | Files | Tags | Subject |
 |---|---|---:|---|---|
+| `156cae5` | `2026-12-08T22:40:45` | 35 | `orchestration`, `route_surface`, `tests`, `vps_worker_agent` | test(baseline): modernize 66 legacy pre-CIS tests and fix uncovered orchestration/research edges |
+| `0e4de8f` | `2026-12-08T20:58:03` | 33 | — | chore(cis): refresh codebase intelligence index after post-Wave-4 full-suite regression verification |
 | `7602cbc` | `2026-12-08T20:55:44` | 7 | `orchestration`, `tests` | fix(tests): eliminate all 11 post-Wave-4 full-suite regressions and ui_states DB lock leak |
 | `4dc22e9` | `2026-12-08T18:22:06` | 40 | `audit_or_remediation` | docs(cis): mark CIS-RT-H1 and CIS-AUD-0040 completed (24/24 tasks, 40/40 findings) and finalize CIS index |
 | `f3516e1` | `2026-12-08T18:20:02` | 4 | `audit_or_remediation` | fix(wave4): resolve intra-IIFE JS calls and Python <locals> closures in CIS call graph (CIS-RT-H1) |
@@ -36,8 +38,6 @@ Indexes `154` Git commits across all `1077` tracked files.
 | `05ad988` | `2026-12-08T02:25:08` | 19 | `auth_or_security`, `dependency_change`, `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests` | feat(files): add multi-format file upload, structured reader, comparison & working-memory integration (Increme |
 | `f82f51b` | `2026-12-08T02:00:42` | 14 | `feature_addition`, `gpu_or_distributed_inference`, `orchestration`, `route_surface`, `tests` | feat(gpu-worker): add Phase 4 first-party CUDA qc_gpu_worker with 16-token Radix KV reuse, JSON-schema decodin |
 | `80fda93` | `2026-12-08T01:37:45` | 4 | `orchestration`, `tests` | fix(software-studio): resolve operator SSH key under LocalSystem and serialize concurrent qwen-laptop sandbox  |
-| `f563ebe` | `2026-12-08T01:10:33` | 14 | `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests` | feat(software-studio): add Phase 3 multi-file Software Studio and AST mutation-gated TDD on qwen-laptop |
-| `801aaf8` | `2026-12-08T00:39:24` | 4 | `orchestration`, `tests`, `vps_worker_agent` | fix(standing-watch): preserve full structured JSON/XML probe payloads and filter retired sentinel fixtures |
 
 ## 2. Top 25 Highest-Churn Tracked Files
 
@@ -49,14 +49,14 @@ Indexes `154` Git commits across all `1077` tracked files.
 | `docs/verified-work/TECHMAP.md` | `audit_and_docs` | **22** | `85358c8` |
 | `app/services/worker.py` | `worker_leases` | **18** | `7602cbc` |
 | `app/services/inference.py` | `inference_routing` | **17** | `6198390` |
+| `app/services/orchestration/engine.py` | `orchestration` | **17** | `156cae5` |
 | `app/main.py` | `core_control_server` | **16** | `05ad988` |
-| `app/services/orchestration/engine.py` | `orchestration` | **16** | `d68d7ba` |
+| `vps_agent/agent.py` | `vps_agent` | **16** | `156cae5` |
 | `vps_agent/executor.py` | `vps_agent` | **16** | `314cfae` |
-| `vps_agent/agent.py` | `vps_agent` | **15** | `6198390` |
+| `app/routes/chat.py` | `inference_routing` | **15** | `156cae5` |
 | `README.md` | `audit_and_docs` | **14** | `a74a35a` |
-| `app/routes/chat.py` | `inference_routing` | **14** | `6198390` |
+| `app/services/orchestration/deliberate_loop.py` | `orchestration` | **13** | `156cae5` |
 | `TECHMAP.md` | `audit_and_docs` | **12** | `a74a35a` |
-| `app/services/orchestration/deliberate_loop.py` | `orchestration` | **12** | `05ad988` |
 | `app/templates/projects/detail.html` | `projects_tasks_metrics` | **12** | `37034f9` |
 | `app/routes/worker.py` | `worker_leases` | **11** | `8e15335` |
 | `app/services/orchestration/work_mode.py` | `work_mode` | **11** | `d68d7ba` |

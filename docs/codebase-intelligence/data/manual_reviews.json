@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
   "audit_id": "intelligence-driven-2026-12-08-0442",
-  "reviewed_commit": "7602cbc5cfc3",
-  "reviewed_at": "2026-12-09T02:20:23Z",
+  "reviewed_commit": "156cae5ac9ca",
+  "reviewed_at": "2026-12-09T06:47:03Z",
   "reviewer": "cis_deep_audit_2026_12_08",
   "summary": {
     "files_reviewed_count": 226,
@@ -153,9 +153,9 @@
       "feature_trace_level": 5,
       "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-09T01:44:23Z",
-      "reviewed_commit": "6198390fdd48",
-      "reviewed_sha256": "e89620736dfa0236b002722aaa22ef7dcf8273a8cef146d8f571ecdd51ca2e60",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "536c0b5e4392f9e4493998465ddeb8d56b7d1cb362da9b343b93a3e4fb9449ec",
       "finding_ids": [
         "CIS-AUD-0027",
         "CIS-AUD-0029",
@@ -1024,9 +1024,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_guided_line_by_line_deep_audit",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "d8be07319deefadf5aee70514bffc1bc8cf15958dc250b234ed8c2818758ef9e",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "a1e50b4ace313aef2d838a2c85cf16dd6a68868f75af98a8b51d155a353a0e96",
       "finding_ids": [],
       "evidence": "[IQ-03] Full IQ-03 line-by-line state-machine, transaction-boundary, confinement, and cross-module contract audit. Verified clean or covered by subsystem controls."
     },
@@ -1040,9 +1040,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_guided_line_by_line_deep_audit",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "ecb6ef0588029a652c851158779660035961e5170213a559044dd5f19ab2636b",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "586f26aeaef20a113b98361842237fcf50decf0a78278d2647ce02401371fda3",
       "finding_ids": [],
       "evidence": "[IQ-03] Full IQ-03 line-by-line state-machine, transaction-boundary, confinement, and cross-module contract audit. Verified clean or covered by subsystem controls."
     },
@@ -1156,9 +1156,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_deep_audit_and_isolated_empirical_reproduction_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "33e96f7a144a",
-      "reviewed_sha256": "24c50cc4dfcfb7be4b41d441f44b65aed7424d9607ccfd923a27e7fa6aebc22b",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "3b4fd8a7f1d081aff8332bf0b86dc1603a15e8d16de68670840a1f28b94ef458",
       "finding_ids": [
         "CIS-AUD-0022"
       ],
@@ -1174,9 +1174,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "49cf1883fe51e0b82f41eef6e05afbb8a21fa463c88dbb14bf7c2940f7544219",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "71956c4a04cc8d34b427c99e44a2e7dc8aa8f6363f3cf76212f376ad7e2bb225",
       "finding_ids": [
         "CIS-AUD-0021",
         "CIS-AUD-0023"
@@ -1590,9 +1590,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_wave1_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "2f9a21ed982d",
-      "reviewed_sha256": "a895d6271344ab532c9915925441262f0f74a047adc329a028b771010f2f7ce8",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "d771c9230bf5d938c0794d83d450d20992c59ee9416ae283ba32a0c00214fda0",
       "finding_ids": [
         "CIS-AUD-0022"
       ],
@@ -2039,9 +2039,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "935c616fc9b2dd014fc60e4e0b985f690dcd1b2a7c2b12c0343e25a8c4a604f8",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "35b7421c42537421c5ce5ee3278b1283ba9f74f06ef7f8b02f9c3d06b0266213",
       "finding_ids": [
         "CIS-AUD-0034"
       ],
@@ -2384,9 +2384,9 @@
       "feature_trace_level": 4,
       "review_method": "cis_wave2_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-08T05:35:00Z",
-      "reviewed_commit": "d68d7ba53634",
-      "reviewed_sha256": "a7ab83389c3c813eb75b7c0e76764c92557196f245b475fbed77ec2745e62142",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "5512a7c4a913899df0044f43dd89b4100890efcd4ff1774d39173467bc25605b",
       "finding_ids": [
         "CIS-AUD-0013"
       ],
@@ -3443,9 +3443,9 @@
       "feature_trace_level": 5,
       "review_method": "cis_wave3_remediation_and_pytest_verification_L5",
       "reviewer": "cis_deep_audit_2026_12_08",
-      "reviewed_at": "2026-12-09T01:44:23Z",
-      "reviewed_commit": "6198390fdd48",
-      "reviewed_sha256": "10e1bd40f4e67a31836367511f261d140af5ce651350037be455092f878034ad",
+      "reviewed_at": "2026-12-09T06:47:03Z",
+      "reviewed_commit": "156cae5ac9ca",
+      "reviewed_sha256": "21191c4be337e7cdf4b724e4225f65fa24e648575b8961592a9bd1fb9aab606d",
       "finding_ids": [
         "CIS-AUD-0017",
         "CIS-AUD-0040"

@@ -1,6 +1,6 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `7602cbc5cfc3` (`repair/cis-wave4-2026-12-08`) · Generated `2026-12-09T04:57:12.809794+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
@@ -11,7 +11,7 @@
 | `app/services/projects.py` | **30** |
 | `app/services/orchestration/common.py` | **27** |
 | `app/auth.py` | **24** |
-| `app/services/artifacts/__init__.py` | **12** |
+| `app/services/artifacts/__init__.py` | **13** |
 | `app/services/deliverables.py` | **12** |
 | `app/services/tasks.py` | **12** |
 | `app/services/inference.py` | **10** |
@@ -42,9 +42,9 @@
 | `knowledge_memory` | `core_control_server` | 17 |
 | `research` | `core_control_server` | 15 |
 | `file_ingestion` | `orchestration` | 14 |
+| `orchestration` | `artifacts_deliverables` | 14 |
 | `audit_and_docs` | `projects_tasks_metrics` | 13 |
 | `machines_infrastructure` | `core_control_server` | 13 |
-| `orchestration` | `artifacts_deliverables` | 13 |
 | `orchestration` | `knowledge_memory` | 13 |
 | `orchestration` | `research` | 13 |
 | `standing_watch` | `orchestration` | 13 |

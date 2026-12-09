@@ -256,6 +256,7 @@ DIRECTORY_PURPOSES: Dict[str, Tuple[str, str]] = {
     "tmp_rc1_staging": ("Untracked temporary RC1 staging snapshot (~226 files)", "Temporary untracked clone — excluded from active symbol index"),
     "tmp_rc1_staging_restore": ("Untracked temporary RC1 restore test directory", "Temporary untracked artifact"),
     "tmp_rc4_live_research": ("Untracked temporary RC4 live research scratch directory", "Temporary untracked artifact"),
+    "_local_historical_archive_2026_12_08": ("Git-ignored local historical archive preserving 776 untracked workspace files with SHA-256 MANIFEST.json", "Ignored local historical archive — excluded from active symbol index"),
 }
 
 
