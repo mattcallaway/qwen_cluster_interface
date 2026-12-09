@@ -80,3 +80,39 @@ def test_cis_auto_hydration_and_queries() -> None:
 def test_cis_incremental_add_modify_rename_delete_and_stale_review() -> None:
     res = _test_incremental_lifecycle()
     assert res["passed"] is True
+
+
+def test_cis_js_iife_and_python_closure_reachability() -> None:
+    """CIS-RT-H1: Intra-IIFE JS functions and referenced Python <locals> closures resolve CALLS edges with zero false-positive orphans."""
+    conn = ensure_query_db(db_path=DATA_DIR / "index.sqlite", data_dir=DATA_DIR)
+    try:
+        orphans = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, qualified_name, kind, file FROM symbols WHERE reachability = 'potentially_orphaned'"
+            ).fetchall()
+        ]
+        js_iife_orphans = [o for o in orphans if o["file"].startswith("app/static/js/orchestrator")]
+        py_closure_orphans = [o for o in orphans if "<locals>" in o["qualified_name"]]
+        assert js_iife_orphans == [], f"Unexpected JS IIFE false-positive orphans: {js_iife_orphans}"
+        assert py_closure_orphans == [], f"Unexpected Python <locals> closure false-positive orphans: {py_closure_orphans}"
+
+        # Verify explicit intra-IIFE JS CALLS edges and Python closure CALLS edges exist
+        js_edge = conn.execute(
+            """SELECT COUNT(*) AS c FROM edges
+               WHERE source = 'symbol:app/static/js/orchestrator.js:refresh'
+                 AND target = 'symbol:app/static/js/orchestrator.js:renderOverview'
+                 AND relationship = 'CALLS'"""
+        ).fetchone()["c"]
+        assert js_edge >= 1
+
+        py_closure_edge = conn.execute(
+            """SELECT COUNT(*) AS c FROM edges
+               WHERE source = 'symbol:app.services.upload_security:UploadSizeLimitMiddleware.__call__'
+                 AND target = 'symbol:app.services.upload_security:UploadSizeLimitMiddleware.__call__.<locals>.bounded_receive'
+                 AND relationship = 'CALLS'"""
+        ).fetchone()["c"]
+        assert py_closure_edge >= 1
+    finally:
+        conn.close()
+

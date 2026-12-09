@@ -307,6 +307,22 @@ def run_python_ast_extraction(
                             f"from {eff_mod} import {imp_name}",
                         ))
 
+        def _collect_immediate_nested_defs(body_stmts: List[ast.stmt]) -> List[ast.stmt]:
+            found: List[ast.stmt] = []
+            for s in body_stmts:
+                if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    found.append(s)
+                elif isinstance(s, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+                    found.extend(_collect_immediate_nested_defs(getattr(s, "body", [])))
+                    found.extend(_collect_immediate_nested_defs(getattr(s, "orelse", [])))
+                elif isinstance(s, ast.Try):
+                    found.extend(_collect_immediate_nested_defs(s.body))
+                    for h in s.handlers:
+                        found.extend(_collect_immediate_nested_defs(h.body))
+                    found.extend(_collect_immediate_nested_defs(s.orelse))
+                    found.extend(_collect_immediate_nested_defs(s.finalbody))
+            return found
+
         def _visit_scope(stmts: List[ast.stmt], parent_qname: str, parent_sym_id: str, in_class: bool = False) -> None:
             nonlocal file_sym_count
             for stmt in stmts:
@@ -373,8 +389,8 @@ def run_python_ast_extraction(
                         "unknown", None, "confirmed", "python_ast",
                     ))
                     file_sym_count += 1
-                    # Index nested functions if present
-                    nested_defs = [s for s in stmt.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+                    # Index nested functions/classes (including inside if/try/with blocks)
+                    nested_defs = _collect_immediate_nested_defs(stmt.body)
                     if nested_defs:
                         _visit_scope(nested_defs, f"{qname}.<locals>", sym_id, in_class=False)
 
@@ -445,21 +461,40 @@ def run_python_ast_extraction(
     # Build global lookup tables across ALL symbols in DB (so incremental runs resolve against untouched files too!)
     qname_to_id: Dict[str, str] = {}
     file_name_to_id: Dict[Tuple[str, str], str] = {}
+    scope_children: Dict[Tuple[Optional[str], str], str] = {}
+    children_by_parent: Dict[str, Dict[str, str]] = defaultdict(dict)
     class_methods: Dict[str, Dict[str, str]] = defaultdict(dict)
     unique_name_to_ids: Dict[str, List[str]] = defaultdict(list)
 
-    for r in conn.execute("SELECT id, qualified_name, name, kind, file, containing_symbol, bases_json FROM symbols WHERE extraction_method = 'python_ast'"):
+    for r in conn.execute("SELECT id, qualified_name, name, kind, file, start_line, containing_symbol, bases_json FROM symbols WHERE extraction_method = 'python_ast'"):
         qname_to_id[r["qualified_name"]] = r["id"]
-        file_name_to_id.setdefault((r["file"], r["name"]), r["id"])
+        if r["containing_symbol"]:
+            scope_children[(r["containing_symbol"], r["name"])] = r["id"]
+            children_by_parent[r["containing_symbol"]][r["name"]] = r["id"]
+        # Prefer top-level module definitions in file_name_to_id so nested <locals> never shadow top-level functions globally
+        if (r["file"], r["name"]) not in file_name_to_id or (r["containing_symbol"] and ":" not in r["containing_symbol"].split("symbol:", 1)[-1]):
+            file_name_to_id[(r["file"], r["name"])] = r["id"]
         if r["kind"] not in ("module", "constant", "variable"):
             unique_name_to_ids[r["name"]].append(r["id"])
         if r["kind"] in ("method", "async_method") and r["containing_symbol"]:
             class_methods[r["containing_symbol"]][r["name"]] = r["id"]
 
-    # Class inheritance edges
+    # Package hierarchy edges (`pkg.submod` imports enclosing `pkg/__init__.py`) + Class -> Class.__init__ constructor edges
+    for rel_path in parsed_trees:
+        mod_name = file_to_module_name(rel_path)
+        mod_id = qname_to_id.get(mod_name)
+        if mod_id and "." in mod_name:
+            parent_pkg = mod_name.rsplit(".", 1)[0]
+            parent_pkg_id = qname_to_id.get(parent_pkg)
+            if parent_pkg_id and parent_pkg_id != mod_id:
+                edge_rows.append((mod_id, parent_pkg_id, "symbol", "symbol", "IMPORTS", "confirmed", rel_path, 1, f"package:{parent_pkg}"))
+
     for r in conn.execute("SELECT id, file, start_line, bases_json FROM symbols WHERE kind = 'class'"):
         if target_paths is not None and r["file"] not in files_to_parse:
             continue
+        init_id = class_methods.get(r["id"], {}).get("__init__")
+        if init_id:
+            edge_rows.append((r["id"], init_id, "symbol", "symbol", "CALLS", "confirmed", r["file"], r["start_line"], "__init__"))
         bases = json.loads(r["bases_json"] or "[]")
         aliases = file_aliases.get(r["file"], {})
         for b in bases:
@@ -472,15 +507,49 @@ def run_python_ast_extraction(
             if target_id:
                 edge_rows.append((r["id"], target_id, "symbol", "symbol", "INHERITS", "confirmed", r["file"], r["start_line"], b))
 
-    # Pass 2: Resolve function/method CALLS and capture dynamic unresolved references
+    def _iter_shallow_scope_nodes(stmt_node: ast.AST):
+        """Yield AST nodes belonging to the current scope without descending into nested def/class bodies."""
+        stack = [stmt_node]
+        while stack:
+            cur = stack.pop()
+            yield cur
+            for child in reversed(list(ast.iter_child_nodes(cur))):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                stack.append(child)
+
+    def _collect_nested_scope_stmts(body_stmts: List[ast.stmt]) -> List[ast.stmt]:
+        found: List[ast.stmt] = []
+        for s in body_stmts:
+            if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                found.append(s)
+            elif isinstance(s, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+                found.extend(_collect_nested_scope_stmts(getattr(s, "body", [])))
+                found.extend(_collect_nested_scope_stmts(getattr(s, "orelse", [])))
+            elif isinstance(s, ast.Try):
+                found.extend(_collect_nested_scope_stmts(s.body))
+                for h in s.handlers:
+                    found.extend(_collect_nested_scope_stmts(h.body))
+                found.extend(_collect_nested_scope_stmts(s.orelse))
+                found.extend(_collect_nested_scope_stmts(s.finalbody))
+        return found
+
+    # Pass 2: Resolve function/method CALLS (including lexical <locals> closures) and capture dynamic unresolved references
     for rel_path, tree in parsed_trees.items():
         mod_name = file_to_module_name(rel_path)
         aliases = file_aliases.get(rel_path, {})
         mod_sym_id = qname_to_id.get(mod_name, f"symbol:{mod_name}")
 
-        def _resolve_callee(expr: ast.AST, enclosing_class_id: Optional[str]) -> Tuple[Optional[str], str]:
+        def _resolve_callee(
+            expr: ast.AST,
+            enclosing_class_id: Optional[str],
+            lexical_env: Dict[str, str],
+        ) -> Tuple[Optional[str], str]:
             if isinstance(expr, ast.Name):
                 nm = expr.id
+                # 0. Enclosing lexical `<locals>` closure / nested class
+                if nm in lexical_env:
+                    return lexical_env[nm], "confirmed"
                 # 1. Intra-file definition
                 if (rel_path, nm) in file_name_to_id:
                     return file_name_to_id[(rel_path, nm)], "confirmed"
@@ -502,50 +571,58 @@ def run_python_ast_extraction(
                         return class_methods[enclosing_class_id][attr], "confirmed"
                     if base in aliases:
                         imp_mod, imp_name, res_f = aliases[base]
-                        # e.g. `from app.services import worker as worker_svc` -> `worker_svc.lease_task_for_worker()`
                         if res_f and (res_f, attr) in file_name_to_id:
                             return file_name_to_id[(res_f, attr)], "confirmed"
-                        # e.g. `ClassAlias.class_method()`
                         if res_f and imp_name and (res_f, imp_name) in file_name_to_id:
                             cls_id = file_name_to_id[(res_f, imp_name)]
                             if attr in class_methods.get(cls_id, {}):
                                 return class_methods[cls_id][attr], "confirmed"
-                    # Intra-file ClassName.method()
                     if (rel_path, base) in file_name_to_id:
                         cls_id = file_name_to_id[(rel_path, base)]
                         if attr in class_methods.get(cls_id, {}):
                             return class_methods[cls_id][attr], "confirmed"
-                # Unique method name heuristic only when unambiguous across first-party codebase
                 cands = unique_name_to_ids.get(attr, [])
                 if len(cands) == 1 and attr not in ("get", "set", "items", "keys", "values", "close", "clear", "read", "write", "run", "start", "stop"):
                     return cands[0], "inferred"
             return None, ""
 
-        def _walk_calls(body_nodes: List[ast.stmt], caller_id: str, class_id: Optional[str]) -> None:
-            seen_edges: Set[Tuple[str, int]] = set()
-            for stmt in body_nodes:
-                if isinstance(stmt, ast.ClassDef):
-                    cid = file_name_to_id.get((rel_path, stmt.name))
-                    _walk_calls(stmt.body, cid or caller_id, cid)
-                    continue
-                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    # Resolve decorators at enclosing scope
-                    for dec in stmt.decorator_list:
-                        dec_fn = dec.func if isinstance(dec, ast.Call) else dec
-                        tid, conf = _resolve_callee(dec_fn, class_id)
-                        if tid and tid != caller_id:
-                            edge_rows.append((caller_id, tid, "symbol", "symbol", "CALLS", conf, rel_path, getattr(dec, "lineno", stmt.lineno), "decorator"))
-                    # Resolve function body under this function's symbol ID
-                    if class_id:
-                        fn_id = class_methods.get(class_id, {}).get(stmt.name) or file_name_to_id.get((rel_path, stmt.name), caller_id)
-                    else:
-                        fn_id = file_name_to_id.get((rel_path, stmt.name), caller_id)
-                    _walk_calls(stmt.body, fn_id, class_id)
-                    continue
+        def _walk_calls(
+            body_nodes: List[ast.stmt],
+            caller_id: str,
+            class_id: Optional[str],
+            lexical_env: Optional[Dict[str, str]] = None,
+        ) -> None:
+            active_lex: Dict[str, str] = dict(lexical_env or {})
+            # Bind any `<locals>` nested functions/classes owned directly by caller_id (not class methods)
+            if caller_id != mod_sym_id and caller_id != class_id:
+                for child_name, child_id in children_by_parent.get(caller_id, {}).items():
+                    active_lex[child_name] = child_id
 
-                for sub in ast.walk(stmt):
-                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        continue
+            seen_edges: Set[Tuple[str, int]] = set()
+
+            # Recurse into all nested classes and functions defined inside this scope (including inside if/try/with blocks)
+            for nested in _collect_nested_scope_stmts(body_nodes):
+                if isinstance(nested, ast.ClassDef):
+                    cid = scope_children.get((caller_id, nested.name)) or file_name_to_id.get((rel_path, nested.name))
+                    _walk_calls(nested.body, cid or caller_id, cid, active_lex)
+                elif isinstance(nested, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for dec in nested.decorator_list:
+                        dec_fn = dec.func if isinstance(dec, ast.Call) else dec
+                        tid, conf = _resolve_callee(dec_fn, class_id, active_lex)
+                        if tid and tid != caller_id:
+                            edge_rows.append((caller_id, tid, "symbol", "symbol", "CALLS", conf, rel_path, getattr(dec, "lineno", nested.lineno), "decorator"))
+                    if class_id and caller_id == class_id:
+                        fn_id = class_methods.get(class_id, {}).get(nested.name) or scope_children.get((caller_id, nested.name)) or caller_id
+                        _walk_calls(nested.body, fn_id, class_id, active_lex)
+                    else:
+                        fn_id = scope_children.get((caller_id, nested.name)) or file_name_to_id.get((rel_path, nested.name), caller_id)
+                        _walk_calls(nested.body, fn_id, class_id, active_lex)
+
+            # Walk non-def statements and expressions belonging to caller_id's own lexical scope
+            for stmt in body_nodes:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                for sub in _iter_shallow_scope_nodes(stmt):
                     if isinstance(sub, ast.Call):
                         ln = getattr(sub, "lineno", 1)
                         fn_str = ""
@@ -553,7 +630,6 @@ def run_python_ast_extraction(
                             fn_str = ast.unparse(sub.func)
                         except Exception:
                             pass
-                        # Dynamic import / reflection checks
                         if fn_str in ("importlib.import_module", "__import__"):
                             arg0 = ast.unparse(sub.args[0]) if sub.args else ""
                             unresolved_rows.append((
@@ -567,26 +643,33 @@ def run_python_ast_extraction(
                                 "getattr_reflection", "Dynamic attribute lookup with non-literal attribute name", "[]",
                             ))
 
-                        tid, conf = _resolve_callee(sub.func, class_id)
+                        tid, conf = _resolve_callee(sub.func, class_id, active_lex)
                         if tid and (tid, ln) not in seen_edges:
                             seen_edges.add((tid, ln))
                             edge_rows.append((caller_id, tid, "symbol", "symbol", "CALLS", conf, rel_path, ln, fn_str[:120]))
 
-                        # Callback dispatch: Thread(target=fn), asyncio.to_thread(fn, ...), loop.run_in_executor(..., fn)
                         if fn_str.endswith(("Thread", "Process")):
                             for kw in sub.keywords:
                                 if kw.arg == "target" and kw.value is not None:
-                                    cb_id, cb_conf = _resolve_callee(kw.value, class_id)
+                                    cb_id, cb_conf = _resolve_callee(kw.value, class_id, active_lex)
                                     if cb_id:
                                         edge_rows.append((caller_id, cb_id, "symbol", "symbol", "SPAWNS_BACKGROUND", cb_conf, rel_path, ln, f"{fn_str}(target=...)"))
                                     else:
                                         unresolved_rows.append((rel_path, caller_id, ln, ast.unparse(sub)[:180], "callback_dispatch", "Thread/Process target could not be resolved statically", "[]"))
-                        elif fn_str.endswith("to_thread") and sub.args:
-                            cb_id, cb_conf = _resolve_callee(sub.args[0], class_id)
+                        elif fn_str.endswith(("to_thread", "run_in_threadpool")) and sub.args:
+                            cb_id, cb_conf = _resolve_callee(sub.args[0], class_id, active_lex)
                             if cb_id:
-                                edge_rows.append((caller_id, cb_id, "symbol", "symbol", "SPAWNS_BACKGROUND", cb_conf, rel_path, ln, "asyncio.to_thread"))
+                                edge_rows.append((caller_id, cb_id, "symbol", "symbol", "SPAWNS_BACKGROUND", cb_conf, rel_path, ln, fn_str[:80]))
 
-        _walk_calls(tree.body, mod_sym_id, None)
+                    elif isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load) and sub.id in active_lex:
+                        # Local `<locals>` closure passed as callback argument, assigned to hook attribute, or returned by factory
+                        ln = getattr(sub, "lineno", 1)
+                        tid = active_lex[sub.id]
+                        if tid != caller_id and (tid, ln) not in seen_edges:
+                            seen_edges.add((tid, ln))
+                            edge_rows.append((caller_id, tid, "symbol", "symbol", "CALLS", "confirmed", rel_path, ln, f"closure_ref:{sub.id}"))
+
+        _walk_calls(tree.body, mod_sym_id, None, {})
 
     conn.executemany(
         """

@@ -27,12 +27,14 @@ def run_reachability_analysis(conn: sqlite3.Connection) -> Dict[str, int]:
 
     # Directed adjacency across CALLS, IMPORTS, INHERITS, SPAWNS_BACKGROUND
     adj: Dict[str, Set[str]] = defaultdict(set)
+    rev_adj: Dict[str, Set[str]] = defaultdict(set)
     for e in conn.execute(
         "SELECT source, target, relationship FROM edges WHERE relationship IN ('CALLS', 'IMPORTS', 'INHERITS', 'SPAWNS_BACKGROUND')"
     ):
         s, t = e["source"], e["target"]
         if s in sym_by_id and t in sym_by_id:
             adj[s].add(t)
+            rev_adj[t].add(s)
 
     # Importing a module reaches its top-level symbols, and reaching a symbol reaches its enclosing module
     for r in symbols:
@@ -88,13 +90,17 @@ def run_reachability_analysis(conn: sqlite3.Connection) -> Dict[str, int]:
         if cis_ep in mod_sym_by_file:
             prod_roots.setdefault(mod_sym_by_file[cis_ep], f"cis_cli:{cis_ep}")
 
-    # UI JS functions wired via onclick in templates
+    # UI JS functions wired via onclick in templates or IIFE initialization in template-loaded JS bundles
     onclick_handlers = {
         r["js_handler"]
-        for r in conn.execute("SELECT js_handler FROM ui_interactions WHERE js_handler != ''")
+        for r in conn.execute("SELECT js_handler FROM ui_interactions WHERE js_handler != '' AND element_kind != 'script_include'")
     }
     for r in symbols:
-        if r["kind"] == "js_function" and (r["name"] in onclick_handlers or r["file"].startswith("app/templates/")):
+        if r["kind"] == "js_function" and (
+            r["is_entrypoint"] == 1
+            or r["name"] in onclick_handlers
+            or r["file"].startswith("app/templates/")
+        ):
             prod_roots.setdefault(r["id"], f"ui_template:{r['file']}")
 
     # BFS from production roots
@@ -117,7 +123,7 @@ def run_reachability_analysis(conn: sqlite3.Connection) -> Dict[str, int]:
     # 2. BFS from Test Execution Roots (kept strictly separate from production reachability!)
     test_roots: Dict[str, str] = {}
     for r in symbols:
-        if r["file"].startswith("tests/"):
+        if r["file"].startswith(("tests/", "tools/codebase_intelligence/tests/")):
             test_roots[r["id"]] = f"test:{r['file']}"
 
     test_reached: Dict[str, str] = dict(test_roots)
@@ -140,7 +146,7 @@ def run_reachability_analysis(conn: sqlite3.Connection) -> Dict[str, int]:
     for r in symbols:
         sid = r["id"]
         fp = r["file"]
-        if fp.startswith("tests/"):
+        if fp.startswith(("tests/", "tools/codebase_intelligence/tests/")):
             status = "test_only"
             root = f"test_suite:{fp}"
         elif sid in prod_reached:
@@ -150,6 +156,12 @@ def run_reachability_analysis(conn: sqlite3.Connection) -> Dict[str, int]:
             status = "indirectly_reachable"
             root = prod_reached[r["containing_symbol"]]
         elif fp in reachable_files and r["kind"] in ("method", "async_method", "constant", "variable", "class"):
+            status = "indirectly_reachable"
+            mod_id = mod_sym_by_file.get(fp, "")
+            root = prod_reached.get(mod_id, f"module:{fp}")
+        elif "<locals>" in r["qualified_name"] and fp in reachable_files and any(
+            sym_by_id[c]["file"] in reachable_files for c in rev_adj.get(sid, ()) if c != sid
+        ):
             status = "indirectly_reachable"
             mod_id = mod_sym_by_file.get(fp, "")
             root = prod_reached.get(mod_id, f"module:{fp}")
