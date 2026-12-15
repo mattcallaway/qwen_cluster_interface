@@ -206,9 +206,25 @@ def propose_validated_dynamic_contracts(
         ver_id = str(item.get("verifier_id") or "").strip()
         if ver_id not in REGISTERED_CONTROLLER_VERIFIERS:
             return {"valid": False, "error_class": "unregistered_verifier", "reason": f"Unregistered verifier '{ver_id}'."}
-        deps = [str(d).strip() for d in (item.get("depends_on_task_keys") or []) if str(d).strip()]
+        raw_deps = item.get("depends_on_task_keys")
+        if isinstance(raw_deps, str):
+            deps = [raw_deps.strip()] if raw_deps.strip() else []
+        elif isinstance(raw_deps, list):
+            deps = [str(d).strip() for d in raw_deps if str(d).strip()]
+        else:
+            deps = []
         deps_map[tkey] = deps
-        val_args = dict(item.get("validated_arguments") or {})
+        raw_va = item.get("validated_arguments")
+        if raw_va is None or raw_va == []:
+            val_args = {}
+        elif isinstance(raw_va, dict):
+            val_args = dict(raw_va)
+        else:
+            return {
+                "valid": False,
+                "error_class": "invalid_validated_arguments_type",
+                "reason": f"Contract '{tkey}' validated_arguments must be a JSON object.",
+            }
         val_args["action_origin"] = "model_proposal"
         sanitized_specs.append({
             "task_key": tkey,
@@ -302,6 +318,443 @@ def attempt_adaptive_dynamic_planning(
         if dyn_res.get("valid"):
             return dyn_res["contracts"]
     return None
+
+
+def validate_and_apply_mid_project_replan(
+    project_id: str,
+    *,
+    raw_plan_json: str,
+    run_id: Optional[str] = None,
+    ledger: Any = None,
+) -> Dict[str, Any]:
+    """Validate and atomically apply a bounded mid-project replan while preserving unaffected `verified` work (DELIB-021 / Phase 10).
+
+    Safety & Integrity Invariants:
+    1. Already-`verified` contracts (`status == 'verified'`) are IMMUTABLE: any proposal attempting to
+       overwrite or modify a verified `task_key` is rejected (`cannot_overwrite_verified_contract`).
+    2. Zero authority-escalation keys (`FORBIDDEN_PROPOSAL_AUTHORITY_KEYS`).
+    3. Every `selected_tool` must exist in `GLOBAL_TOOL_CATALOGUE` and every `verifier_id` in
+       `REGISTERED_CONTROLLER_VERIFIERS`.
+    4. Combined active contract DAG (`verified_contracts + replanned_contracts`) must contain `<= 8` active
+       contracts, resolve all `depends_on_task_keys`, and be strictly acyclic (`task_graph.detect_cycle`).
+    5. Blocked/unverified contracts explicitly superseded by the replan are marked `'cancelled'` with
+       `stale_reason='superseded_by_adaptive_replan:<reason>'` (preserving audit history), and unverified
+       downstream dependents are marked `'stale'` for clean revision rebinding.
+    """
+    import json
+    import re
+    from app.database import db_transaction
+    from app.services.orchestration import task_graph, working_memory as wm
+    from app.services.orchestration.action_validation import FORBIDDEN_PROPOSAL_AUTHORITY_KEYS
+    from app.services.orchestration.common import now_iso
+    from app.services.orchestration.repair_policy import strip_private_chain_of_thought
+    from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
+
+    if wm.is_project_dispatch_stopped(project_id):
+        return {"valid": False, "error_class": "dispatch_stopped", "reason": "Project dispatch is stopped."}
+
+    cleaned = strip_private_chain_of_thought(raw_plan_json)
+    fence_m = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.I)
+    if fence_m:
+        cleaned = fence_m.group(1).strip()
+
+    try:
+        parsed = json.loads(cleaned)
+    except ValueError as exc:
+        return {"valid": False, "error_class": "malformed_replan_json", "reason": str(exc)}
+
+    if isinstance(parsed, dict):
+        nodes = parsed.get("add_or_replace_contracts") or parsed.get("contracts")
+        supersede_keys = [str(k).strip() for k in (parsed.get("supersede_blocked_task_keys") or []) if str(k).strip()]
+        replan_rationale = str(parsed.get("rationale") or "Adaptive mid-project replan")[:240]
+    elif isinstance(parsed, list):
+        nodes = parsed
+        supersede_keys = []
+        replan_rationale = "Adaptive mid-project replan"
+    else:
+        nodes = None
+        supersede_keys = []
+        replan_rationale = ""
+
+    if not isinstance(nodes, list) or not (1 <= len(nodes) <= 4):
+        return {
+            "valid": False,
+            "error_class": "invalid_replan_shape",
+            "reason": "Mid-project replan must propose 1 to 4 contract objects.",
+        }
+
+    existing_tcs = wm.list_task_contracts(project_id)
+    by_key = {str(tc["task_key"]): tc for tc in existing_tcs}
+    verified_keys = {str(tc["task_key"]) for tc in existing_tcs if tc.get("status") == "verified"}
+    verified_tool_verifier_pairs = {
+        (str(tc.get("selected_tool") or ""), str(tc.get("verifier_id") or ""))
+        for tc in existing_tcs
+        if tc.get("status") == "verified"
+    }
+    blocked_keys = {str(tc["task_key"]) for tc in existing_tcs if tc.get("status") in ("blocked", "failed")}
+
+    if not supersede_keys:
+        supersede_keys = sorted(blocked_keys)
+    for sk in supersede_keys:
+        if sk in verified_keys:
+            return {
+                "valid": False,
+                "error_class": "cannot_supersede_verified_contract",
+                "reason": f"Cannot supersede already-verified contract '{sk}'.",
+            }
+        if sk not in by_key:
+            return {
+                "valid": False,
+                "error_class": "unknown_superseded_contract",
+                "reason": f"Superseded task_key '{sk}' does not exist in project.",
+            }
+
+    proposed_specs: List[Dict[str, Any]] = []
+    proposed_keys: set[str] = set()
+    for idx, item in enumerate(nodes):
+        if not isinstance(item, dict):
+            return {"valid": False, "error_class": "invalid_contract_item", "reason": f"Entry {idx} is not an object."}
+        forbidden = sorted(set(item.keys()) & FORBIDDEN_PROPOSAL_AUTHORITY_KEYS)
+        if forbidden:
+            return {
+                "valid": False,
+                "error_class": "authority_escalation_rejected",
+                "reason": f"Replan contract contains forbidden authority keys: {forbidden}",
+            }
+        tkey = str(item.get("task_key") or "").strip()
+        if not task_graph.KEY_RE.match(tkey) or tkey in proposed_keys:
+            return {"valid": False, "error_class": "invalid_or_duplicate_task_key", "reason": f"Invalid task_key '{tkey}'."}
+        if tkey in verified_keys:
+            return {
+                "valid": False,
+                "error_class": "cannot_overwrite_verified_contract",
+                "reason": f"Replan attempted to overwrite already-verified contract '{tkey}'.",
+            }
+        tool_id = str(item.get("selected_tool") or "").strip()
+        tool_spec = tool_catalogue.GLOBAL_TOOL_CATALOGUE.get_tool(tool_id)
+        if tool_spec is None:
+            return {"valid": False, "error_class": "unregistered_tool", "reason": f"Unregistered tool '{tool_id}'."}
+        ver_id = str(item.get("verifier_id") or "").strip()
+        if ver_id not in REGISTERED_CONTROLLER_VERIFIERS:
+            return {"valid": False, "error_class": "unregistered_verifier", "reason": f"Unregistered verifier '{ver_id}'."}
+        raw_deps = item.get("depends_on_task_keys")
+        if isinstance(raw_deps, str):
+            deps = [raw_deps.strip()] if raw_deps.strip() else []
+        elif isinstance(raw_deps, list):
+            deps = [str(d).strip() for d in raw_deps if str(d).strip()]
+        else:
+            deps = []
+        raw_va = item.get("validated_arguments")
+        if raw_va is None or raw_va == []:
+            val_args = {}
+        elif isinstance(raw_va, dict):
+            val_args = dict(raw_va)
+        else:
+            return {
+                "valid": False,
+                "error_class": "invalid_validated_arguments_type",
+                "reason": f"Replan contract '{tkey}' validated_arguments must be a JSON object.",
+            }
+        val_args["action_origin"] = "model_proposal"
+        if len(val_args) <= 1 and (tool_id, ver_id) in verified_tool_verifier_pairs:
+            return {
+                "valid": False,
+                "error_class": "duplicate_already_verified_capability",
+                "reason": f"Replan contract '{tkey}' redundantly repeats already-verified ({tool_id}, {ver_id}).",
+            }
+        perm_effects = list(dict.fromkeys(["read_only", "write_project_artifact", *list(tool_spec.required_effects)]))
+        if ver_id in ("verifier:grounded_recommendation_memo_v1", "verifier:protected_repo_bugfix_v1") and "worker_inference" not in perm_effects:
+            perm_effects.append("worker_inference")
+        proposed_keys.add(tkey)
+        proposed_specs.append({
+            "task_key": tkey,
+            "purpose": str(item.get("purpose") or tkey)[:400],
+            "expected_output": str(item.get("expected_output") or f"{tkey}.json")[:140],
+            "depends_on_task_keys": deps,
+            "selected_tool": tool_id,
+            "validated_arguments": val_args,
+            "verifier_id": ver_id,
+            "permitted_effects": perm_effects,
+        })
+
+    # Construct combined active DAG (`existing_non_superseded + proposed_specs`) and verify bounds & acyclicity
+    superseded_only = set(supersede_keys) - proposed_keys
+    combined_deps: Dict[str, List[str]] = {}
+    for tc in existing_tcs:
+        tk = str(tc["task_key"])
+        if tk in superseded_only or tk in proposed_keys:
+            continue
+        if tc.get("status") == "cancelled":
+            continue
+        combined_deps[tk] = [str(d) for d in (tc.get("depends_on_task_keys") or []) if str(d) not in superseded_only]
+    for spec in proposed_specs:
+        combined_deps[spec["task_key"]] = list(spec["depends_on_task_keys"])
+
+    if len(combined_deps) > 8:
+        return {
+            "valid": False,
+            "error_class": "replan_exceeds_contract_limit",
+            "reason": f"Combined active contract count ({len(combined_deps)}) exceeds limit of 8.",
+        }
+    for tk, deps in combined_deps.items():
+        for dep in deps:
+            if dep not in combined_deps:
+                return {
+                    "valid": False,
+                    "error_class": "unknown_dependency",
+                    "reason": f"Contract '{tk}' depends on unknown or superseded '{dep}'.",
+                }
+    cycle = task_graph.detect_cycle(combined_deps)
+    if cycle:
+        return {"valid": False, "error_class": "cyclic_contract_dag", "reason": f"Cycle detected in replan: {cycle}"}
+
+    eff_ledger = ledger or intake_mod.load_durable_requirement_ledger(project_id)
+    all_active_req_ids = [r.req_id for r in eff_ledger.items if r.status == "active"]
+
+    # Apply selectively: mark superseded unverified contracts cancelled, mark affected unverified dependents stale,
+    # register new/replacement contracts, and leave all verified contracts untouched!
+    now = now_iso()
+    stale_dependents: List[str] = []
+    if superseded_only:
+        with db_transaction() as c:
+            for sk in sorted(superseded_only):
+                c.execute(
+                    """UPDATE project_task_contracts
+                          SET status = 'cancelled',
+                              stale_reason = ?,
+                              updated_at = ?
+                        WHERE project_id = ? AND task_key = ? AND status != 'verified'""",
+                    (f"superseded_by_adaptive_replan:{replan_rationale}", now, project_id, sk),
+                )
+            # Mark any unverified contract that depended on a superseded/replaced key as stale and rewire if needed
+            for tc in existing_tcs:
+                tk = str(tc["task_key"])
+                if tk in verified_keys or tk in superseded_only or tk in proposed_keys or tc.get("status") == "cancelled":
+                    continue
+                old_deps = list(tc.get("depends_on_task_keys") or [])
+                if any(d in (superseded_only | proposed_keys) for d in old_deps):
+                    new_deps = [d for d in old_deps if d not in superseded_only]
+                    c.execute(
+                        """UPDATE project_task_contracts
+                              SET status = 'stale',
+                                  depends_on_task_keys_json = ?,
+                                  stale_reason = 'Upstream contract replanned',
+                                  updated_at = ?
+                            WHERE project_id = ? AND task_key = ? AND status != 'verified'""",
+                        (json.dumps(new_deps), now, project_id, tk),
+                    )
+                    stale_dependents.append(tk)
+        wm.GLOBAL_WORKING_SET_CACHE.evict_project(project_id)
+
+    for spec in proposed_specs:
+        wm.register_task_contract(
+            project_id,
+            run_id=run_id,
+            task_key=spec["task_key"],
+            purpose=spec["purpose"],
+            expected_output=spec["expected_output"],
+            bound_requirement_revision=eff_ledger.revision_number,
+            bound_requirement_ids=all_active_req_ids,
+            depends_on_task_keys=spec["depends_on_task_keys"],
+            acceptance_checks=["verified_by_registered_controller_verifier"],
+            selected_tool=spec["selected_tool"],
+            validated_arguments=spec["validated_arguments"],
+            expected_observation="verified_replan_step",
+            verification_method="independent_acceptance_verifier",
+            verifier_id=spec["verifier_id"],
+            authority_scope="controller_validated",
+            permitted_effects=spec["permitted_effects"],
+            status="ready",
+        )
+
+    wm.record_epistemic_item(
+        project_id,
+        epistemic_category="model_proposal",
+        statement=(
+            f"Applied validated mid-project adaptive replan: added/replaced {[s['task_key'] for s in proposed_specs]}, "
+            f"superseded {sorted(superseded_only)}, preserved verified {sorted(verified_keys)}."
+        ),
+        verification_status="observed",
+        run_id=run_id,
+        qualifiers={
+            "replan_rationale": replan_rationale,
+            "added_or_replaced_keys": [s["task_key"] for s in proposed_specs],
+            "superseded_keys": sorted(superseded_only),
+            "preserved_verified_keys": sorted(verified_keys),
+            "stale_dependents": stale_dependents,
+        },
+    )
+    wm.create_working_checkpoint(
+        project_id,
+        boundary_type="task_boundary",
+        next_action={"action": "execute_adaptive_replan", "added_tasks": [s["task_key"] for s in proposed_specs]},
+        delta_summary={
+            "adaptive_replan": True,
+            "added_or_replaced_keys": [s["task_key"] for s in proposed_specs],
+            "superseded_keys": sorted(superseded_only),
+            "preserved_verified_keys": sorted(verified_keys),
+        },
+        created_by="orchestrator",
+    )
+    return {
+        "valid": True,
+        "added_or_replaced_keys": [s["task_key"] for s in proposed_specs],
+        "superseded_keys": sorted(superseded_only),
+        "preserved_verified_keys": sorted(verified_keys),
+        "stale_dependents": stale_dependents,
+        "rationale": replan_rationale,
+        "contracts": wm.list_task_contracts(project_id),
+    }
+
+
+def attempt_adaptive_mid_project_replan(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    ledger: Any,
+    domain_inputs: Dict[str, Any],
+    preferred_model: str,
+    worker_poll_step: Optional[Any],
+    worker_inference_fn: Any,
+    native_leases: List[str],
+    procedural_guidance: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Propose and validate a bounded mid-project replan when an active workflow hits an unexpected blocker (DELIB-021 / Phase 10)."""
+    from app.services.orchestration import context_manager, telemetry, working_memory as wm
+    from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
+
+    if wm.is_project_dispatch_stopped(project_id):
+        return {"replanned": False, "reason": "dispatch_stopped"}
+    if eff_run_id:
+        budget_ok, budget_reason = telemetry.check_budget(eff_run_id, will_add_task=True, will_add_inference=True)
+        if not budget_ok:
+            return {"replanned": False, "reason": f"budget_exhausted:{budget_reason}"}
+
+    existing_tcs = wm.list_task_contracts(project_id)
+    verified_summary = [
+        {
+            "task_key": tc["task_key"],
+            "selected_tool": tc["selected_tool"],
+            "verifier_id": tc["verifier_id"],
+            "status": "verified_immutable",
+        }
+        for tc in existing_tcs
+        if tc.get("status") == "verified"
+    ]
+    blocked_summary = [
+        {
+            "task_key": tc["task_key"],
+            "selected_tool": tc["selected_tool"],
+            "verifier_id": tc["verifier_id"],
+            "status": tc["status"],
+            "blockers": tc.get("blocker_conditions") or [],
+            "depends_on_task_keys": tc.get("depends_on_task_keys") or [],
+        }
+        for tc in existing_tcs
+        if tc.get("status") in ("blocked", "failed")
+    ]
+    if not blocked_summary:
+        return {"replanned": False, "reason": "no_blocked_contracts"}
+
+    available_evidence_summary = {
+        "has_quotes": bool(domain_inputs.get("quotes")),
+        "has_dataset_rows": bool(domain_inputs.get("dataset_rows")),
+        "has_financial_ledger": bool(domain_inputs.get("financial_ledger")),
+        "has_workspace_path": bool(domain_inputs.get("workspace_path")),
+        "has_web_app_bundle": bool(domain_inputs.get("web_app_bundle")),
+        "has_research_queries": bool(domain_inputs.get("research_queries")),
+    }
+    allowed_tools = [t["tool_id"] for t in tool_catalogue.GLOBAL_TOOL_CATALOGUE.list_tools()]
+    allowed_verifiers = sorted(k for k in REGISTERED_CONTROLLER_VERIFIERS.keys() if not k.startswith("verifier:work_"))
+
+    registered_tool_verifier_catalog = [
+        {"selected_tool": "resolve_quote_revisions", "verifier_id": "verifier:quote_reconciliation_v1", "requires_input": "has_quotes"},
+        {"selected_tool": "compare_options_against_constraints", "verifier_id": "verifier:option_constraint_comparison_v1", "requires_input": "has_quotes", "requires_upstream_verifier": "verifier:quote_reconciliation_v1"},
+        {"selected_tool": "create_or_revise_artifact", "verifier_id": "verifier:grounded_recommendation_memo_v1", "requires_input": "has_quotes", "requires_upstream_verifier": "verifier:option_constraint_comparison_v1"},
+        {"selected_tool": "analyze_structured_dataset", "verifier_id": "verifier:structured_data_analysis_v1", "requires_input": "has_dataset_rows"},
+        {"selected_tool": "decimal_calculate_and_reconcile", "verifier_id": "verifier:financial_reconciliation_v1", "requires_input": "has_financial_ledger"},
+        {"selected_tool": "verify_web_application_behavior", "verifier_id": "verifier:web_app_verification_v1", "requires_input": "has_web_app_bundle"},
+        {"selected_tool": "search_and_retrieve_sources", "verifier_id": "verifier:research_synthesis_v1", "requires_input": "has_research_queries"},
+        {"selected_tool": "inspect_repository_workspace", "verifier_id": "verifier:repo_inspection_and_reproduction_v1", "requires_input": "has_workspace_path"},
+        {"selected_tool": "apply_and_verify_repository_patch", "verifier_id": "verifier:protected_repo_bugfix_v1", "requires_input": "has_workspace_path", "requires_upstream_verifier": "verifier:repo_inspection_and_reproduction_v1"},
+        {"selected_tool": "create_or_revise_artifact", "verifier_id": "verifier:repo_change_summary_v1", "requires_input": "has_workspace_path", "requires_upstream_verifier": "verifier:protected_repo_bugfix_v1"},
+    ]
+
+    verified_pairs_for_prompt = {
+        (str(v["selected_tool"]), str(v["verifier_id"]))
+        for v in verified_summary
+    }
+    eligible_unexecuted_catalog = [
+        entry
+        for entry in registered_tool_verifier_catalog
+        if bool(available_evidence_summary.get(str(entry.get("requires_input") or ""), False))
+        and (entry["selected_tool"], entry["verifier_id"]) not in verified_pairs_for_prompt
+    ]
+
+    replan_inputs: Dict[str, Any] = {
+        "verified_immutable_contracts": verified_summary,
+        "blocked_contracts_requiring_replan": blocked_summary,
+        "available_evidence_summary": available_evidence_summary,
+        "eligible_unexecuted_tool_verifier_options": eligible_unexecuted_catalog or registered_tool_verifier_catalog,
+    }
+    if isinstance(procedural_guidance, dict) and procedural_guidance.get("enabled"):
+        if procedural_guidance.get("verified_strategy_examples"):
+            replan_inputs["verified_strategy_examples"] = procedural_guidance["verified_strategy_examples"]
+
+    replan_prompt = context_manager.build_inference_prompt(
+        instruction=(
+            "An active project encountered a blocked task contract. Propose a bounded JSON object "
+            "`{\"rationale\": \"...\", \"supersede_blocked_task_keys\": [\"...\"], \"add_or_replace_contracts\": ["
+            "{\"task_key\": \"t2_replan_step\", \"purpose\": \"...\", \"expected_output\": \"out.json\", "
+            "\"depends_on_task_keys\": [\"...\"], \"selected_tool\": \"...\", \"validated_arguments\": {}, \"verifier_id\": \"...\"}]}` "
+            "containing 1 to 4 replacement contracts chosen ONLY from `eligible_unexecuted_tool_verifier_options` in `<evidence_data>`. "
+            "Set `validated_arguments` to `{}`. NEVER overwrite any `task_key` in `verified_immutable_contracts`; depend on them via `depends_on_task_keys`."
+        ),
+        inputs=replan_inputs,
+        user_constraints=[it.text for it in ledger.items if it.status == "active"],
+    )
+    inf_replan = worker_inference_fn(
+        project_id=project_id,
+        run_id=eff_run_id,
+        orch_task_id=None,
+        purpose="plan_repair",
+        prompt=replan_prompt,
+        role="planning",
+        preferred_model=preferred_model,
+        max_tokens=512,
+        worker_poll_step=worker_poll_step,
+    )
+    if inf_replan.get("lease_id"):
+        native_leases.append(inf_replan["lease_id"])
+    if inf_replan.get("status") != "completed" or not inf_replan.get("response"):
+        return {
+            "replanned": False,
+            "reason": f"worker_unavailable_or_incomplete:{inf_replan.get('status')}",
+            "lease_id": inf_replan.get("lease_id"),
+        }
+
+    applied = validate_and_apply_mid_project_replan(
+        project_id,
+        raw_plan_json=str(inf_replan["response"]),
+        run_id=eff_run_id,
+        ledger=ledger,
+    )
+    if not applied.get("valid"):
+        return {
+            "replanned": False,
+            "reason": f"{applied.get('error_class')}:{applied.get('reason')}",
+            "lease_id": inf_replan.get("lease_id"),
+        }
+    return {
+        "replanned": True,
+        "lease_id": inf_replan.get("lease_id"),
+        "model": inf_replan.get("model"),
+        "added_or_replaced_keys": applied["added_or_replaced_keys"],
+        "superseded_keys": applied["superseded_keys"],
+        "preserved_verified_keys": applied["preserved_verified_keys"],
+        "stale_dependents": applied["stale_dependents"],
+        "rationale": applied["rationale"],
+    }
 
 
 def select_contract_with_optional_model_override(

@@ -1009,7 +1009,16 @@ def verify_project_task_integration(project_id: str) -> Dict[str, Any]:
             # Check cross-task output compatibility on shared interface keys
             out_sum = tc.get("output_summary") or {}
             for k, val in out_sum.items():
-                if k in ("status", "notes", "timestamp", "decision_summary", "lease_id", "producing_actor"):
+                if k in (
+                    "status",
+                    "notes",
+                    "timestamp",
+                    "decision_summary",
+                    "lease_id",
+                    "producing_actor",
+                    "producing_model",
+                    "requested_model",
+                ):
                     continue
                 if k in interface_values:
                     prev_task, prev_val = interface_values[k]

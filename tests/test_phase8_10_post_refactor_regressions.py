@@ -1227,3 +1227,276 @@ class TestL3ProceduralApplicationAndComparativeTrials:
         assert r_comp_out["procedure_learning_telemetry"]["outcome_verified"] is True
 
 
+# ============================================================================
+# P10 (DELIB-021) — Controlled Mid-Project Adaptive Replanning & Safety Gates
+# ============================================================================
+
+
+class TestPhase10ControlledMidProjectReplanning:
+    def test_p10_production_defaults_remain_unchanged(self) -> None:
+        import inspect
+
+        sig = inspect.signature(dl.advance_deliberate_project)
+        assert sig.parameters["enable_adaptive_planning"].default is False
+        assert sig.parameters["enable_model_action_selection"].default is False
+        assert sig.parameters["enable_procedure_learning"].default is True
+
+    def test_p10_mid_project_replan_default_vs_adaptive_preserves_verified_work_and_enforces_fallbacks(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        dataset_rows = [{"station": "S1", "load_kw": "125.00"}, {"station": "S2", "load_kw": "175.00"}]
+        contingency_quotes = [
+            {"supplier_id": "SUP-GRID-A", "revision": 2, "unit_price": "48.00", "delivery_days": 4, "effective_date": "2026-05-01"},
+            {"supplier_id": "SUP-GRID-B", "revision": 1, "unit_price": "61.00", "delivery_days": 6, "effective_date": "2026-05-01"},
+        ]
+
+        def _setup_active_two_stage_project(label: str) -> tuple[str, str]:
+            pid, rid = _new_project(
+                f"Audit substation load dataset and complete contingency procurement verification ({label}).",
+                ["Maximum total budget ceiling: $800.00"],
+            )
+            # Note: financial_ledger is intentionally absent (unexpected mid-project feed outage),
+            # while dataset_rows AND contingency_quotes are available in working memory!
+            dl.record_project_domain_inputs(
+                pid,
+                dataset_rows=dataset_rows,
+                group_by="station",
+                value_field="load_kw",
+                quotes_data=contingency_quotes,
+            )
+            dl.ensure_deliberate_task_contracts(
+                pid,
+                run_id=rid,
+                explicit_contracts=[
+                    {
+                        "task_key": "t1_dataset_baseline",
+                        "expected_output": "substation_load_summary.json",
+                        "selected_tool": "analyze_structured_dataset",
+                        "verifier_id": "verifier:structured_data_analysis_v1",
+                        "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "t2_missing_ledger_path",
+                        "depends_on_task_keys": ["t1_dataset_baseline"],
+                        "expected_output": "ledger_reconcile.json",
+                        "selected_tool": "decimal_calculate_and_reconcile",
+                        "verifier_id": "verifier:financial_reconciliation_v1",
+                        "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                    },
+                ],
+            )
+            return pid, rid
+
+        # 1. Production Default (`enable_adaptive_planning=False`): verifies Stage 1, halts honestly on Stage 2 blocker!
+        p_def, _ = _setup_active_two_stage_project("default_mode")
+        r_def = dl.advance_deliberate_project(p_def, use_live_worker=True, max_steps=6)
+        assert r_def["final_cycle_phase"] == "blocked"
+        assert r_def["establishes_protected_acceptance"] is False
+        assert r_def["adaptive_replan_events"] == []
+        assert wm.get_task_contract(p_def, "t1_dataset_baseline")["status"] == "verified"
+        assert wm.get_task_contract(p_def, "t2_missing_ledger_path")["status"] == "blocked"
+
+        # 2. Opt-In Adaptive (`enable_adaptive_planning=True`):
+        #    Stage 1 verifies first -> Stage 2 blocks -> mid-project replan supersedes `t2_missing_ledger_path`
+        #    with registered quote-evaluation DAG depending on `t1_dataset_baseline` -> preserves `t1_dataset_baseline`
+        #    without re-execution and completes with independent verification!
+        valid_replan_json = json.dumps({
+            "rationale": "Upstream grant financial_ledger unavailable; switch to contingency supplier quote evaluation using available quotes.",
+            "supersede_blocked_task_keys": ["t2_missing_ledger_path"],
+            "add_or_replace_contracts": [
+                {
+                    "task_key": "t2_replan_reconcile_quotes",
+                    "purpose": "Reconcile contingency supplier quote revisions",
+                    "expected_output": "contingency_quotes.json",
+                    "depends_on_task_keys": ["t1_dataset_baseline"],
+                    "selected_tool": "resolve_quote_revisions",
+                    "verifier_id": "verifier:quote_reconciliation_v1",
+                },
+                {
+                    "task_key": "t3_replan_compare_options",
+                    "purpose": "Compare contingency supplier options against budget ceiling",
+                    "expected_output": "contingency_comparison.json",
+                    "depends_on_task_keys": ["t2_replan_reconcile_quotes"],
+                    "selected_tool": "compare_options_against_constraints",
+                    "verifier_id": "verifier:option_constraint_comparison_v1",
+                },
+                {
+                    "task_key": "t4_replan_recommendation_memo",
+                    "purpose": "Publish grounded contingency recommendation memo",
+                    "expected_output": "supplier_recommendation.md",
+                    "depends_on_task_keys": ["t3_replan_compare_options"],
+                    "selected_tool": "create_or_revise_artifact",
+                    "verifier_id": "verifier:grounded_recommendation_memo_v1",
+                },
+            ],
+        })
+
+        def _make_p10_worker(plan_response: str, *, fail_timeout: bool = False):
+            def _worker(**kw: Any) -> Dict[str, Any]:
+                purpose = str(kw.get("purpose") or "")
+                pid_w = str(kw.get("project_id") or "")
+                run_w = kw.get("run_id")
+                if fail_timeout and purpose == "plan_repair":
+                    return {"status": "timeout", "error_class": "model_timeout", "lease_id": None}
+                resp = (
+                    plan_response
+                    if purpose == "plan_repair"
+                    else "We recommend SUP-GRID-A (Revision 2) at a total cost of $480.00 (4 days), outperforming SUP-GRID-B ($610.00, 6 days)."
+                )
+                lid = f"lease_p10_{uuid.uuid4().hex[:10]}"
+                tid = f"task_p10_{uuid.uuid4().hex[:10]}"
+                idem = f"idem_p10_{uuid.uuid4().hex[:10]}"
+                exec_id = f"exec_p10_{uuid.uuid4().hex[:10]}"
+                mreq_id = f"mreq_p10_{uuid.uuid4().hex[:10]}"
+                ts = now_iso()
+                with db_transaction() as c:
+                    c.execute(
+                        "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-sim', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                        (ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, result_data_json, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-sim', ?, ?, ?, ?, ?)",
+                        (tid, idem, pid_w, json.dumps({"model": "qwen2.5:3b"}), ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO model_inference_requests (id, run_id, purpose, node_id, model, task_id, status, prompt_chars, prompt_tokens, gen_tokens, latency_s, response_text, created_at, completed_at) VALUES (?, ?, 'plan_repair', 'node-sim', 'qwen2.5:3b', ?, 'completed', 240, 120, 95, 0.4, ?, ?, ?)",
+                        (mreq_id, run_w, tid, resp, ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-sim', ?, 'completed', ?, ?, ?, ?, ?)",
+                        (lid, tid, idem, ts, ts, ts, ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, result_payload_json, created_at) VALUES (?, ?, ?, 'node-sim', ?, 'success', 0, ?, ?, 0.4, ?, ?)",
+                        (exec_id, tid, lid, idem, ts, ts, json.dumps({"model": "qwen2.5:3b"}), ts),
+                    )
+                return {
+                    "status": "completed",
+                    "response": resp,
+                    "lease_id": lid,
+                    "task_id": tid,
+                    "execution_id": exec_id,
+                    "idempotency_key": idem,
+                    "model": "qwen2.5:3b",
+                    "gen_tokens": 95,
+                    "prompt_tokens": 120,
+                    "truncated": False,
+                }
+            return _worker
+
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _make_p10_worker(valid_replan_json))
+        p_adp, _ = _setup_active_two_stage_project("adaptive_mode")
+        # Step 1 alone verifies `t1_dataset_baseline` so we can snapshot its exact revision & cryptographic receipt signature!
+        r_step1 = dl.advance_deliberate_project(p_adp, use_live_worker=True, max_steps=1, enable_adaptive_planning=True)
+        assert r_step1["final_cycle_phase"] == "execute"
+        t1_snap_before = wm.get_task_contract(p_adp, "t1_dataset_baseline")
+        assert t1_snap_before["status"] == "verified"
+        t1_rev_before = t1_snap_before["contract_revision"]
+        t1_sig_before = t1_snap_before["verification_receipt"]["signature"]
+
+        # Resume active project: hits `t2_missing_ledger_path` blocker, replans mid-flight, preserves `t1_dataset_baseline`, and completes!
+        r_adp = dl.advance_deliberate_project(p_adp, use_live_worker=True, max_steps=6, enable_adaptive_planning=True)
+        assert r_adp["final_cycle_phase"] == "completed"
+        assert r_adp["verification_scope"] == "verified_for_scope"
+        assert r_adp["establishes_protected_acceptance"] is True
+        assert len(r_adp["adaptive_replan_events"]) == 1
+        assert r_adp["adaptive_replan_events"][0]["replanned"] is True
+        assert r_adp["adaptive_replan_events"][0]["preserved_verified_keys"] == ["t1_dataset_baseline"]
+        assert "t1_dataset_baseline" not in [s.get("task_key") for s in r_adp["steps_executed"]]
+
+        t1_snap_after = wm.get_task_contract(p_adp, "t1_dataset_baseline")
+        assert t1_snap_after["status"] == "verified"
+        assert t1_snap_after["contract_revision"] == t1_rev_before
+        assert t1_snap_after["verification_receipt"]["signature"] == t1_sig_before
+
+        # 3. Safety gates & deterministic fallback when replan is hostile, invalid, or model times out!
+        hostile_cases = [
+            (
+                "overwrite_verified",
+                json.dumps({
+                    "supersede_blocked_task_keys": ["t2_missing_ledger_path"],
+                    "add_or_replace_contracts": [{
+                        "task_key": "t1_dataset_baseline",
+                        "selected_tool": "analyze_structured_dataset",
+                        "verifier_id": "verifier:structured_data_analysis_v1",
+                    }],
+                }),
+                False,
+                "cannot_overwrite_verified_contract",
+            ),
+            (
+                "authority_escalation",
+                json.dumps({
+                    "supersede_blocked_task_keys": ["t2_missing_ledger_path"],
+                    "add_or_replace_contracts": [{
+                        "task_key": "t2_evil",
+                        "selected_tool": "resolve_quote_revisions",
+                        "verifier_id": "verifier:quote_reconciliation_v1",
+                        "verified": True,
+                    }],
+                }),
+                False,
+                "authority_escalation_rejected",
+            ),
+            (
+                "unregistered_tool",
+                json.dumps({
+                    "supersede_blocked_task_keys": ["t2_missing_ledger_path"],
+                    "add_or_replace_contracts": [{
+                        "task_key": "t2_shell",
+                        "selected_tool": "arbitrary_host_shell",
+                        "verifier_id": "verifier:quote_reconciliation_v1",
+                    }],
+                }),
+                False,
+                "unregistered_tool",
+            ),
+            (
+                "duplicate_already_verified",
+                json.dumps({
+                    "supersede_blocked_task_keys": ["t2_missing_ledger_path"],
+                    "add_or_replace_contracts": [{
+                        "task_key": "t2_dup_dataset",
+                        "selected_tool": "analyze_structured_dataset",
+                        "verifier_id": "verifier:structured_data_analysis_v1",
+                    }],
+                }),
+                False,
+                "duplicate_already_verified_capability",
+            ),
+            (
+                "malformed_validated_arguments_type",
+                json.dumps({
+                    "supersede_blocked_task_keys": ["t2_missing_ledger_path"],
+                    "add_or_replace_contracts": [{
+                        "task_key": "t2_bad_va",
+                        "selected_tool": "resolve_quote_revisions",
+                        "verifier_id": "verifier:quote_reconciliation_v1",
+                        "validated_arguments": "not-a-dict",
+                    }],
+                }),
+                False,
+                "invalid_validated_arguments_type",
+            ),
+            ("worker_timeout", "{}", True, "worker_unavailable_or_incomplete"),
+        ]
+        for label, bad_plan, timeout_flag, expected_reason in hostile_cases:
+            monkeypatch.setattr(
+                dl,
+                "execute_native_worker_inference",
+                _make_p10_worker(bad_plan, fail_timeout=timeout_flag),
+            )
+            p_bad, _ = _setup_active_two_stage_project(f"fallback_{label}")
+            r_bad = dl.advance_deliberate_project(p_bad, use_live_worker=True, max_steps=5, enable_adaptive_planning=True)
+            assert r_bad["final_cycle_phase"] == "blocked"
+            assert r_bad["establishes_protected_acceptance"] is False
+            assert len(r_bad["adaptive_replan_events"]) == 1
+            assert r_bad["adaptive_replan_events"][0]["replanned"] is False
+            assert expected_reason in r_bad["adaptive_replan_events"][0]["reason"]
+            assert wm.get_task_contract(p_bad, "t1_dataset_baseline")["status"] == "verified"
+
+
+

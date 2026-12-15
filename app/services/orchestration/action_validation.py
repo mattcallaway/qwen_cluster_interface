@@ -229,9 +229,21 @@ def validate_proposed_action(
             "reason": "Proposed action 'arguments' must be a JSON object/dict.",
         }
 
-    is_template_proposal = (
-        str(proposed_action.get("action_origin") or "") in ("template", "caller_supplied_contract")
-        and len(raw_args) == 0
+    _DOMAIN_INPUT_BOUND_TOOLS = {
+        "resolve_quote_revisions",
+        "compare_options_against_constraints",
+        "create_or_revise_artifact",
+        "analyze_structured_dataset",
+        "decimal_calculate_and_reconcile",
+        "search_and_retrieve_sources",
+        "verify_web_application_behavior",
+        "inspect_repository_workspace",
+        "apply_and_verify_repository_patch",
+    }
+    origin_str = str(proposed_action.get("action_origin") or "")
+    is_template_proposal = len(raw_args) == 0 and (
+        origin_str in ("template", "caller_supplied_contract")
+        or (origin_str == "model_proposal" and tool_id in _DOMAIN_INPUT_BOUND_TOOLS)
     )
     schema_chk = tool_catalogue.GLOBAL_TOOL_CATALOGUE.validate_tool_arguments(
         tool_id,

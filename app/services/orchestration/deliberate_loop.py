@@ -93,6 +93,7 @@ from app.services.orchestration.repair_policy import (
 )
 from app.services.orchestration.task_selection import (
     attempt_adaptive_dynamic_planning,
+    attempt_adaptive_mid_project_replan,
     ensure_deliberate_task_contracts,
     finalize_tool_selection_stats,
     list_eligible_runnable_contracts,
@@ -101,6 +102,7 @@ from app.services.orchestration.task_selection import (
     score_eligible_contract,
     select_contract_with_optional_model_override,
     select_next_runnable_contract,
+    validate_and_apply_mid_project_replan,
 )
 from app.services.orchestration.verifiers import (
     REGISTERED_CONTROLLER_VERIFIERS,
@@ -381,6 +383,8 @@ def _advance_deliberate_project_scoped(
     steps_executed: List[Dict[str, Any]] = []
     native_leases: List[str] = []
     repair_events: List[Dict[str, Any]] = []
+    adaptive_replan_events: List[Dict[str, Any]] = []
+    replan_attempts_used = 0
     decision_summaries: List[str] = []
     if reused_procedure_ids:
         decision_summaries.append(f"[procedure_reuse | domain={domain}] Reused verified procedure(s): {', '.join(reused_procedure_ids[:3])}")
@@ -455,6 +459,35 @@ def _advance_deliberate_project_scoped(
                 })
         next_tc = eligible_tcs[0] if eligible_tcs else None
         if not next_tc:
+            if (
+                enable_adaptive_planning
+                and use_live_worker
+                and replan_attempts_used < 1
+                and any(tc.get("status") in ("blocked", "failed") for tc in current_tcs_snapshot)
+            ):
+                replan_attempts_used += 1
+                rep_out = attempt_adaptive_mid_project_replan(
+                    project_id,
+                    eff_run_id=eff_run_id,
+                    ledger=ledger,
+                    domain_inputs=domain_inputs,
+                    preferred_model=effective_preferred_model,
+                    worker_poll_step=worker_poll_step,
+                    worker_inference_fn=execute_native_worker_inference,
+                    native_leases=native_leases,
+                    procedural_guidance=proc_guidance,
+                )
+                adaptive_replan_events.append(rep_out)
+                if rep_out.get("replanned"):
+                    sup_set = set(rep_out.get("superseded_keys") or [])
+                    for s_prev in steps_executed:
+                        if s_prev.get("task_key") in sup_set and s_prev.get("status") == "blocked":
+                            s_prev["superseded_by_replan"] = True
+                    decision_summaries.append(
+                        f"[adaptive_mid_project_replan | domain={domain}] Preserved {rep_out['preserved_verified_keys']}, "
+                        f"superseded {rep_out['superseded_keys']}, added {rep_out['added_or_replaced_keys']}."
+                    )
+                    continue
             break
 
         model_selected_override: Optional[Dict[str, Any]] = None
@@ -651,6 +684,37 @@ def _advance_deliberate_project_scoped(
         if directive == "retry_cycle":
             continue
         if directive == "halt":
+            last_err_cls = str((steps_executed[-1].get("error_class") if steps_executed else "") or "")
+            if (
+                enable_adaptive_planning
+                and use_live_worker
+                and replan_attempts_used < 1
+                and last_err_cls not in ("budget_exhausted", "dispatch_stopped", "repeated_unproductive_action")
+                and not wm.is_project_dispatch_stopped(project_id)
+            ):
+                replan_attempts_used += 1
+                rep_out = attempt_adaptive_mid_project_replan(
+                    project_id,
+                    eff_run_id=eff_run_id,
+                    ledger=ledger,
+                    domain_inputs=domain_inputs,
+                    preferred_model=effective_preferred_model,
+                    worker_poll_step=worker_poll_step,
+                    worker_inference_fn=execute_native_worker_inference,
+                    native_leases=native_leases,
+                    procedural_guidance=proc_guidance,
+                )
+                adaptive_replan_events.append(rep_out)
+                if rep_out.get("replanned"):
+                    sup_set = set(rep_out.get("superseded_keys") or [])
+                    for s_prev in steps_executed:
+                        if s_prev.get("task_key") in sup_set and s_prev.get("status") == "blocked":
+                            s_prev["superseded_by_replan"] = True
+                    decision_summaries.append(
+                        f"[adaptive_mid_project_replan | domain={domain}] Preserved {rep_out['preserved_verified_keys']}, "
+                        f"superseded {rep_out['superseded_keys']}, added {rep_out['added_or_replaced_keys']}."
+                    )
+                    continue
             break
 
     integ = wm.verify_project_task_integration(project_id)
@@ -731,6 +795,7 @@ def _advance_deliberate_project_scoped(
         "steps_executed": steps_executed,
         "native_worker_lease_ids": native_leases,
         "repair_events": repair_events,
+        "adaptive_replan_events": adaptive_replan_events,
         "reused_procedure_ids": reused_procedure_ids,
         "procedure_learning_telemetry": procedure_learning_telemetry,
         "decision_summaries": decision_summaries,

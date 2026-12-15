@@ -559,8 +559,16 @@ def decide_deliberate_outcome(
             "open_obligations": ["project:dispatch_stopped"],
         }
 
-    all_verified = bool(tc_list) and bool(integ.get("integration_verified")) and all(
-        tc.get("status") == "verified" for tc in tc_list
+    active_tc_list = [
+        tc
+        for tc in tc_list
+        if not (
+            tc.get("status") == "cancelled"
+            and str(tc.get("stale_reason") or "").startswith("superseded_by_adaptive_replan:")
+        )
+    ]
+    all_verified = bool(active_tc_list) and bool(integ.get("integration_verified")) and all(
+        tc.get("status") == "verified" for tc in active_tc_list
     )
 
     if all_verified:
@@ -569,7 +577,7 @@ def decide_deliberate_outcome(
         zero_match_obligations: List[str] = []
 
         has_explicit_repo_contract = False
-        for tc in tc_list:
+        for tc in active_tc_list:
             tkey = str(tc.get("task_key") or "task")
             vid = str(tc.get("verifier_id") or "")
             out_sum = tc.get("output_summary") if isinstance(tc.get("output_summary"), dict) else {}
@@ -635,10 +643,10 @@ def decide_deliberate_outcome(
             "open_obligations": [],
         }
 
-    if any(tc.get("status") in ("blocked", "failed") for tc in tc_list) or any(
-        s.get("status") == "blocked" for s in step_list
+    if any(tc.get("status") in ("blocked", "failed") for tc in active_tc_list) or any(
+        s.get("status") == "blocked" and not s.get("superseded_by_replan") for s in step_list
     ):
-        blocked_obs = [f"{tc.get('task_key')}:{tc.get('status')}" for tc in tc_list if tc.get("status") in ("blocked", "failed")]
+        blocked_obs = [f"{tc.get('task_key')}:{tc.get('status')}" for tc in active_tc_list if tc.get("status") in ("blocked", "failed")]
         return {
             "final_cycle_phase": "blocked",
             "verification_scope": "blocked",
@@ -647,7 +655,7 @@ def decide_deliberate_outcome(
             "open_obligations": blocked_obs or ["project:blocked"],
         }
 
-    pending_obs = [f"{tc.get('task_key')}:{tc.get('status')}" for tc in tc_list if tc.get("status") != "verified"]
+    pending_obs = [f"{tc.get('task_key')}:{tc.get('status')}" for tc in active_tc_list if tc.get("status") != "verified"]
     return {
         "final_cycle_phase": "execute",
         "verification_scope": "partial_progress",
@@ -707,6 +715,14 @@ def persist_deliberate_outcome_and_sync(
             next_action={"action": "delivered", "status": verification_scope},
         )
         if outcome["should_record_learning"]:
+            active_verified_tcs = [
+                tc
+                for tc in all_tcs
+                if not (
+                    tc.get("status") == "cancelled"
+                    and str(tc.get("stale_reason") or "").startswith("superseded_by_adaptive_replan:")
+                )
+            ]
             proc_key = f"{domain}:rev{revision_number}"
             comp_id = compute_completion_identity(
                 project_id=project_id,
@@ -716,17 +732,17 @@ def persist_deliberate_outcome_and_sync(
                 requirement_revision=revision_number,
                 evidence_binding_digest=evidence_binding_digest,
                 input_revisions=input_revisions,
-                verified_contracts=all_tcs,
+                verified_contracts=active_verified_tcs,
             )
             strat_sig = {
-                "selected_tools": [str(tc.get("selected_tool") or "") for tc in all_tcs],
-                "verifier_ids": [str(tc.get("verifier_id") or "") for tc in all_tcs],
-                "contract_count": len(all_tcs),
+                "selected_tools": [str(tc.get("selected_tool") or "") for tc in active_verified_tcs],
+                "verifier_ids": [str(tc.get("verifier_id") or "") for tc in active_verified_tcs],
+                "contract_count": len(active_verified_tcs),
             }
             attr_info = resolve_execution_backed_attribution(
                 project_id=project_id,
                 eff_run_id=eff_run_id,
-                all_tcs=all_tcs,
+                all_tcs=active_verified_tcs,
                 repair_events=repair_events,
                 preferred_model=preferred_model,
             )
@@ -734,7 +750,7 @@ def persist_deliberate_outcome_and_sync(
                 task_category=domain,
                 procedure_key=proc_key,
                 outcome_status="verified_success",
-                procedure_summary=f"Completed {len(all_tcs)} verified contracts in domain '{domain}'.",
+                procedure_summary=f"Completed {len(active_verified_tcs)} verified contracts in domain '{domain}'.",
                 project_id=project_id,
                 model_id=attr_info["model_id"],
                 requested_model_id=attr_info["requested_model_id"],
