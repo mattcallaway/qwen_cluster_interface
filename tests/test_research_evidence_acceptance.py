@@ -515,7 +515,7 @@ def test_a5_domain_detection_word_boundaries_and_custom_contract_rebinding(isola
         run_id=r_custom,
         actor="tester",
         action="steer",
-        replaced_req_codes={con_items[1].req_code: "Constraint B updated"},
+        replaced_req_codes={con_items[1].req_id: "Constraint B updated"},
         reason="Update downstream constraint only",
     )
     wm.invalidate_dependency_closure(p_custom, changed_requirement_ids=[con_items[1].req_id], reason="Steer B")

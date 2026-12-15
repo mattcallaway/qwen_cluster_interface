@@ -658,6 +658,11 @@ from app.services.orchestration.completion_policy import (
     evaluate_recommendation_memo_grounding,
     verify_grounded_recommendation_memo_payload,
 )
+from app.services.orchestration.domain_resolution import (
+    compute_rebound_requirement_ids,
+    detect_project_domain,
+    resolve_project_domains,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -934,63 +939,7 @@ def summarize_operational_decision(
     )
 
 
-def detect_project_domain(
-    project_id: str,
-    ledger: Optional[intake_mod.DurableRequirementLedger] = None,
-) -> str:
-    """Classify the project's primary execution domain from its durable requirement ledger and epistemic metadata.
-
-    Supported domains:
-      - `repository_bugfix`
-      - `financial_reconciliation`
-      - `structured_data_analysis`
-      - `web_app_verification`
-      - `research_synthesis`
-      - `supplier_option_evaluation`
-      - `awaiting_clarification` (when domain or required inputs are ambiguous/unspecified; never silently defaults to supplier evaluation)
-    """
-    if ledger is None:
-        ledger = intake_mod.load_durable_requirement_ledger(project_id)
-
-    conn = get_db_connection()
-    try:
-        q_rows = conn.execute(
-            """SELECT qualifiers_json FROM project_epistemic_items
-               WHERE project_id = ?
-               ORDER BY created_at DESC""",
-            (project_id,),
-        ).fetchall()
-        for r in q_rows:
-            qd = jload(r["qualifiers_json"], {})
-            if qd.get("workspace_path"):
-                return "repository_bugfix"
-            if isinstance(qd.get("financial_ledger"), dict):
-                return "financial_reconciliation"
-            if isinstance(qd.get("dataset_rows"), list):
-                return "structured_data_analysis"
-            if isinstance(qd.get("web_app_bundle"), dict):
-                return "web_app_verification"
-            if isinstance(qd.get("research_queries"), list):
-                return "research_synthesis"
-            if isinstance(qd.get("raw_quotes"), list):
-                return "supplier_option_evaluation"
-    finally:
-        conn.close()
-
-    combined_text = " ".join(it.statement for it in ledger.items if it.status == "active").lower()
-    if any(k in combined_text for k in ("repository", "bug", "allocator.py", "unit test", "pytest", "patch", "defect", "holdout")):
-        return "repository_bugfix"
-    if any(k in combined_text for k in ("financial_reconciliation", "reconcile grant", "grant budget", "match_rate", "match_deficits", "funding_gap")):
-        return "financial_reconciliation"
-    if any(k in combined_text for k in ("structured dataset", "dataset_analysis", "z-score", "anomaly", "sensor readings", "tabular data")):
-        return "structured_data_analysis"
-    if any(k in combined_text for k in ("verify web application", "web_app_verification", "dom elements", "interactive js", "html dom")):
-        return "web_app_verification"
-    if any(k in combined_text for k in ("search and retrieve", "research_synthesis", "rfc 9110", "source snapshots", "cite sources", "research")):
-        return "research_synthesis"
-    if any(k in combined_text for k in ("supplier", "vendor", "quote", "procurement")):
-        return "supplier_option_evaluation"
-    return "awaiting_clarification"
+# `detect_project_domain` is imported and re-exported from `domain_resolution.py` (DELIB-009).
 
 
 def validate_proposed_action(
@@ -1729,8 +1678,19 @@ def ensure_deliberate_task_contracts(
         registered_keys: List[str] = []
         for spec in explicit_contracts:
             tkey = str(spec["task_key"])
+            sel_tool = str(spec.get("selected_tool") or "inspect_document_or_repo")
             val_args = dict(spec.get("validated_arguments") or {})
             val_args.setdefault("action_origin", str(spec.get("action_origin") or "caller_supplied_contract"))
+            val_args.setdefault("rebind_scope", str(spec.get("rebind_scope") or "preserve_bound_ids"))
+            explicit_perms = spec.get("permitted_effects")
+            if explicit_perms is None:
+                t_spec = tool_catalogue.GLOBAL_TOOL_CATALOGUE.get_tool(sel_tool)
+                if t_spec is not None and not t_spec.side_effects:
+                    eff_perms = sorted({"read_only", "write_project_artifact", *t_spec.required_effects})
+                else:
+                    eff_perms = ["read_only", "write_project_artifact"]
+            else:
+                eff_perms = list(explicit_perms)
             wm.register_task_contract(
                 project_id,
                 run_id=eff_run_id,
@@ -1740,13 +1700,13 @@ def ensure_deliberate_task_contracts(
                 bound_requirement_ids=spec.get("bound_requirement_ids") or obj_ids,
                 depends_on_task_keys=spec.get("depends_on_task_keys") or [],
                 acceptance_checks=spec.get("acceptance_checks") or ["verified"],
-                selected_tool=str(spec.get("selected_tool") or "inspect_document_or_repo"),
+                selected_tool=sel_tool,
                 validated_arguments=val_args,
                 expected_observation=str(spec.get("expected_observation") or "structured_observation"),
                 verification_method=str(spec.get("verification_method") or "deterministic_tool_check"),
                 verifier_id=str(spec.get("verifier_id") or "verifier:quote_reconciliation_v1"),
                 authority_scope=str(spec.get("authority_scope") or "controller_validated"),
-                permitted_effects=spec.get("permitted_effects") or ["read_only", "write_project_artifact"],
+                permitted_effects=eff_perms,
                 max_retries=int(spec.get("max_retries") or spec.get("max_attempts") or 2),
             )
             registered_keys.append(tkey)
@@ -1759,7 +1719,177 @@ def ensure_deliberate_task_contracts(
         )
         return wm.list_task_contracts(project_id)
 
-    domain = detect_project_domain(project_id, ledger=ledger)
+    domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
+
+    if domain == "composite_deliberation" and len(component_domains) >= 2:
+        all_active_req_ids = [
+            r.req_id for r in ledger.items
+            if r.status == "active" and r.kind != intake_mod.RequirementKind.MISSING_INFO
+        ]
+        # Canonical cross-domain ordering: evidence/research first, then analytical/verification stages
+        priority_order = [
+            "research_synthesis",
+            "structured_data_analysis",
+            "financial_reconciliation",
+            "supplier_option_evaluation",
+            "web_app_verification",
+            "repository_bugfix",
+        ]
+        ordered_components = sorted(
+            component_domains,
+            key=lambda d: priority_order.index(d) if d in priority_order else 99,
+        )
+        composed_keys: List[str] = []
+        prev_terminal_key: Optional[str] = None
+        for idx, sub_dom in enumerate(ordered_components, start=1):
+            deps = [prev_terminal_key] if prev_terminal_key else []
+            if sub_dom == "research_synthesis":
+                tk = f"t{idx}_retrieve_and_synthesize_sources"
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key=tk,
+                    purpose="Retrieve active verified epistemic evidence and synthesize a citation-backed research report.",
+                    expected_output="research_synthesis_report.md",
+                    bound_requirement_ids=all_active_req_ids or obj_ids,
+                    depends_on_task_keys=deps,
+                    acceptance_checks=["epistemic_search_executed", "artifact_published"],
+                    selected_tool="search_and_retrieve_sources",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "append_active_requirements"},
+                    expected_observation="qc.research_synthesis.v1",
+                    verification_method="independent_acceptance_verifier",
+                    verifier_id="verifier:research_synthesis_v1",
+                    authority_scope="artifact_publication",
+                    permitted_effects=["read_only", "external_retrieval", "write_project_artifact"],
+                )
+                composed_keys.append(tk)
+                prev_terminal_key = tk
+            elif sub_dom == "structured_data_analysis":
+                tk = f"t{idx}_analyze_structured_dataset"
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key=tk,
+                    purpose="Analyze structured dataset rows with exact Decimal aggregation, schema inspection, and group statistics.",
+                    expected_output="structured_data_analysis.json",
+                    bound_requirement_ids=all_active_req_ids or obj_ids,
+                    depends_on_task_keys=deps,
+                    acceptance_checks=["row_count_non_negative", "artifact_published"],
+                    selected_tool="analyze_structured_dataset",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "append_active_requirements"},
+                    expected_observation="qc.structured_data_analysis.v1",
+                    verification_method="deterministic_tool_check",
+                    verifier_id="verifier:structured_data_analysis_v1",
+                    authority_scope="deterministic_compute",
+                    permitted_effects=["read_only", "deterministic_compute", "write_project_artifact"],
+                )
+                composed_keys.append(tk)
+                prev_terminal_key = tk
+            elif sub_dom == "financial_reconciliation":
+                tk = f"t{idx}_reconcile_financial_ledger"
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key=tk,
+                    purpose="Reconcile grant budget allocations, cost categories, match share caps, and currency rules using exact Decimal arithmetic.",
+                    expected_output="financial_reconciliation_ledger.json",
+                    bound_requirement_ids=all_active_req_ids or obj_ids,
+                    depends_on_task_keys=deps,
+                    acceptance_checks=["decimal_reconciled", "artifact_published"],
+                    selected_tool="decimal_calculate_and_reconcile",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "append_active_requirements"},
+                    expected_observation="qc.financial_reconciliation.v1",
+                    verification_method="deterministic_tool_check",
+                    verifier_id="verifier:financial_reconciliation_v1",
+                    authority_scope="deterministic_compute",
+                    permitted_effects=["read_only", "deterministic_compute", "write_project_artifact"],
+                )
+                composed_keys.append(tk)
+                prev_terminal_key = tk
+            elif sub_dom == "web_app_verification":
+                tk = f"t{idx}_verify_web_app_bundle"
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key=tk,
+                    purpose="Verify web application bundle structure, required DOM selectors, and JavaScript syntax.",
+                    expected_output="web_app_verification_report.json",
+                    bound_requirement_ids=all_active_req_ids or obj_ids,
+                    depends_on_task_keys=deps,
+                    acceptance_checks=["web_bundle_verified", "artifact_published"],
+                    selected_tool="verify_web_application_behavior",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "append_active_requirements"},
+                    expected_observation="qc.web_app_verification.v1",
+                    verification_method="independent_acceptance_verifier",
+                    verifier_id="verifier:web_app_verification_v1",
+                    authority_scope="artifact_publication",
+                    permitted_effects=["read_only", "deterministic_compute", "write_project_artifact"],
+                )
+                composed_keys.append(tk)
+                prev_terminal_key = tk
+            elif sub_dom == "supplier_option_evaluation":
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key="t1_reconcile_quotes",
+                    purpose="Resolve latest valid supplier quote revisions and superseded/withdrawn quotes.",
+                    expected_output="quote_reconciliation_ledger.json",
+                    bound_requirement_ids=t1_reqs or obj_ids,
+                    depends_on_task_keys=deps,
+                    acceptance_checks=["valid_json", "latest_revisions_selected", "withdrawn_excluded"],
+                    selected_tool="resolve_quote_revisions",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "preserve_bound_ids"},
+                    expected_observation="qc.quote_resolution.v1",
+                    verification_method="deterministic_tool_check",
+                    verifier_id="verifier:quote_reconciliation_v1",
+                    authority_scope="deterministic_compute",
+                    permitted_effects=["read_only", "deterministic_compute", "write_project_artifact"],
+                )
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key="t2_evaluate_constraints",
+                    purpose="Calculate exact Decimal costs and compare options against hard/soft constraints.",
+                    expected_output="supplier_recommendation.json",
+                    bound_requirement_ids=t2_reqs or con_ids or obj_ids,
+                    depends_on_task_keys=["t1_reconcile_quotes"],
+                    acceptance_checks=["decimal_exactness", "hard_constraints_satisfied"],
+                    selected_tool="compare_options_against_constraints",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "append_active_requirements"},
+                    expected_observation="qc.option_comparison.v1",
+                    verification_method="deterministic_tool_check",
+                    verifier_id="verifier:option_constraint_comparison_v1",
+                    authority_scope="deterministic_compute",
+                    permitted_effects=["read_only", "deterministic_compute", "write_project_artifact"],
+                )
+                wm.register_task_contract(
+                    project_id,
+                    run_id=eff_run_id,
+                    task_key="t3_synthesize_recommendation",
+                    purpose="Synthesize evidence-backed supplier recommendation report.",
+                    expected_output="supplier_selection_memo.md",
+                    bound_requirement_ids=t3_reqs or del_ids or obj_ids,
+                    depends_on_task_keys=["t2_evaluate_constraints"],
+                    acceptance_checks=["cites_recommended_supplier", "cites_exact_decimal_cost", "no_disqualified_supplier_recommended"],
+                    selected_tool="create_or_revise_artifact",
+                    validated_arguments={"action_origin": "template", "rebind_scope": "append_active_requirements"},
+                    expected_observation="qc.grounded_recommendation_memo.v1",
+                    verification_method="independent_acceptance_verifier",
+                    verifier_id="verifier:grounded_recommendation_memo_v1",
+                    authority_scope="artifact_publication",
+                    permitted_effects=["read_only", "worker_inference", "write_project_artifact"],
+                )
+                composed_keys.extend(["t1_reconcile_quotes", "t2_evaluate_constraints", "t3_synthesize_recommendation"])
+                prev_terminal_key = "t3_synthesize_recommendation"
+        if composed_keys:
+            wm.create_working_checkpoint(
+                project_id,
+                boundary_type="task_boundary",
+                next_action={"action": f"execute_{composed_keys[0]}"},
+                delta_summary={"domain": "composite_deliberation", "component_domains": ordered_components, "decomposed_contracts": composed_keys},
+                created_by="orchestrator",
+            )
+            return wm.list_task_contracts(project_id)
 
     if domain == "repository_bugfix":
         wm.register_task_contract(
@@ -2151,6 +2281,7 @@ def advance_deliberate_project(
         "valid_proposals": 0,
         "valid_selections": 0,
         "rejected_proposals": 0,
+        "tool_invocations": 0,
         "proposal_validation_rate": "not_evaluated",
         "model_tool_selection_accuracy": "not_evaluated",
         "tool_selection_accuracy": "not_evaluated",
@@ -2215,12 +2346,12 @@ def advance_deliberate_project(
     eff_holdout = domain_inputs["holdout_test_dir"]
     eff_as_of_date = domain_inputs["effective_as_of_date"]
 
-    domain = detect_project_domain(project_id, ledger=ledger)
+    domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
     existing_contracts = wm.list_task_contracts(project_id)
 
     if domain == "awaiting_clarification" and not existing_contracts:
         gap_msg = "Request domain or concrete task deliverables are underspecified; please clarify your target workflow or attach structured source inputs."
-    elif domain == "supplier_option_evaluation" and not quotes:
+    elif ("supplier_option_evaluation" in (component_domains or [domain])) and not quotes:
         gap_msg = "Supplier option evaluation requires user-supplied supplier quote records (`quotes`) or source artifacts."
     else:
         gap_msg = None
@@ -2257,6 +2388,18 @@ def advance_deliberate_project(
     decision_summaries: List[str] = []
     tool_selection_stats: Dict[str, Any] = copy.deepcopy(empty_stats)
     previous_action_signatures: Dict[str, int] = {}
+    prior_mem_state = context_manager.get_project_memory_state(project_id) or {}
+    for fa in (prior_mem_state.get("failed_approaches") or []):
+        if isinstance(fa, dict) and fa.get("action_signature"):
+            sig_k = str(fa["action_signature"])
+            previous_action_signatures[sig_k] = max(
+                previous_action_signatures.get(sig_k, 0),
+                int(fa.get("attempt_count") or 1),
+            )
+
+    def _invoke_tool(t_id: str, t_args: Dict[str, Any]) -> Dict[str, Any]:
+        tool_selection_stats["tool_invocations"] += 1
+        return tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(t_id, t_args)
 
     for _ in range(max(1, int(max_steps))):
         if wm.is_project_dispatch_stopped(project_id):
@@ -2308,15 +2451,7 @@ def advance_deliberate_project(
         tkey = next_tc["task_key"]
         # Refresh contract revision binding if it was invalidated (`stale`) by user steering
         if int(next_tc["bound_requirement_revision"]) != int(ledger.revision_number) or next_tc["status"] == "stale":
-            if tkey.startswith("t1_"):
-                rebound_req_ids = list(next_tc["bound_requirement_ids"])
-            else:
-                active_req_ids = [
-                    r.req_id
-                    for r in ledger.items
-                    if r.status == "active" and r.kind != intake_mod.RequirementKind.MISSING_INFO
-                ]
-                rebound_req_ids = list(dict.fromkeys(list(next_tc["bound_requirement_ids"]) + active_req_ids))
+            rebound_req_ids = compute_rebound_requirement_ids(next_tc, ledger)
             wm.register_task_contract(
                 project_id,
                 run_id=run_id,
@@ -2347,6 +2482,7 @@ def advance_deliberate_project(
 
         raw_val_args = dict(next_tc.get("validated_arguments") or {})
         action_origin = str(raw_val_args.pop("action_origin", "template") or "template")
+        raw_val_args.pop("rebind_scope", None)
         if action_origin not in tool_selection_stats["action_origin_counts"]:
             action_origin = "template"
         tool_selection_stats["action_origin_counts"][action_origin] += 1
@@ -2409,10 +2545,26 @@ def advance_deliberate_project(
         )
         decision_summaries.append(op_summary)
 
-        # Guard against repeated unproductive identical actions within the same run loop
-        sig = f"{tkey}:{val_gate['selected_tool']}:{ledger.revision_number}"
+        # Guard against repeated unproductive identical actions across loops and resumed runs (fenced by evidence digest)
+        ev_bind = str(domain_inputs.get("evidence_binding_digest") or "")[:16]
+        sig = f"{tkey}:{val_gate['selected_tool']}:rev{ledger.revision_number}:ev{ev_bind}"
         previous_action_signatures[sig] = previous_action_signatures.get(sig, 0) + 1
-        if previous_action_signatures[sig] > int(next_tc.get("max_attempts") or 3):
+        max_sig_attempts = int(next_tc.get("max_attempts") or next_tc.get("max_retries") or 3)
+        if previous_action_signatures[sig] > max_sig_attempts:
+            with db_transaction() as c:
+                c.execute(
+                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                    (jdump([f"Repeated unproductive action signature '{sig}' exceeded {max_sig_attempts} attempts"]), now_iso(), project_id, tkey),
+                )
+            repair_events.append({"action_signature": sig, "attempt_count": previous_action_signatures[sig], "error_class": "repeated_unproductive_action"})
+            context_manager.save_project_memory_state(
+                project_id,
+                run_id=run_id,
+                current_cycle_phase="blocked",
+                escalation_step=7,
+                failed_approaches=repair_events,
+                next_action={"action": "halt_repeated_unproductive_action", "signature": sig},
+            )
             steps_executed.append({
                 "task_key": tkey,
                 "status": "blocked",
@@ -2429,7 +2581,7 @@ def advance_deliberate_project(
         # Dispatch by registered verifier_id / tool contract (Domain-general)
         # -------------------------------------------------------------------
         if verifier_id == "verifier:quote_reconciliation_v1":
-            tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            tool_obs = _invoke_tool(
                 "resolve_quote_revisions",
                 {"quotes": quotes, "as_of_date": eff_as_of_date},
             )
@@ -2485,7 +2637,7 @@ def advance_deliberate_project(
             })
 
         elif verifier_id == "verifier:option_constraint_comparison_v1":
-            tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            tool_obs = _invoke_tool(
                 "compare_options_against_constraints",
                 {
                     "options": quotes,
@@ -2816,7 +2968,7 @@ def advance_deliberate_project(
                 })
                 break
 
-            insp_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            insp_obs = _invoke_tool(
                 "inspect_repository_workspace",
                 {"workspace_path": eff_ws},
             )
@@ -2825,19 +2977,42 @@ def advance_deliberate_project(
             pub_test_rel = active_constraints.get("public_test_rel_path")
             if not pub_test_rel:
                 for cand_t in sorted((insp_res.get("files") or {}).keys()):
-                    if cand_t.startswith("tests/test_") and cand_t.endswith(".py"):
+                    base_t = cand_t.rsplit("/", 1)[-1]
+                    if (cand_t.startswith("tests/") or base_t.startswith("test_")) and base_t.startswith("test_") and cand_t.endswith(".py"):
                         pub_test_rel = cand_t
                         break
-            pub_test_rel = pub_test_rel or "tests/test_allocator_public.py"
-            test_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            if not pub_test_rel:
+                blocker_msg = "No public pytest file (`test_*.py`) found in scoped repository workspace."
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump([blocker_msg]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_msg],
+                    next_action={"action": "await_public_test_suite", "task_key": tkey},
+                )
+                steps_executed.append({
+                    "task_key": tkey,
+                    "status": "blocked",
+                    "error_class": "missing_public_test_suite",
+                    "reason": blocker_msg,
+                    "action_origin": action_origin,
+                    "proposal_validity": True,
+                    "action_appropriateness": "unmeasured" if action_origin == "template" else True,
+                    "execution_outcome": "failed",
+                    "task_outcome": "blocked",
+                })
+                break
+            test_obs = _invoke_tool(
                 "run_repository_test_suite",
                 {"workspace_path": eff_ws, "test_rel_path": pub_test_rel},
             )
             test_res = test_obs["result"]
-            tool_selection_stats["total_proposals"] += 1
-            tool_selection_stats["valid_proposals"] += 1
-            tool_selection_stats["valid_selections"] += 1
-            tool_selection_stats["action_origin_counts"][action_origin] += 1
 
             if test_res.get("status") in ("held_containment_backend_required", "held_protected_backend_required", "backend_error", "not_evaluated"):
                 blocker_msg = f"Repository test suite execution blocked ({test_res.get('status')}): {test_res.get('reason') or test_res.get('error')}"
@@ -2945,32 +3120,62 @@ def advance_deliberate_project(
                 break
 
             insp_now = tool_catalogue.inspect_repository_workspace(eff_ws)
+            tool_selection_stats["tool_invocations"] += 1
             files_map = insp_now.get("files") or {}
             target_file = active_constraints.get("target_file")
             if not target_file:
                 for cand_f in sorted(files_map.keys()):
+                    base_f = cand_f.rsplit("/", 1)[-1]
                     if (
                         cand_f.endswith(".py")
                         and not cand_f.startswith("tests/")
+                        and not base_f.startswith("test_")
                         and not cand_f.endswith("__init__.py")
                         and not any(aux in cand_f for aux in ("reporting", "formatting", "escalation_policy", "audit_log"))
                     ):
                         target_file = cand_f
                         break
-            target_file = target_file or "batch_allocator/allocator.py"
             pub_test_rel = active_constraints.get("public_test_rel_path")
             if not pub_test_rel:
                 for cand_t in sorted(files_map.keys()):
-                    if cand_t.startswith("tests/test_") and cand_t.endswith(".py"):
+                    base_t = cand_t.rsplit("/", 1)[-1]
+                    if (cand_t.startswith("tests/") or base_t.startswith("test_")) and base_t.startswith("test_") and cand_t.endswith(".py"):
                         pub_test_rel = cand_t
                         break
-            pub_test_rel = pub_test_rel or "tests/test_allocator_public.py"
+            if not target_file or not pub_test_rel:
+                blocker_msg = "Scoped workspace is missing an unambiguous target Python module or public test file."
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump([blocker_msg]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_msg],
+                    next_action={"action": "clarify_target_module_or_tests", "task_key": tkey},
+                )
+                steps_executed.append({
+                    "task_key": tkey,
+                    "status": "blocked",
+                    "error_class": "missing_target_or_public_tests",
+                    "reason": blocker_msg,
+                    "action_origin": action_origin,
+                    "proposal_validity": True,
+                    "action_appropriateness": "unmeasured" if action_origin == "template" else True,
+                    "execution_outcome": "failed",
+                    "task_outcome": "blocked",
+                })
+                break
 
             target_source = (files_map.get(target_file) or {}).get("sanitized_content") or ""
             pub_test_source = (files_map.get(pub_test_rel) or {}).get("sanitized_content") or ""
 
             # Run public test suite to capture current failure traceback for the model (never holdout tests!)
             pub_run_before = tool_catalogue.run_repository_test_suite(eff_ws, test_rel_path=pub_test_rel)
+            tool_selection_stats["tool_invocations"] += 1
             if pub_run_before.get("status") in ("held_containment_backend_required", "held_protected_backend_required", "backend_error", "not_evaluated"):
                 blocker_msg = f"Containment backend required before running repository tests ({pub_run_before.get('status')})"
                 with db_transaction() as c:
@@ -3123,7 +3328,7 @@ def advance_deliberate_project(
                     break
 
                 # Execute tool `apply_and_verify_repository_patch` against public + protected holdout tests
-                tool_patch_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+                tool_patch_obs = _invoke_tool(
                     "apply_and_verify_repository_patch",
                     {
                         "workspace_path": eff_ws,
@@ -3365,7 +3570,7 @@ def advance_deliberate_project(
                     "task_outcome": "blocked",
                 })
                 break
-            tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            tool_obs = _invoke_tool(
                 "decimal_calculate_and_reconcile",
                 {"mode": "reconcile", "payload": fin_payload},
             )
@@ -3461,7 +3666,7 @@ def advance_deliberate_project(
                     "task_outcome": "blocked",
                 })
                 break
-            tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            tool_obs = _invoke_tool(
                 "analyze_structured_dataset",
                 {
                     "rows": rows_payload,
@@ -3499,7 +3704,7 @@ def advance_deliberate_project(
             ]
             allow_empty_inventory = bool(raw_val_args.get("allow_empty_inventory", False))
             eff_date_for_search = str(raw_val_args.get("as_of_date") or eff_as_of_date)
-            tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            tool_obs = _invoke_tool(
                 "search_and_retrieve_sources",
                 {
                     "project_id": project_id,
@@ -3625,7 +3830,7 @@ def advance_deliberate_project(
                     "task_outcome": "blocked",
                 })
                 break
-            tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
+            tool_obs = _invoke_tool(
                 "verify_web_application_behavior",
                 {
                     "html_content": html_c,
