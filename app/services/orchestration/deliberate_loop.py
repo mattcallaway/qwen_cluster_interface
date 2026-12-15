@@ -65,6 +65,7 @@ from app.services.orchestration.evidence_context import (
     canonical_input_digest,
     load_active_domain_inputs,
     record_project_domain_inputs,
+    validate_iso_as_of_date,
 )
 from app.services.orchestration.execution_handlers import (
     ExecutionStepContext,
@@ -148,9 +149,7 @@ def _load_project_domain_inputs(
     as_of_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load (and if supplied, immutably revision-record) persisted domain inputs for `project_id`."""
-    if any(x is not None for x in (quotes_data, workspace_path, holdout_test_dir)) or (
-        as_of_date is not None and as_of_date != DEFAULT_EFFECTIVE_AS_OF_DATE
-    ):
+    if any(x is not None for x in (quotes_data, workspace_path, holdout_test_dir, as_of_date)):
         return record_project_domain_inputs(
             project_id,
             quotes_data=quotes_data,
@@ -172,7 +171,7 @@ def advance_deliberate_project(
     quotes_data: Optional[List[Dict[str, Any]]] = None,
     workspace_path: Optional[str] = None,
     holdout_test_dir: Optional[str] = None,
-    as_of_date: str = "2026-11-04",
+    as_of_date: Optional[str] = None,
     worker_poll_step: Optional[Callable[[str, str], None]] = None,
     simulate_first_attempt_defect: bool = False,
     injected_first_attempt_candidate: Optional[str] = None,
@@ -211,7 +210,7 @@ def _advance_deliberate_project_scoped(
     quotes_data: Optional[List[Dict[str, Any]]] = None,
     workspace_path: Optional[str] = None,
     holdout_test_dir: Optional[str] = None,
-    as_of_date: str = "2026-11-04",
+    as_of_date: Optional[str] = None,
     worker_poll_step: Optional[Callable[[str, str], None]] = None,
     simulate_first_attempt_defect: bool = False,
     injected_first_attempt_candidate: Optional[str] = None,

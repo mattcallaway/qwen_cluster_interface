@@ -95,11 +95,30 @@ def resolve_quote_revisions(quotes: List[Dict[str, Any]], as_of_date: Optional[s
 
     resolved: Dict[str, Dict[str, Any]] = {}
     superseded_log: List[Dict[str, Any]] = []
+    future_excluded: List[Dict[str, Any]] = []
     contradictions: List[Dict[str, Any]] = []
+    iso_date_re = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+    norm_as_of = str(as_of_date).strip() if as_of_date is not None and str(as_of_date).strip() else None
 
     for sup_id, items in sorted(by_supplier.items()):
         # Filter out explicitly withdrawn/cancelled quotes
-        active_items = [it for it in items if str(it.get("status", "active")).lower() not in ("withdrawn", "cancelled", "void")]
+        non_withdrawn = [it for it in items if str(it.get("status", "active")).lower() not in ("withdrawn", "cancelled", "void")]
+        if not non_withdrawn:
+            continue
+
+        # Filter out future-dated quote revisions (`effective_date > as_of_date`) when `as_of_date` is active (DELIB-018 / D1)
+        active_items: List[Dict[str, Any]] = []
+        for it in non_withdrawn:
+            q_eff = str(it.get("effective_date") or it.get("date") or "").strip()
+            if norm_as_of and iso_date_re.match(norm_as_of) and iso_date_re.match(q_eff) and q_eff > norm_as_of:
+                future_excluded.append({
+                    "supplier_id": sup_id,
+                    "revision": it.get("revision", 1),
+                    "effective_date": q_eff,
+                    "as_of_date": norm_as_of,
+                })
+                continue
+            active_items.append(it)
         if not active_items:
             continue
 
@@ -145,8 +164,10 @@ def resolve_quote_revisions(quotes: List[Dict[str, Any]], as_of_date: Optional[s
 
     return {
         "schema": "qc.quote_resolution.v1",
+        "effective_as_of_date": norm_as_of,
         "resolved_quotes": resolved,
         "superseded_revisions": superseded_log,
+        "future_revisions_excluded": future_excluded,
         "contradictions": contradictions,
     }
 

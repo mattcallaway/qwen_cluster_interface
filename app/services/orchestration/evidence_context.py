@@ -15,8 +15,10 @@ Guarantees:
 """
 from __future__ import annotations
 
+from datetime import date as _iso_date
 import hashlib
 import json
+import re
 from typing import Any, Dict, List, Optional, Set
 
 from app.database import db_transaction, get_db_connection
@@ -24,6 +26,21 @@ from app.services.orchestration import artifact_manager, context_manager, intake
 from app.services.orchestration.common import get_run_for_project, jdump, jload, now_iso
 
 DEFAULT_EFFECTIVE_AS_OF_DATE = "2026-11-04"
+_STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def validate_iso_as_of_date(raw_date: Any) -> str:
+    """Validate and return a strict ISO-8601 calendar date (`YYYY-MM-DD`), raising `ValueError` otherwise."""
+    if not isinstance(raw_date, str):
+        raise ValueError(f"Invalid as_of_date {raw_date!r}: expected YYYY-MM-DD string.")
+    s = raw_date.strip()
+    if not _STRICT_ISO_DATE_RE.match(s):
+        raise ValueError(f"Invalid as_of_date {raw_date!r}: expected strict YYYY-MM-DD format.")
+    try:
+        _iso_date.fromisoformat(s)
+    except ValueError as exc:
+        raise ValueError(f"Invalid calendar as_of_date {raw_date!r}: {exc}") from exc
+    return s
 
 INPUT_KIND_TO_TOOLS: Dict[str, Set[str]] = {
     "raw_quotes": {"resolve_quote_revisions", "compare_options_against_constraints"},
@@ -333,22 +350,32 @@ def record_project_domain_inputs(
             "Attached web application verification bundle.",
         )
 
-    # Effective as_of_date policy: capture once per project unless caller explicitly supplies a new non-default date
+    # Effective as_of_date policy (DELIB-018 / D1):
+    # - Explicit `as_of_date` (`as_of_date is not None`) is ALWAYS validated and revision-recorded
+    #   (even when equal to `DEFAULT_EFFECTIVE_AS_OF_DATE`), deduplicating idempotently if unchanged.
+    # - Omitted `as_of_date` (`as_of_date is None`) preserves the project's pinned `effective_as_of_date`,
+    #   or initializes a brand-new project to `DEFAULT_EFFECTIVE_AS_OF_DATE`.
     existing_date_slot = persisted.get("effective_as_of_date")
-    if existing_date_slot is None or not existing_date_slot.get("active_payload"):
-        pinned_date = str(as_of_date or DEFAULT_EFFECTIVE_AS_OF_DATE)
+    if as_of_date is not None:
+        validated_date = validate_iso_as_of_date(as_of_date)
+        stmt = (
+            f"Pinned project effective as-of date to {validated_date}."
+            if (existing_date_slot is None or not existing_date_slot.get("active_payload"))
+            else f"Updated project effective as-of date to {validated_date}."
+        )
+        _upsert_kind(
+            "effective_as_of_date",
+            validated_date,
+            {"effective_as_of_date": validated_date},
+            stmt,
+        )
+    elif existing_date_slot is None or not existing_date_slot.get("active_payload"):
+        pinned_date = DEFAULT_EFFECTIVE_AS_OF_DATE
         _upsert_kind(
             "effective_as_of_date",
             pinned_date,
             {"effective_as_of_date": pinned_date},
             f"Pinned project effective as-of date to {pinned_date}.",
-        )
-    elif as_of_date is not None and as_of_date != DEFAULT_EFFECTIVE_AS_OF_DATE and as_of_date != existing_date_slot["active_payload"]:
-        _upsert_kind(
-            "effective_as_of_date",
-            str(as_of_date),
-            {"effective_as_of_date": str(as_of_date)},
-            f"Updated project effective as-of date to {as_of_date}.",
         )
 
     return load_active_domain_inputs(project_id)

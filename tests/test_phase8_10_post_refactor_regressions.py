@@ -644,3 +644,149 @@ class TestM1SemanticMemoGroundingAndContradictions:
         assert len(res_ok["repair_events"]) == 1
 
 
+
+# ============================================================================
+# D1 (DELIB-018) — Explicit vs Omitted `as_of_date` & Quote-Winner Provenance
+# ============================================================================
+
+
+class TestD1ExplicitEffectiveDateSemantics:
+    def test_probe_d1_omitted_explicit_legacy_default_aba_and_invalid_dates(
+        self, isolated_db: Path
+    ) -> None:
+        quotes = [{"supplier_id": "SUP-A", "revision": 1, "unit_price": 55, "lead_time_days": 3, "effective_date": "2026-01-01"}]
+
+        # 1. Omitted date on new project pins legacy default '2026-11-04'
+        p_default, _ = _new_project("Compare supplier quotes default date")
+        dl.advance_deliberate_project(p_default, quotes_data=quotes, use_live_worker=False, max_steps=1)
+        assert dl.load_active_domain_inputs(p_default)["effective_as_of_date"] == "2026-11-04"
+
+        # 2. Explicit '2026-12-01' -> omitted replay preserves '2026-12-01' -> explicit '2026-11-04' updates to '2026-11-04'
+        #    -> explicit '2026-12-01' again creates revision 3 (A -> B -> A)!
+        pid, _ = _new_project("Compare supplier quotes explicit date")
+        dl.advance_deliberate_project(pid, quotes_data=quotes, as_of_date="2026-12-01", use_live_worker=False, max_steps=1)
+        assert dl.load_active_domain_inputs(pid)["effective_as_of_date"] == "2026-12-01"
+        assert dl.load_active_domain_inputs(pid)["input_revisions"]["effective_as_of_date"] == 1
+
+        # Omitted `as_of_date` across cache reset preserves '2026-12-01'
+        wm.GLOBAL_WORKING_SET_CACHE = wm.WorkingSetCache()
+        dl.advance_deliberate_project(pid, use_live_worker=False, max_steps=1)
+        assert dl.load_active_domain_inputs(pid)["effective_as_of_date"] == "2026-12-01"
+        assert dl.load_active_domain_inputs(pid)["input_revisions"]["effective_as_of_date"] == 1
+
+        # Repeated identical explicit date is idempotent (stays at revision 1)
+        dl.advance_deliberate_project(pid, as_of_date="2026-12-01", use_live_worker=False, max_steps=1)
+        assert dl.load_active_domain_inputs(pid)["input_revisions"]["effective_as_of_date"] == 1
+
+        # Explicit transition to legacy default '2026-11-04' MUST update to '2026-11-04' (revision 2)!
+        dl.advance_deliberate_project(pid, as_of_date="2026-11-04", use_live_worker=False, max_steps=1)
+        snap2 = dl.load_active_domain_inputs(pid)
+        assert snap2["effective_as_of_date"] == "2026-11-04"
+        assert snap2["input_revisions"]["effective_as_of_date"] == 2
+
+        # Return A -> B -> A ('2026-12-01') -> revision 3!
+        dl.advance_deliberate_project(pid, as_of_date="2026-12-01", use_live_worker=False, max_steps=1)
+        snap3 = dl.load_active_domain_inputs(pid)
+        assert snap3["effective_as_of_date"] == "2026-12-01"
+        assert snap3["input_revisions"]["effective_as_of_date"] == 3
+
+        # 3. Invalid dates raise ValueError
+        for bad_date in ("2026-02-30", "not-a-date", "2026/11/04", ""):
+            with pytest.raises(ValueError, match="as_of_date"):
+                dl.advance_deliberate_project(pid, as_of_date=bad_date, use_live_worker=False, max_steps=1)
+
+    def test_d1_date_change_flips_winning_quote_selectively_invalidates_and_records_provenance_and_api(
+        self, isolated_db: Path
+    ) -> None:
+        # SUP-A rev 1 ($55, effective 2026-10-01) is superseded on 2026-11-20 by rev 2 ($95).
+        # SUP-B rev 1 ($70, effective 2026-10-01).
+        quotes = [
+            {"supplier_id": "SUP-A", "revision": 1, "unit_price": "55.00", "delivery_days": 5, "effective_date": "2026-10-01"},
+            {"supplier_id": "SUP-A", "revision": 2, "unit_price": "95.00", "delivery_days": 5, "effective_date": "2026-11-20"},
+            {"supplier_id": "SUP-B", "revision": 1, "unit_price": "70.00", "delivery_days": 6, "effective_date": "2026-10-01"},
+        ]
+        pid, rid = _new_project("Analyze dataset and evaluate supplier quotes across effective dates.")
+        dl.record_project_domain_inputs(
+            pid,
+            quotes_data=quotes,
+            dataset_rows=[{"k": "g1", "v": "10.00"}],
+            group_by="k",
+            value_field="v",
+            as_of_date="2026-12-01",
+        )
+        dl.ensure_deliberate_task_contracts(
+            pid,
+            run_id=rid,
+            explicit_contracts=[
+                {
+                    "task_key": "t_unrelated_data",
+                    "selected_tool": "analyze_structured_dataset",
+                    "verifier_id": "verifier:structured_data_analysis_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+                {
+                    "task_key": "t1_reconcile_quotes",
+                    "selected_tool": "resolve_quote_revisions",
+                    "verifier_id": "verifier:quote_reconciliation_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+                {
+                    "task_key": "t2_evaluate_constraints",
+                    "depends_on_task_keys": ["t1_reconcile_quotes"],
+                    "selected_tool": "compare_options_against_constraints",
+                    "verifier_id": "verifier:option_constraint_comparison_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+                {
+                    "task_key": "t3_synthesize_recommendation",
+                    "depends_on_task_keys": ["t2_evaluate_constraints"],
+                    "expected_output": "supplier_recommendation.md",
+                    "selected_tool": "create_or_revise_artifact",
+                    "verifier_id": "verifier:grounded_recommendation_memo_v1",
+                    "permitted_effects": ["read_only", "worker_inference", "write_project_artifact"],
+                },
+            ],
+        )
+
+        # At 2026-12-01, SUP-A rev 2 ($950.00) is active, so SUP-B ($700.00) wins!
+        r_dec = dl.advance_deliberate_project(pid, use_live_worker=False, max_steps=6)
+        assert r_dec["final_cycle_phase"] == "completed"
+        assert wm.get_task_contract(pid, "t2_evaluate_constraints")["output_summary"]["recommended_supplier"] == "SUP-B"
+
+        # Explicitly set as_of_date='2026-11-04' over HTTP /api/v1/chat/deliberate!
+        admin_cookie = create_session_token("admin")
+        with TestClient(app, cookies={"qc_session": admin_cookie}) as client:
+            import re
+
+            csrf = re.search(r'data-csrf="([0-9a-f]+)"', client.get("/projects/orchestrate/new").text).group(1)
+            headers = {"X-CSRF-Token": csrf, "Authorization": f"Bearer {admin_cookie}"}
+
+            # Invalid date over HTTP -> 400
+            r_bad = client.post(
+                "/api/v1/chat/deliberate",
+                headers=headers,
+                json={"project_id": pid, "action": "advance", "advance": True, "use_live_worker": False, "as_of_date": "2026-99-99"},
+            )
+            assert r_bad.status_code == 400
+
+            # Explicit '2026-11-04' over HTTP -> preserves `t_unrelated_data` and flips winner to SUP-A ($550.00)!
+            r_nov = client.post(
+                "/api/v1/chat/deliberate",
+                headers=headers,
+                json={"project_id": pid, "action": "advance", "advance": True, "use_live_worker": False, "as_of_date": "2026-11-04"},
+            )
+            assert r_nov.status_code == 200, r_nov.text
+            adv_nov = r_nov.json()["advance_result"]
+            executed_keys = [s["task_key"] for s in adv_nov["steps_executed"]]
+            assert "t_unrelated_data" not in executed_keys
+            assert wm.get_task_contract(pid, "t_unrelated_data")["status"] == "verified"
+            t2_nov = wm.get_task_contract(pid, "t2_evaluate_constraints")
+            assert t2_nov["output_summary"]["recommended_supplier"] == "SUP-A"
+            assert t2_nov["output_summary"]["total_cost"] == "550.00"
+            assert t2_nov["output_summary"]["effective_as_of_date"] == "2026-11-04"
+
+            t3_nov = wm.get_task_contract(pid, "t3_synthesize_recommendation")
+            md_art_id = t3_nov["output_artifact_ids"][-1]
+            md_content = Path(am.resolve_for_download(pid, md_art_id)["path"]).read_text(encoding="utf-8")
+            assert "2026-11-04" in md_content
+            assert "SUP-A" in md_content

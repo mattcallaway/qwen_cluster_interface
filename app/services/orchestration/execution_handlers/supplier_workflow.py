@@ -66,6 +66,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 "output_summary": {
                     "active_suppliers": len(quote_res["resolved_quotes"]),
                     "superseded_or_withdrawn_count": len(quote_res["superseded_revisions"]),
+                    "effective_as_of_date": eff_as_of_date,
+                    "as_of_date_digest": ctx.domain_inputs["input_digests"].get("effective_as_of_date", ""),
                     "quotes_input_revision": ctx.domain_inputs["input_revisions"].get("raw_quotes", 1),
                     "quotes_input_digest": ctx.domain_inputs["input_digests"].get("raw_quotes", ""),
                     "decision_summary": ctx.op_summary,
@@ -171,6 +173,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     "total_cost": rec_cost,
                     "delivery_days": rec_opt["delivery_days"],
                     "feasible_count": cmp_res["feasible_count"],
+                    "effective_as_of_date": eff_as_of_date,
+                    "as_of_date_digest": ctx.domain_inputs["input_digests"].get("effective_as_of_date", ""),
                     "quotes_input_revision": ctx.domain_inputs["input_revisions"].get("raw_quotes", 1),
                     "quotes_input_digest": ctx.domain_inputs["input_digests"].get("raw_quotes", ""),
                     "comparison_snapshot": cmp_res,
@@ -208,7 +212,11 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
     t2_out = (t2_tc or {}).get("output_summary") or {}
     active_q_dig = fresh_inputs["input_digests"].get("raw_quotes", "")
     t2_q_dig = str(t2_out.get("quotes_input_digest") or "")
-    if active_q_dig and t2_q_dig and active_q_dig != t2_q_dig:
+    active_date_dig = fresh_inputs["input_digests"].get("effective_as_of_date", "")
+    t2_date_dig = str(t2_out.get("as_of_date_digest") or "")
+    if (active_q_dig and t2_q_dig and active_q_dig != t2_q_dig) or (
+        active_date_dig and t2_date_dig and active_date_dig != t2_date_dig
+    ):
         chain_keys = find_ancestor_chain_keys_by_verifiers(
             ctx.project_id,
             ctx.next_tc,
@@ -237,6 +245,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
         isinstance(cached_cmp, dict)
         and int(t2_out.get("bound_requirement_revision") or 0) == int(ctx.ledger.revision_number)
         and (not active_q_dig or active_q_dig == t2_q_dig)
+        and (not active_date_dig or not t2_date_dig or active_date_dig == t2_date_dig)
     ):
         cmp_res = cached_cmp
     else:
@@ -427,7 +436,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
         f"# Supplier Selection Recommendation (Requirement Revision {ctx.ledger.revision_number})\n\n"
         f"## Recommended Option\n"
         f"- **Recommended Supplier**: `{expected_sup}` (Revision {expected_rev})\n"
-        f"- **Verified Total Cost**: **${expected_cost}**\n\n"
+        f"- **Verified Total Cost**: **${expected_cost}**\n"
+        f"- **Effective As-Of Date**: `{eff_as_of_date}`\n\n"
         f"## Synthesis Memo ({producing_actor})\n"
         f"{ai_memo}\n"
     )
@@ -451,6 +461,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
             "output_summary": {
                 "recommended_supplier": expected_sup,
                 "total_cost": expected_cost,
+                "effective_as_of_date": eff_as_of_date,
                 "producing_actor": producing_actor,
                 "lease_id": lease_used,
                 "decision_summary": ctx.op_summary,
