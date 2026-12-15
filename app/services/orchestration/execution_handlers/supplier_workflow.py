@@ -257,52 +257,52 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
 
     if ctx.use_live_worker:
         base_instruction = (
-            "Analyze the <evidence_data> and <user_constraints> and write a concise 3-to-4 sentence factual supplier recommendation memo. "
-            "You MUST explicitly include the exact `recommended_option_id` string (e.g., SUP-...) and the exact `recommended_total_cost_usd` number "
-            "from `t2_verified_summary` in <evidence_data>, state its quote revision number and delivery lead time in days, "
-            "and briefly state why each non-recommended supplier option was not selected."
+            "Write a 2-sentence factual supplier recommendation memo using ONLY <evidence_data>. "
+            "State the Winner supplier ID (SUP-...), exact USD total cost ($...), quote revision, delivery days, "
+            "and why each other supplier option was not selected."
         )
-        evidence_inputs = {
-            "t2_verified_summary": {
-                "recommended_option_id": expected_sup,
-                "recommended_revision": expected_rev,
-                "recommended_total_cost_usd": expected_cost,
-            },
-            "verified_option_comparison": cmp_res,
-        }
-        constraint_texts = [c.text for c in ctx.ledger.get_items_by_category(intake_mod.RequirementKind.CONSTRAINT)]
+        opt_lines: List[str] = []
+        for opt in (cmp_res.get("evaluated_options") or []):
+            oid = opt.get("option_id")
+            rev = opt.get("revision")
+            tcost = opt.get("total_cost")
+            ddays = opt.get("delivery_days")
+            feas = bool(opt.get("feasible"))
+            viols = opt.get("hard_violations") or opt.get("hard_constraint_violations") or []
+            status_note = "feasible" if feas else f"infeasible ({'; '.join(str(v) for v in viols)[:80]})"
+            opt_lines.append(f"- {oid} rev {rev}: ${tcost}, {ddays}d, {status_note}")
+        summary_text = (
+            f"Winner: {expected_sup} (rev {expected_rev}, total=${expected_cost}, delivery={t2_out.get('delivery_days')}d)\n"
+            + "\n".join(opt_lines)
+        )
+        evidence_inputs = {"t2_verified_summary": summary_text}
         for attempt in (1, 2):
             if attempt == 1 and ctx.simulate_first_attempt_defect:
                 prompt_attempt = context_manager.build_inference_prompt(
-                    instruction="Write a one-sentence high-level overview of the supplier evaluation without quoting specific dollar amounts.",
-                    inputs={"verified_option_comparison": cmp_res},
-                    user_constraints=constraint_texts,
+                    instruction="Write one short sentence stating only how many supplier options were evaluated, omitting all supplier IDs and dollar amounts.",
+                    inputs={"evaluated_option_count": len(cmp_res.get("evaluated_options") or [])},
                 )
             elif attempt == 1:
                 prompt_attempt = context_manager.build_inference_prompt(
                     instruction=base_instruction,
                     inputs=evidence_inputs,
-                    user_constraints=constraint_texts,
                 )
             else:
                 repair_plan = ctx.repair_events[-1]
                 prompt_attempt = context_manager.build_inference_prompt(
                     instruction=(
-                        f"{base_instruction}\n\n"
-                        f"REPAIR FEEDBACK (Attempt {attempt}): {repair_plan['repair_instruction']} "
-                        f"Failed checks: {', '.join(repair_plan['failed_check_names'])}. "
-                        "Ensure you explicitly include both the `recommended_option_id` (e.g. SUP-...) and its exact `recommended_total_cost_usd` figure from `t2_verified_summary` in <evidence_data>."
+                        f"{base_instruction}\n"
+                        f"REPAIR (Attempt {attempt}): {repair_plan['repair_instruction']} "
+                        f"Failed: {', '.join(repair_plan['failed_check_names'])}."
                     ),
                     inputs=evidence_inputs,
-                    user_constraints=constraint_texts,
                 )
 
-            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (DELIB-012)
+            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (DELIB-012 & DELIB-014)
             attempt_model = ctx.preferred_model
-            attempt_tokens = 600
+            attempt_tokens = 96 if (attempt == 1 and ctx.simulate_first_attempt_defect) else 160
             if attempt > 1:
-                if ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation":
-                    attempt_tokens = 1200
+                attempt_tokens = 360 if (ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation") else 240
                 if attempt_model and "1.5b" in attempt_model:
                     attempt_model = "qwen2.5:3b"
 

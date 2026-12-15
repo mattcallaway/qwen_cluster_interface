@@ -12,7 +12,7 @@ import time
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Callable, Dict, List, Optional
 
-from app.database import get_db_connection
+from app.database import get_db_connection, suspend_db_session_scope
 from app.services.orchestration import model_router as _default_model_router, telemetry
 from app.services.orchestration.common import get_run, get_run_for_project
 
@@ -183,6 +183,44 @@ def execute_native_worker_inference(
     worker_poll_step: Optional[Callable[[str, str], None]] = None,
 ) -> Dict[str, Any]:
     """Dispatch inference through the authoritative authenticated worker lease protocol."""
+    with suspend_db_session_scope():
+        return _execute_native_worker_inference_impl(
+            project_id=project_id,
+            run_id=run_id,
+            orch_task_id=orch_task_id,
+            purpose=purpose,
+            prompt=prompt,
+            role=role,
+            preferred_model=preferred_model,
+            allowed_nodes=allowed_nodes,
+            max_tokens=max_tokens,
+            timeout_seconds=timeout_seconds,
+            queue_timeout_seconds=queue_timeout_seconds,
+            poll_interval_seconds=poll_interval_seconds,
+            approval_required=approval_required,
+            approval_granted=approval_granted,
+            worker_poll_step=worker_poll_step,
+        )
+
+
+def _execute_native_worker_inference_impl(
+    *,
+    project_id: str,
+    run_id: Optional[str],
+    orch_task_id: Optional[str],
+    purpose: str,
+    prompt: str,
+    role: str = "complex_reasoning",
+    preferred_model: Optional[str] = None,
+    allowed_nodes: Optional[List[str]] = None,
+    max_tokens: int = 512,
+    timeout_seconds: int = 180,
+    queue_timeout_seconds: int = 30,
+    poll_interval_seconds: float = 0.15,
+    approval_required: bool = False,
+    approval_granted: bool = False,
+    worker_poll_step: Optional[Callable[[str, str], None]] = None,
+) -> Dict[str, Any]:
     from app.services.orchestration import working_memory as wm
 
     mr = _resolve_model_router()

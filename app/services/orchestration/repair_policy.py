@@ -184,6 +184,26 @@ def build_sanitized_repair_feedback(
     }
 
 
+def compact_test_failure_excerpt(raw_excerpt: str, max_chars: int = 360) -> str:
+    """Strip verbose pytest/unittest runner banners and keep actionable assertion/failure lines."""
+    if not raw_excerpt:
+        return ""
+    keep: List[str] = []
+    for line in str(raw_excerpt).splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        low = s.lower()
+        if low.startswith(("platform ", "rootdir:", "cachedir:", "plugins:", "collecting ", "collected ")):
+            continue
+        if set(s) <= {"=", "-", "_"}:
+            continue
+        if any(tok in s for tok in ("FAIL", "ERROR", "AssertionError", "ValueError", "TypeError", "KeyError", "assert", "E   ", "!=")):
+            keep.append(s)
+    chosen = "\n".join(keep[-8:]) if keep else "\n".join(l.strip() for l in str(raw_excerpt).splitlines() if l.strip())[-max_chars:]
+    return chosen[:max_chars]
+
+
 def build_repository_repair_prompt(
     *,
     target_file: str,
@@ -200,30 +220,27 @@ def build_repository_repair_prompt(
     proc_hint = ""
     if prior_verified_procedures:
         summaries = [
-            str(p.get("procedure_summary") or "").strip()[:140]
-            for p in prior_verified_procedures[:2]
+            str(p.get("procedure_summary") or "").strip()[:120]
+            for p in prior_verified_procedures[:1]
             if p.get("procedure_summary")
         ]
         if summaries:
-            proc_hint = f"Verified historical procedure context: {'; '.join(summaries)}\n"
+            proc_hint = f"Prior verified context: {'; '.join(summaries)}\n"
 
+    compact_fail = compact_test_failure_excerpt(pub_failure_excerpt)
     return context_manager.build_inference_prompt(
         instruction=(
-            f"REPAIR ATTEMPT {attempt} for `{target_file}` (Objective: {'; '.join(obj_texts)}).\n"
-            f"What the previous attempt failed to establish: {last_repair.get('repair_instruction', '')}\n"
-            f"Independently observed contract violations: {', '.join(last_repair.get('failed_check_names', []))}\n"
-            f"Publicly observable failure diagnostics: {'; '.join(last_repair.get('sanitized_diagnostics', []))}\n"
-            f"{proc_hint}\n"
-            "Inspect the `<evidence_data>` (the current target file source, public unit tests, and public test failure output) "
-            "and `<user_constraints>`.\n"
-            "Requirements:\n"
-            "- Preserve all public function signatures and return dict keys.\n"
-            "- Address every failing public test assertion and active user constraint.\n"
-            "- Output ONLY the complete, valid Python module for the target file inside a single ```python ... ``` block."
+            f"REPAIR ATTEMPT {attempt} for `{target_file}` ({'; '.join(obj_texts)}).\n"
+            f"Repair focus: {last_repair.get('repair_instruction', '')}\n"
+            f"Failed checks: {', '.join(last_repair.get('failed_check_names', []))}; "
+            f"Diagnostics: {'; '.join(last_repair.get('sanitized_diagnostics', []))}\n"
+            f"{proc_hint}"
+            "Output ONLY the corrected Python module inside one ```python ... ``` block. "
+            "Preserve all public function signatures and return dict keys; omit verbose multi-line docstrings and comments."
         ),
         inputs={
             "target_file_source": target_source,
-            "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE OUTPUT:\n{pub_failure_excerpt[:600]}",
+            "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE:\n{compact_fail}",
         },
         budget_chars=context_manager.MAX_EXPANDED_CONTEXT_CHARS,
         user_constraints=constraint_texts,

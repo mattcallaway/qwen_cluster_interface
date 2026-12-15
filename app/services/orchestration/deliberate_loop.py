@@ -47,6 +47,7 @@ from app.services.orchestration.common import (
 from app.services.orchestration.completion_policy import (
     decide_deliberate_outcome,
     evaluate_recommendation_memo_grounding,
+    persist_deliberate_outcome_and_sync,
     verify_grounded_recommendation_memo_payload,
 )
 from app.services.orchestration.deliberate_benchmarks import (
@@ -85,12 +86,14 @@ from app.services.orchestration.repair_policy import (
     summarize_operational_decision,
 )
 from app.services.orchestration.task_selection import (
+    attempt_adaptive_dynamic_planning,
     ensure_deliberate_task_contracts,
     finalize_tool_selection_stats,
     list_eligible_runnable_contracts,
     make_empty_tool_selection_stats,
     propose_validated_dynamic_contracts,
     score_eligible_contract,
+    select_contract_with_optional_model_override,
     select_next_runnable_contract,
 )
 from app.services.orchestration.verifiers import (
@@ -266,37 +269,17 @@ def _advance_deliberate_project_scoped(
     existing_contracts = wm.list_task_contracts(project_id)
 
     if domain == "awaiting_clarification" and not existing_contracts and enable_adaptive_planning and use_live_worker:
-        allowed_tools = [t["tool_id"] for t in tool_catalogue.GLOBAL_TOOL_CATALOGUE.list_tools()]
-        allowed_verifiers = sorted(k for k in REGISTERED_CONTROLLER_VERIFIERS.keys() if not k.startswith("verifier:work_"))
-        plan_prompt = context_manager.build_inference_prompt(
-            instruction=(
-                "Propose a bounded JSON array of 1 to 4 task contracts (`task_key`, `purpose`, `expected_output`, "
-                "`depends_on_task_keys`, `selected_tool`, `validated_arguments`, `verifier_id`) to satisfy the user's objective "
-                "using ONLY the registered tools and verifiers in `<evidence_data>`."
-            ),
-            inputs={"registered_tools": allowed_tools, "registered_verifiers": allowed_verifiers},
-            user_constraints=[it.statement for it in ledger.items if it.status == "active"],
-        )
-        inf_plan = execute_native_worker_inference(
-            project_id=project_id,
-            run_id=eff_run_id,
-            orch_task_id=None,
-            purpose="planning",
-            prompt=plan_prompt,
-            role="planning",
+        dyn_contracts = attempt_adaptive_dynamic_planning(
+            project_id,
+            eff_run_id=eff_run_id,
+            ledger=ledger,
             preferred_model=preferred_model,
-            max_tokens=512,
             worker_poll_step=worker_poll_step,
+            worker_inference_fn=execute_native_worker_inference,
         )
-        if inf_plan.get("status") == "completed" and inf_plan.get("response"):
-            dyn_res = propose_validated_dynamic_contracts(
-                project_id,
-                raw_plan_json=str(inf_plan["response"]),
-                run_id=eff_run_id,
-            )
-            if dyn_res.get("valid"):
-                existing_contracts = dyn_res["contracts"]
-                domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
+        if dyn_contracts:
+            existing_contracts = dyn_contracts
+            domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
 
     if domain == "awaiting_clarification" and not existing_contracts:
         gap_msg: Optional[str] = "Request domain or concrete task deliverables are underspecified; please clarify your target workflow or attach structured source inputs."
@@ -407,54 +390,17 @@ def _advance_deliberate_project_scoped(
 
         model_selected_override: Optional[Dict[str, Any]] = None
         if enable_model_action_selection and use_live_worker and eligible_tcs:
-            cand_summaries = [
-                {"task_key": c["task_key"], "selected_tool": c["selected_tool"], "purpose": c["purpose"]}
-                for c in eligible_tcs
-            ]
-            sel_prompt = context_manager.build_inference_prompt(
-                instruction=(
-                    "Select the best next runnable task contract from `eligible_contracts` in `<evidence_data>` and "
-                    "emit ONLY a JSON object `{\"task_key\": ..., \"selected_tool\": ..., \"arguments\": {}, \"decision_summary\": ...}`."
-                ),
-                inputs={"eligible_contracts": cand_summaries},
-                user_constraints=[it.statement for it in ledger.items if it.status == "active"],
-            )
-            inf_sel = execute_native_worker_inference(
-                project_id=project_id,
-                run_id=eff_run_id,
-                orch_task_id=None,
-                purpose="planning",
-                prompt=sel_prompt,
-                role="planning",
+            next_tc, model_selected_override = select_contract_with_optional_model_override(
+                project_id,
+                eff_run_id=eff_run_id,
+                eligible_tcs=eligible_tcs,
+                contracts=contracts,
+                ledger=ledger,
                 preferred_model=preferred_model,
-                max_tokens=256,
                 worker_poll_step=worker_poll_step,
+                worker_inference_fn=execute_native_worker_inference,
+                native_leases=native_leases,
             )
-            if inf_sel.get("lease_id"):
-                native_leases.append(inf_sel["lease_id"])
-            if inf_sel.get("status") == "completed" and inf_sel.get("response"):
-                # Identify target contract if model named one of the eligible task_keys
-                cand_tc = next_tc
-                try:
-                    raw_clean = strip_private_chain_of_thought(str(inf_sel["response"]))
-                    for ec in eligible_tcs:
-                        if f'"{ec["task_key"]}"' in raw_clean:
-                            cand_tc = ec
-                            break
-                except Exception:
-                    pass
-                parsed_prop = parse_and_validate_model_action_proposal(
-                    str(inf_sel["response"]),
-                    project_id=project_id,
-                    contract=cand_tc,
-                    gen_tokens=inf_sel.get("gen_tokens"),
-                    num_predict=256,
-                    current_requirement_revision=ledger.revision_number,
-                    all_contracts_by_key=contracts,
-                )
-                if parsed_prop.get("valid"):
-                    next_tc = cand_tc
-                    model_selected_override = parsed_prop
 
         tkey = next_tc["task_key"]
         if int(next_tc["bound_requirement_revision"]) != int(ledger.revision_number) or next_tc["status"] == "stale":
@@ -654,65 +600,18 @@ def _advance_deliberate_project_scoped(
     verification_scope = outcome["verification_scope"]
     establishes_protected_acceptance = outcome["establishes_protected_acceptance"]
 
-    if final_phase == "verify" and verification_scope == "public_diagnostics_passed":
-        context_manager.save_project_memory_state(
-            project_id,
-            run_id=eff_run_id,
-            current_cycle_phase="verify",
-            escalation_step=4 if not repair_events else 5,
-            failed_approaches=repair_events,
-            next_action={
-                "action": "diagnostic_report_published",
-                "status": "public_diagnostics_passed",
-                "establishes_protected_acceptance": False,
-            },
-        )
-    elif final_phase == "completed":
-        context_manager.save_project_memory_state(
-            project_id,
-            run_id=eff_run_id,
-            current_cycle_phase="completed",
-            escalation_step=4 if not repair_events else 5,
-            failed_approaches=repair_events,
-            next_action={"action": "delivered", "status": verification_scope},
-        )
-        if outcome["should_record_learning"]:
-            record_procedure_outcome(
-                task_category=domain,
-                procedure_key=f"{domain}:rev{ledger.revision_number}",
-                outcome_status="verified_success",
-                procedure_summary=f"Completed {len(all_tcs)} verified contracts in domain '{domain}'.",
-                project_id=project_id,
-                model_id=preferred_model,
-                evidence_run_id=eff_run_id,
-                verification_digest=domain_inputs.get("evidence_binding_digest", ""),
-            )
-    elif final_phase == "execute":
-        pending_keys = [tc["task_key"] for tc in all_tcs if tc["status"] in ("pending", "ready", "stale")]
-        context_manager.save_project_memory_state(
-            project_id,
-            run_id=eff_run_id,
-            current_cycle_phase="execute",
-            failed_approaches=repair_events,
-            next_action={"action": "continue_execution", "remaining_tasks": pending_keys},
-        )
-
+    persist_deliberate_outcome_and_sync(
+        project_id,
+        eff_run_id=eff_run_id,
+        domain=domain,
+        revision_number=ledger.revision_number,
+        outcome=outcome,
+        all_tcs=all_tcs,
+        repair_events=repair_events,
+        preferred_model=preferred_model,
+        evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
+    )
     finalize_tool_selection_stats(tool_selection_stats, steps_executed)
-
-    target_run_state = {
-        "completed": "COMPLETED",
-        "blocked": "BLOCKED",
-        "clarify": "AWAITING_CLARIFICATION",
-        "execute": "RUNNING",
-        "verify": "RUNNING",
-    }.get(final_phase)
-    if target_run_state:
-        sync_run_state_with_working_memory(
-            project_id,
-            target_run_state,
-            actor="orchestrator",
-            reason=f"Deliberate coordinator cycle reached phase '{final_phase}'",
-        )
 
     return {
         "project_id": project_id,

@@ -36,9 +36,10 @@ def _contains_token_bounded_id(text: str, identifier: str) -> bool:
 def _extract_monetary_decimals(text: str) -> List[Decimal]:
     """Extract currency-marked (`$...`, `USD ...`) or 2-decimal monetary amounts from text."""
     results: List[Decimal] = []
-    # Match `$550`, `$1,550.00`, `USD 550.00`, or bare cent-formatted `550.00`
+    # Match `$550`, `$1,550.00`, `USD 550.00`, `550 USD`, or bare cent-formatted `550.00`
     pattern = re.compile(
         r"(?:(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
+        r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s+USD\b"
         r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![A-Za-z0-9_.]))",
         re.IGNORECASE,
     )
@@ -47,9 +48,13 @@ def _extract_monetary_decimals(text: str) -> List[Decimal]:
             whole = m.group(1).replace(",", "")
             frac = m.group(2)
             raw = f"{whole}.{frac}" if frac is not None else whole
-        else:
+        elif m.group(3) is not None:
             whole = m.group(3).replace(",", "")
             frac = m.group(4)
+            raw = f"{whole}.{frac}" if frac is not None else whole
+        else:
+            whole = m.group(5).replace(",", "")
+            frac = m.group(6)
             raw = f"{whole}.{frac}"
         try:
             dec = Decimal(raw)
@@ -138,8 +143,8 @@ def evaluate_recommendation_memo_grounding(
     recommends_forbidden = False
     for fid in sorted(forbidden_ids):
         pos_rec_pat = re.compile(
-            r"(?<!not\s)(?<!never\s)(?<!cannot\s)(?<!don't\s)"
-            r"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s)?|choose|chosen)\s+"
+            r"(?<!not\s)(?<!never\s)(?<!cannot\s)(?<!against\s)"
+            r"\b(?:recommend(?:ed|s|ing)?)\s+"
             r"(?:supplier\s*[:\-]?\s*|option\s*[:\-]?\s*|vendor\s*[:\-]?\s*)?"
             rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])",
             re.IGNORECASE,
@@ -281,3 +286,82 @@ def decide_deliberate_outcome(
         "establishes_protected_acceptance": False,
         "should_record_learning": False,
     }
+
+
+def persist_deliberate_outcome_and_sync(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    domain: str,
+    revision_number: int,
+    outcome: Dict[str, Any],
+    all_tcs: List[Dict[str, Any]],
+    repair_events: List[Dict[str, Any]],
+    preferred_model: str,
+    evidence_binding_digest: str,
+) -> None:
+    """Persist durable cycle memory, record deduplicated verified procedure learning, and sync run state."""
+    from app.services.orchestration import context_manager
+    from app.services.orchestration.common import sync_run_state_with_working_memory
+    from app.services.orchestration.procedure_learning import record_procedure_outcome
+
+    final_phase = outcome["final_cycle_phase"]
+    verification_scope = outcome["verification_scope"]
+
+    if final_phase == "verify" and verification_scope == "public_diagnostics_passed":
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=eff_run_id,
+            current_cycle_phase="verify",
+            escalation_step=4 if not repair_events else 5,
+            failed_approaches=repair_events,
+            next_action={
+                "action": "diagnostic_report_published",
+                "status": "public_diagnostics_passed",
+                "establishes_protected_acceptance": False,
+            },
+        )
+    elif final_phase == "completed":
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=eff_run_id,
+            current_cycle_phase="completed",
+            escalation_step=4 if not repair_events else 5,
+            failed_approaches=repair_events,
+            next_action={"action": "delivered", "status": verification_scope},
+        )
+        if outcome["should_record_learning"]:
+            record_procedure_outcome(
+                task_category=domain,
+                procedure_key=f"{domain}:rev{revision_number}",
+                outcome_status="verified_success",
+                procedure_summary=f"Completed {len(all_tcs)} verified contracts in domain '{domain}'.",
+                project_id=project_id,
+                model_id=preferred_model,
+                evidence_run_id=eff_run_id,
+                verification_digest=evidence_binding_digest,
+            )
+    elif final_phase == "execute":
+        pending_keys = [tc["task_key"] for tc in all_tcs if tc["status"] in ("pending", "ready", "stale")]
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=eff_run_id,
+            current_cycle_phase="execute",
+            failed_approaches=repair_events,
+            next_action={"action": "continue_execution", "remaining_tasks": pending_keys},
+        )
+
+    target_run_state = {
+        "completed": "COMPLETED",
+        "blocked": "BLOCKED",
+        "clarify": "AWAITING_CLARIFICATION",
+        "execute": "RUNNING",
+        "verify": "RUNNING",
+    }.get(final_phase)
+    if target_run_state:
+        sync_run_state_with_working_memory(
+            project_id,
+            target_run_state,
+            actor="orchestrator",
+            reason=f"Deliberate coordinator cycle reached phase '{final_phase}'",
+        )

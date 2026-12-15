@@ -10,20 +10,20 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 
 | Issue ID | Priority | Classification | Source | Location | Status | Commit |
 |---|---|---|---|---|---|---|
-| `DELIB-001` | **P0** | Correctness | Loop Review #1 + Independent (`chat.py`) | `deliberate_loop.py:2029–2093`, `routes/chat.py:862–884` | Open (Planned Phase 3A) | Pending |
-| `DELIB-002` | **P0** | Correctness | Audit A1 | `tool_catalogue.py:1547–1596`, `deliberate_loop.py:3701–3737` | Open (Planned Phase 3A) | Pending |
-| `DELIB-003` | **P0** | Correctness | Audit A2 + Loop Review #4c | `deliberate_loop.py:1373–1385, 3701–3748` | Open (Planned Phase 3A) | Pending |
-| `DELIB-004` | **P0** | Correctness | Loop Review #2 + Independent (`common.py`) | `deliberate_loop.py:2447–2449, 3826–3931`, `common.py:120–174` | Open (Planned Phase 3B) | Pending |
-| `DELIB-005` | **P0** | Correctness | Loop Review #3 | `deliberate_loop.py:1285–1294, 2871–3037` | Open (Planned Phase 3B) | Pending |
-| `DELIB-006` | **P1** | Reliability / Correctness | Loop Review #4a, #4b | `deliberate_loop.py:3056–3068, 3590–3608, 3645–3658, 3751–3767`, `financial_ledger.py:282–290` | Open (Planned Phase 3B) | Pending |
-| `DELIB-007` | **P1** | Correctness | Audit A3 | `deliberate_loop.py:1518–1531`, `work_mode.py:1706–1835` | Open (Planned Phase 3B) | Pending |
-| `DELIB-008` | **P1** | Correctness | Audit A4 | `tool_catalogue.py:1551, 1590`, `deliberate_loop.py:3705–3708` | Open (Planned Phase 3A) | Pending |
-| `DELIB-009` | **P1** | Intelligence / Routing | Audit A5 + Loop Review #5a | `deliberate_loop.py:959–1015, 2595–2605` | Open (Planned Phase 3C) | Pending |
-| `DELIB-010` | **P1** | Reliability / Maintenance | Loop Review #5c | `deliberate_loop.py:1079, 2544–2546, 2695–2708, 2926, 3087–3090, 3260` | Open (Planned Phase 3C) | Pending |
-| `DELIB-011` | **P1** | Architecture / Maintenance | Loop Review + Prompt §5 | `deliberate_loop.py:1–3933` (`advance_deliberate_project` `2392–3931`) | Open (Planned Phase 2 & 4) | Pending |
-| `DELIB-012` | **P1** | Intelligence | Loop Review #5b + Prompt §7/8 | `deliberate_loop.py:553–622, 1164–1228, 1666–2000, 2140–2230, 2578–2653` | Open (Planned Phase 5) | Pending |
-| `DELIB-013` | **P2** | Reliability | Audit A6 | `app/main.py:204–215`, `app/services/worker.py`, `working_memory.py:1650–1980` | Open (Planned Phase 1 & 7) | Pending |
-| `DELIB-014` | **P2** | Performance | Independent Discovery + Prompt §6 | `deliberate_loop.py:2449–2629, 2878–2883, 3826–3827` | Open (Planned Phase 6) | Pending |
+| `DELIB-001` | **P0** | Correctness | Loop Review #1 + Independent (`chat.py`) | `evidence_context.py`, `deliberate_loop.py`, `routes/chat.py:862–869` | **Resolved** | `e39cb79` |
+| `DELIB-002` | **P0** | Correctness | Audit A1 | `tool_catalogue.py` (`search_and_retrieve_sources`) | **Resolved** | `e39cb79` |
+| `DELIB-003` | **P0** | Correctness | Audit A2 + Loop Review #4c | `verifiers.py:_verify_research_synthesis`, `simple_domains.py` | **Resolved** | `e39cb79` |
+| `DELIB-004` | **P0** | Correctness | Loop Review #2 + Independent (`common.py`) | `completion_policy.py`, `procedure_learning.py`, `states.py`, `common.py` | **Resolved** | `1e83f99` |
+| `DELIB-005` | **P0** | Correctness | Loop Review #3 | `completion_policy.py`, `verifiers.py`, `supplier_workflow.py` | **Resolved** | `1e83f99` |
+| `DELIB-006` | **P1** | Reliability / Correctness | Loop Review #4a, #4b | `financial_ledger.py`, `tool_catalogue.py`, `execution_handlers/__init__.py` | **Resolved** | `1e83f99` |
+| `DELIB-007` | **P1** | Correctness | Audit A3 | `verifiers.py:_verify_work_deliverable_synthesis`, `work_mode.py`, `compositional_dag.py` | **Resolved** | `1e83f99` |
+| `DELIB-008` | **P1** | Correctness | Audit A4 | `tool_catalogue.py`, `evidence_context.py` | **Resolved** | `e39cb79` |
+| `DELIB-009` | **P1** | Intelligence / Routing | Audit A5 + Loop Review #5a | `domain_resolution.py`, `task_selection.py` | **Resolved** | `45b20e9` |
+| `DELIB-010` | **P1** | Reliability / Maintenance | Loop Review #5c | `deliberate_loop.py`, `task_selection.py`, `execution_handlers/` | **Resolved** | `45b20e9` |
+| `DELIB-011` | **P1** | Architecture / Maintenance | Loop Review + Prompt §5 | `deliberate_loop.py` + 10 extracted modules + `execution_handlers/` | **Resolved** | `78fe782`, `2de42c1` |
+| `DELIB-012` | **P1** | Intelligence | Loop Review #5b + Prompt §7/8 | `deliberate_loop.py`, `task_selection.py`, `procedure_learning.py` | **Resolved** | `eb7357f` |
+| `DELIB-013` | **P2** | Reliability | Audit A6 | `app/services/worker.py`, `working_memory.py` | **Resolved** | `248dffc` |
+| `DELIB-014` | **P2** | Performance | Independent Discovery + Prompt §6 | `app/database.py`, `telemetry.py`, `working_memory.py`, `supplier_workflow.py` | **Resolved** | `eb7357f` |
 
 ---
 

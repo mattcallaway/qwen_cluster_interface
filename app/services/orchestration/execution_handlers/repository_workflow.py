@@ -24,6 +24,7 @@ from app.services.orchestration.procedure_learning import (
 from app.services.orchestration.repair_policy import (
     build_repository_repair_prompt,
     build_sanitized_repair_feedback,
+    compact_test_failure_excerpt,
     extract_python_code_from_model_response,
 )
 
@@ -310,20 +311,17 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                     )
                 else:
                     if attempt == 1:
+                        compact_fail = compact_test_failure_excerpt(pub_failure_excerpt)
                         prompt_patch = context_manager.build_inference_prompt(
                             instruction=(
-                                f"You are repairing a Python bug in `{target_file}` (Objective: {'; '.join(obj_texts)}).\n"
-                                "Inspect the `<evidence_data>` containing the complete current source of the target file, the public unit tests, "
-                                "and the public test failure output, as well as all active `<user_constraints>`.\n"
-                                "Write the complete, corrected Python module for the target file inside a single ```python ... ``` code block.\n"
-                                "Requirements:\n"
-                                "- Preserve all public function signatures and return dict keys.\n"
-                                "- Fix all defects identified by the docstring specification, public tests, and user constraints.\n"
-                                "- Output ONLY the valid Python module inside ```python ... ```."
+                                f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
+                                "Output ONLY the corrected Python module inside one ```python ... ``` block. "
+                                "Preserve all public function signatures and return dict keys, fix all defects in the specification/tests/constraints, "
+                                "and omit verbose multi-line docstrings and comments."
                             ),
                             inputs={
                                 "target_file_source": target_source,
-                                "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE OUTPUT:\n{pub_failure_excerpt[:600]}",
+                                "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE:\n{compact_fail}",
                             },
                             budget_chars=context_manager.MAX_EXPANDED_CONTEXT_CHARS,
                             user_constraints=constraint_texts,
@@ -349,10 +347,13 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         "public_diagnostics_excerpt": pub_failure_excerpt[:400],
                     })
                     attempt_model = ctx.preferred_model
-                    attempt_tokens = 1024
+                    adaptive_base_tokens = min(900, max(360, int(len(target_source) // 3) + 180))
+                    attempt_tokens = adaptive_base_tokens
                     if attempt > 1:
                         if ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation":
-                            attempt_tokens = 2048
+                            attempt_tokens = min(1800, adaptive_base_tokens * 2)
+                        else:
+                            attempt_tokens = min(1152, adaptive_base_tokens + 180)
                         if attempt_model and "1.5b" in attempt_model:
                             attempt_model = "qwen2.5:3b"
                     inf_patch = ctx.worker_inference_fn(
@@ -364,6 +365,7 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         role="code_generation",
                         preferred_model=attempt_model,
                         max_tokens=attempt_tokens,
+                        timeout_seconds=230,
                         worker_poll_step=ctx.worker_poll_step,
                     )
                     if inf_patch.get("lease_id"):

@@ -71,6 +71,29 @@ def db_session_scope(timeout: float = 30.0) -> Iterator[None]:
         real_conn.close()
 
 
+@contextmanager
+def suspend_db_session_scope() -> Iterator[None]:
+    """Temporarily close and suspend thread-local `db_session_scope` across external worker polling."""
+    existing = getattr(_SESSION_TLS, "scope", None)
+    if existing is None or existing.get("borrowed"):
+        yield
+        return
+    db_target = existing["db_target"]
+    old_conn = existing["conn"]
+    _SESSION_TLS.scope = None
+    try:
+        if old_conn.in_transaction:
+            old_conn.rollback()
+    except Exception:
+        pass
+    old_conn.close()
+    try:
+        yield
+    finally:
+        new_conn = _open_raw_connection(db_target)
+        _SESSION_TLS.scope = {"db_target": db_target, "conn": new_conn, "borrowed": False}
+
+
 def get_db_connection(timeout: float = 30.0) -> sqlite3.Connection:
     """Return a configured SQLite connection with row factories and foreign keys enabled."""
     db_target = str(settings.db_path)

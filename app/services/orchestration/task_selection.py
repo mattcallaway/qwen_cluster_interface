@@ -225,6 +225,119 @@ def propose_validated_dynamic_contracts(
     return {"valid": True, "contracts": registered}
 
 
+def attempt_adaptive_dynamic_planning(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    ledger: Any,
+    preferred_model: str,
+    worker_poll_step: Optional[Any],
+    worker_inference_fn: Any,
+) -> Optional[List[Dict[str, Any]]]:
+    """Propose and validate a bounded dynamic contract DAG via worker inference when domain is unfamiliar."""
+    from app.services.orchestration import context_manager
+    from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
+
+    allowed_tools = [t["tool_id"] for t in tool_catalogue.GLOBAL_TOOL_CATALOGUE.list_tools()]
+    allowed_verifiers = sorted(k for k in REGISTERED_CONTROLLER_VERIFIERS.keys() if not k.startswith("verifier:work_"))
+    plan_prompt = context_manager.build_inference_prompt(
+        instruction=(
+            "Propose a bounded JSON array of 1 to 4 task contracts (`task_key`, `purpose`, `expected_output`, "
+            "`depends_on_task_keys`, `selected_tool`, `validated_arguments`, `verifier_id`) to satisfy the user's objective "
+            "using ONLY the registered tools and verifiers in `<evidence_data>`."
+        ),
+        inputs={"registered_tools": allowed_tools, "registered_verifiers": allowed_verifiers},
+        user_constraints=[it.statement for it in ledger.items if it.status == "active"],
+    )
+    inf_plan = worker_inference_fn(
+        project_id=project_id,
+        run_id=eff_run_id,
+        orch_task_id=None,
+        purpose="planning",
+        prompt=plan_prompt,
+        role="planning",
+        preferred_model=preferred_model,
+        max_tokens=512,
+        worker_poll_step=worker_poll_step,
+    )
+    if inf_plan.get("status") == "completed" and inf_plan.get("response"):
+        dyn_res = propose_validated_dynamic_contracts(
+            project_id,
+            raw_plan_json=str(inf_plan["response"]),
+            run_id=eff_run_id,
+        )
+        if dyn_res.get("valid"):
+            return dyn_res["contracts"]
+    return None
+
+
+def select_contract_with_optional_model_override(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    eligible_tcs: List[Dict[str, Any]],
+    contracts: Dict[str, Dict[str, Any]],
+    ledger: Any,
+    preferred_model: str,
+    worker_poll_step: Optional[Any],
+    worker_inference_fn: Any,
+    native_leases: List[str],
+) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+    """Use worker inference to select among eligible runnable contracts and validate via `parse_and_validate_model_action_proposal`."""
+    from app.services.orchestration import context_manager
+    from app.services.orchestration.action_validation import parse_and_validate_model_action_proposal
+    from app.services.orchestration.repair_policy import strip_private_chain_of_thought
+
+    next_tc = eligible_tcs[0]
+    cand_summaries = [
+        {"task_key": c["task_key"], "selected_tool": c["selected_tool"], "purpose": c["purpose"]}
+        for c in eligible_tcs
+    ]
+    sel_prompt = context_manager.build_inference_prompt(
+        instruction=(
+            "Select the best next runnable task contract from `eligible_contracts` in `<evidence_data>` and "
+            "emit ONLY a JSON object `{\"task_key\": ..., \"selected_tool\": ..., \"arguments\": {}, \"decision_summary\": ...}`."
+        ),
+        inputs={"eligible_contracts": cand_summaries},
+        user_constraints=[it.statement for it in ledger.items if it.status == "active"],
+    )
+    inf_sel = worker_inference_fn(
+        project_id=project_id,
+        run_id=eff_run_id,
+        orch_task_id=None,
+        purpose="planning",
+        prompt=sel_prompt,
+        role="planning",
+        preferred_model=preferred_model,
+        max_tokens=256,
+        worker_poll_step=worker_poll_step,
+    )
+    if inf_sel.get("lease_id"):
+        native_leases.append(inf_sel["lease_id"])
+    if inf_sel.get("status") == "completed" and inf_sel.get("response"):
+        cand_tc = next_tc
+        try:
+            raw_clean = strip_private_chain_of_thought(str(inf_sel["response"]))
+            for ec in eligible_tcs:
+                if f'"{ec["task_key"]}"' in raw_clean:
+                    cand_tc = ec
+                    break
+        except Exception:
+            pass
+        parsed_prop = parse_and_validate_model_action_proposal(
+            str(inf_sel["response"]),
+            project_id=project_id,
+            contract=cand_tc,
+            gen_tokens=inf_sel.get("gen_tokens"),
+            num_predict=256,
+            current_requirement_revision=ledger.revision_number,
+            all_contracts_by_key=contracts,
+        )
+        if parsed_prop.get("valid"):
+            return cand_tc, parsed_prop
+    return next_tc, None
+
+
 def _register_domain_stage_contracts(
     project_id: str,
     *,
