@@ -1,0 +1,283 @@
+"""Pure Completion Outcome Policy & Grounded Recommendation Memo Verifier (DELIB-004, DELIB-005).
+
+Centralizes:
+1. Explicit distinction between partial progress (`execute` / `partial_progress`), blocked states,
+   clarification states, diagnostic-only repository runs (`public_diagnostics_passed`), scoped
+   zero-match epistemic inventories (`scoped_zero_match_inventory`), and genuine verified project
+   completion (`completed` / `verified_for_scope` / `establishes_protected_acceptance=True`).
+2. Token-bounded supplier ID and cent-exact Decimal total-cost grounding checks for recommendation
+   memos, recomputed independently inside `_verify_grounded_recommendation_memo` from staged bytes.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from decimal import Decimal, InvalidOperation
+from typing import Any, Dict, Iterable, List, Optional, Set
+
+
+def extract_memo_narrative_and_header(markdown_text: str) -> tuple[str, str]:
+    """Split a staged markdown recommendation into `(header_section, synthesis_narrative)`."""
+    text = str(markdown_text or "")
+    parts = re.split(r"(?m)^##\s+Synthesis Memo[^\n]*\n", text, maxsplit=1)
+    if len(parts) == 2:
+        return parts[0].strip(), parts[1].strip()
+    return "", text.strip()
+
+
+def _contains_token_bounded_id(text: str, identifier: str) -> bool:
+    ident = str(identifier or "").strip()
+    if not ident:
+        return False
+    pattern = rf"(?<![A-Za-z0-9_-]){re.escape(ident)}(?![A-Za-z0-9_-])"
+    return bool(re.search(pattern, text))
+
+
+def _extract_monetary_decimals(text: str) -> List[Decimal]:
+    """Extract currency-marked (`$...`, `USD ...`) or 2-decimal monetary amounts from text."""
+    results: List[Decimal] = []
+    # Match `$550`, `$1,550.00`, `USD 550.00`, or bare cent-formatted `550.00`
+    pattern = re.compile(
+        r"(?:(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
+        r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![A-Za-z0-9_.]))",
+        re.IGNORECASE,
+    )
+    for m in pattern.finditer(text):
+        if m.group(1) is not None:
+            whole = m.group(1).replace(",", "")
+            frac = m.group(2)
+            raw = f"{whole}.{frac}" if frac is not None else whole
+        else:
+            whole = m.group(3).replace(",", "")
+            frac = m.group(4)
+            raw = f"{whole}.{frac}"
+        try:
+            dec = Decimal(raw)
+            if dec.is_finite():
+                results.append(dec)
+        except InvalidOperation:
+            continue
+    return results
+
+
+def evaluate_recommendation_memo_grounding(
+    markdown_text: str,
+    authoritative_facts: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Deterministically verify a recommendation memo against authoritative constraint-comparison facts."""
+    expected_sup = str(
+        authoritative_facts.get("expected_supplier")
+        or authoritative_facts.get("recommended_supplier")
+        or ""
+    ).strip()
+    expected_cost_raw = str(
+        authoritative_facts.get("expected_total_cost")
+        or authoritative_facts.get("total_cost")
+        or ""
+    ).strip()
+    disqualified_ids: List[str] = [
+        str(x).strip()
+        for x in (authoritative_facts.get("disqualified_ids") or [])
+        if str(x).strip()
+    ]
+    all_option_costs: Dict[str, Any] = dict(authoritative_facts.get("all_option_costs") or {})
+
+    header_text, narrative = extract_memo_narrative_and_header(markdown_text)
+
+    expected_dec: Optional[Decimal] = None
+    if expected_cost_raw:
+        try:
+            expected_dec = Decimal(expected_cost_raw.replace(",", "").replace("$", "").strip())
+        except InvalidOperation:
+            expected_dec = None
+
+    # 1. Exact token-bounded supplier ID citation in narrative (and header if structured report)
+    cites_sup = _contains_token_bounded_id(narrative, expected_sup)
+    if header_text:
+        cites_sup = cites_sup and _contains_token_bounded_id(header_text, expected_sup)
+
+    # 2. Exact Decimal cost match in narrative without contradictory cost attribution to recommended supplier
+    narrative_amounts = _extract_monetary_decimals(narrative)
+    cites_cost = bool(expected_dec is not None and any(val == expected_dec for val in narrative_amounts))
+    if header_text and expected_dec is not None:
+        header_amounts = _extract_monetary_decimals(header_text)
+        cites_cost = cites_cost and any(val == expected_dec for val in header_amounts)
+
+    if cites_cost and expected_sup and expected_dec is not None:
+        # Reject direct attribution of a wrong cost to `expected_sup` in the same clause
+        other_ids = [
+            oid for oid in set(disqualified_ids) | set(str(k) for k in all_option_costs.keys())
+            if oid and oid != expected_sup
+        ]
+        attr_pattern = re.compile(
+            rf"(?<![A-Za-z0-9_-]){re.escape(expected_sup)}(?![A-Za-z0-9_-])"
+            r"([^.;\n]{0,70}?)"
+            r"(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?",
+            re.IGNORECASE,
+        )
+        for m in attr_pattern.finditer(narrative):
+            between = m.group(1) or ""
+            if any(_contains_token_bounded_id(between, oid) for oid in other_ids):
+                continue
+            # Only enforce when the bridging text attributes price/cost (`at`, `for`, `cost`, `total`, `:`)
+            if re.search(r"\b(?:at|for|cost|total|price|quoted)\b|:", between, re.IGNORECASE):
+                whole = m.group(2).replace(",", "")
+                frac = m.group(3)
+                cand_dec = Decimal(f"{whole}.{frac}" if frac is not None else whole)
+                if cand_dec != expected_dec:
+                    cites_cost = False
+                    break
+
+    # 3. Must never positively recommend a disqualified or non-recommended supplier option
+    forbidden_ids: Set[str] = {d for d in disqualified_ids if d and d != expected_sup}
+    for opt_id in all_option_costs.keys():
+        s_oid = str(opt_id).strip()
+        if s_oid and s_oid != expected_sup:
+            forbidden_ids.add(s_oid)
+
+    recommends_forbidden = False
+    for fid in sorted(forbidden_ids):
+        pos_rec_pat = re.compile(
+            r"(?<!not\s)(?<!never\s)(?<!cannot\s)(?<!don't\s)"
+            r"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s)?|choose|chosen)\s+"
+            r"(?:supplier\s*[:\-]?\s*|option\s*[:\-]?\s*|vendor\s*[:\-]?\s*)?"
+            rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])",
+            re.IGNORECASE,
+        )
+        if pos_rec_pat.search(narrative):
+            recommends_forbidden = True
+            break
+
+    return [
+        {
+            "name": "cites_recommended_supplier",
+            "passed": cites_sup,
+            "detail": "Must cite the exact token-bounded feasible recommended supplier ID from <evidence_data>",
+        },
+        {
+            "name": "cites_exact_decimal_cost",
+            "passed": cites_cost,
+            "detail": "Must cite the exact Decimal total_cost of the recommended option without contradictory cost attribution",
+        },
+        {
+            "name": "no_disqualified_supplier_recommended",
+            "passed": not recommends_forbidden,
+            "detail": "Must not positively recommend a disqualified or non-selected supplier",
+        },
+        {
+            "name": "non_empty_synthesis",
+            "passed": len(narrative.strip()) >= 40,
+            "detail": "Synthesis memo narrative must be at least 40 characters",
+        },
+    ]
+
+
+def verify_grounded_recommendation_memo_payload(
+    pkt: Dict[str, Any],
+    raw: Dict[str, Any],
+    staged: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Independent acceptance verifier for `verifier:grounded_recommendation_memo_v1`."""
+    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "t3"
+    art_id = staged.get("artifact_id")
+    art_sha = str(staged.get("artifact_sha256") or "")
+    staged_md = raw.get("staged_markdown")
+    auth_cmp = raw.get("authoritative_comparison")
+
+    artifact_ok = bool(art_id and len(art_sha) == 64)
+    sha_match_ok = False
+    if isinstance(staged_md, str) and artifact_ok:
+        sha_match_ok = hashlib.sha256(staged_md.encode("utf-8")).hexdigest() == art_sha
+
+    if isinstance(staged_md, str) and isinstance(auth_cmp, dict):
+        chk_list = evaluate_recommendation_memo_grounding(staged_md, auth_cmp)
+        chk_list.append({"name": "artifact_present", "passed": artifact_ok and sha_match_ok})
+    else:
+        chk_list = [
+            {
+                "name": "authoritative_comparison_and_staged_markdown_present",
+                "passed": False,
+                "detail": "Verifier requires staged_markdown and authoritative_comparison to recompute grounding checks.",
+            },
+            {"name": "artifact_present", "passed": artifact_ok},
+        ]
+
+    return {
+        "passed": all(bool(c.get("passed")) for c in chk_list) and len(chk_list) >= 2,
+        "verification_method": "independent_acceptance_verifier",
+        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "checks": chk_list,
+    }
+
+
+def decide_deliberate_outcome(
+    *,
+    domain: str,
+    all_tcs: Iterable[Dict[str, Any]],
+    integ: Dict[str, Any],
+    steps_executed: Iterable[Dict[str, Any]],
+    eff_holdout: Optional[str],
+    t2_repo_summary: Optional[Dict[str, Any]] = None,
+    dispatch_stopped: bool = False,
+) -> Dict[str, Any]:
+    """Pure outcome state decision enforcing strict partial-progress vs protected-acceptance semantics."""
+    tc_list = list(all_tcs)
+    step_list = list(steps_executed)
+
+    if dispatch_stopped:
+        return {
+            "final_cycle_phase": "stopped",
+            "verification_scope": "dispatch_stopped",
+            "establishes_protected_acceptance": False,
+            "should_record_learning": False,
+        }
+
+    all_verified = bool(tc_list) and bool(integ.get("integration_verified")) and all(
+        tc.get("status") == "verified" for tc in tc_list
+    )
+
+    if all_verified:
+        if domain == "repository_bugfix":
+            t2_sum = t2_repo_summary or {}
+            if int(t2_sum.get("holdout_tests_run") or 0) == 0 or not eff_holdout:
+                return {
+                    "final_cycle_phase": "verify",
+                    "verification_scope": "public_diagnostics_passed",
+                    "establishes_protected_acceptance": False,
+                    "should_record_learning": False,
+                }
+
+        if any(
+            (tc.get("output_summary") or {}).get("verification_scope") == "scoped_zero_match_inventory"
+            for tc in tc_list
+        ):
+            return {
+                "final_cycle_phase": "completed",
+                "verification_scope": "scoped_zero_match_inventory",
+                "establishes_protected_acceptance": False,
+                "should_record_learning": False,
+            }
+
+        return {
+            "final_cycle_phase": "completed",
+            "verification_scope": "verified_for_scope",
+            "establishes_protected_acceptance": True,
+            "should_record_learning": True,
+        }
+
+    if any(tc.get("status") in ("blocked", "failed") for tc in tc_list) or any(
+        s.get("status") == "blocked" for s in step_list
+    ):
+        return {
+            "final_cycle_phase": "blocked",
+            "verification_scope": "blocked",
+            "establishes_protected_acceptance": False,
+            "should_record_learning": False,
+        }
+
+    return {
+        "final_cycle_phase": "execute",
+        "verification_scope": "partial_progress",
+        "establishes_protected_acceptance": False,
+        "should_record_learning": False,
+    }

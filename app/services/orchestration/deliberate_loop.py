@@ -570,6 +570,26 @@ def record_procedure_outcome(
     rec_id = new_id("proc")
     now = now_iso()
     with db_transaction() as conn:
+        if project_id:
+            existing_proc = conn.execute(
+                """SELECT id FROM procedure_outcome_registry
+                    WHERE project_id = ?
+                      AND COALESCE(evidence_run_id, '') = COALESCE(?, '')
+                      AND procedure_key = ?
+                      AND outcome_status = ?
+                      AND COALESCE(verification_digest, '') = COALESCE(?, '')
+                      AND revoked = 0
+                    LIMIT 1""",
+                (project_id, evidence_run_id, procedure_key, outcome_status, verification_digest),
+            ).fetchone()
+            if existing_proc:
+                return {
+                    "id": str(existing_proc["id"]),
+                    "task_category": task_category,
+                    "procedure_key": procedure_key,
+                    "outcome_status": outcome_status,
+                    "deduplicated": True,
+                }
         conn.execute(
             """INSERT INTO procedure_outcome_registry (
                 id, scope_type, project_id, task_category, procedure_key, model_id,
@@ -632,6 +652,11 @@ from app.services.orchestration.evidence_context import (
     canonical_input_digest,
     load_active_domain_inputs,
     record_project_domain_inputs,
+)
+from app.services.orchestration.completion_policy import (
+    decide_deliberate_outcome,
+    evaluate_recommendation_memo_grounding,
+    verify_grounded_recommendation_memo_payload,
 )
 
 
@@ -1236,15 +1261,7 @@ def _verify_option_constraint_comparison(pkt: Dict[str, Any], raw: Dict[str, Any
 
 
 def _verify_grounded_recommendation_memo(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
-    chk_list = list(raw.get("memo_checks") or [])
-    chk_list.append({"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))})
-    tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "t3"
-    return {
-        "passed": all(c["passed"] for c in chk_list) and len(chk_list) >= 2,
-        "verification_method": "independent_acceptance_verifier",
-        "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
-        "checks": chk_list,
-    }
+    return verify_grounded_recommendation_memo_payload(pkt, raw, staged)
 
 
 def _verify_repo_inspection_and_reproduction(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
@@ -1296,6 +1313,7 @@ def _verify_repo_change_summary(pkt: Dict[str, Any], raw: Dict[str, Any], staged
 def _verify_financial_reconciliation(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
     obs = raw.get("observation_payload") or {}
     checks = [
+        {"name": "financial_schema_valid", "passed": obs.get("schema_valid") is not False},
         {"name": "decimal_reconciled", "passed": isinstance(obs.get("valid"), bool) and isinstance(obs.get("errors"), list)},
         {"name": "artifact_published", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
     ]
@@ -1515,10 +1533,22 @@ def _verify_work_bounded_command(pkt: Dict[str, Any], raw: Dict[str, Any], stage
 def _verify_work_deliverable_synthesis(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
     obs = raw.get("observation_payload") or {}
     tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "step_synthesize_deliverable"
+    prov_count = int(obs.get("provenance_entries_count") or 0)
+    req_up_raw = obs.get("required_upstream_count")
+    if req_up_raw is None:
+        deps = (pkt.get("task_contract") or {}).get("depends_on_task_keys") or []
+        req_up = len(deps)
+    else:
+        req_up = int(req_up_raw)
+    all_up_verified = obs.get("all_upstream_verified")
+    if all_up_verified is None:
+        all_up_verified = prov_count >= req_up
+    upstream_ok = bool(all_up_verified) and (prov_count >= req_up)
     checks = [
         {"name": "artifact_present", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
         {"name": "non_empty_deliverable_body", "passed": int(obs.get("char_length") or 0) >= 40},
-        {"name": "provenance_ledger_included", "passed": bool(obs.get("provenance_entries_count", 0) >= 0 and obs.get("has_provenance_section") is True)},
+        {"name": "provenance_ledger_included", "passed": bool(prov_count >= 0 and obs.get("has_provenance_section") is True)},
+        {"name": "upstream_provenance_complete", "passed": upstream_ok},
     ]
     return {
         "passed": all(c["passed"] for c in checks),
@@ -2141,7 +2171,14 @@ def advance_deliberate_project(
             "tool_selection_stats": empty_stats,
         }
 
-    run = get_run_for_project(project_id)
+    project_run = get_run_for_project(project_id)
+    if run_id is not None:
+        if project_run is None or str(run_id) != str(project_run["id"]):
+            raise ValueError(
+                f"Supplied run_id '{run_id}' does not match project '{project_id}' run "
+                f"(expected '{project_run['id'] if project_run else None}')."
+            )
+    run = project_run
     run_id = run["id"] if run else None
     ledger = intake_mod.load_durable_requirement_ledger(project_id)
 
@@ -2584,23 +2621,21 @@ def advance_deliberate_project(
                 for opt in cmp_res.get("evaluated_options", [])
                 if not opt.get("feasible")
             ]
+            all_option_costs = {
+                str(opt.get("option_id")): str(opt.get("total_cost"))
+                for opt in cmp_res.get("evaluated_options", [])
+                if opt.get("option_id") is not None and opt.get("total_cost") is not None
+            }
+            authoritative_comparison = {
+                "expected_supplier": expected_sup,
+                "expected_total_cost": expected_cost,
+                "expected_revision": expected_rev,
+                "disqualified_ids": disqualified_ids,
+                "all_option_costs": all_option_costs,
+            }
 
             def _check_memo_text(memo_text: str) -> List[Dict[str, Any]]:
-                norm_memo = memo_text.replace(",", "")
-                norm_cost = expected_cost.replace(",", "")
-                norm_cost_int = norm_cost[:-3] if norm_cost.endswith(".00") else norm_cost
-                cites_sup = expected_sup in memo_text
-                cites_cost = (norm_cost in norm_memo) or (bool(norm_cost_int) and norm_cost_int in norm_memo)
-                recommends_disq = any(
-                    re.search(rf"recommend(?:ed|s)?\s+(?:supplier\s*[:\-]?\s*)?{re.escape(did)}", memo_text, re.I)
-                    for did in disqualified_ids
-                )
-                return [
-                    {"name": "cites_recommended_supplier", "passed": cites_sup, "detail": "Must cite the feasible recommended supplier ID from <evidence_data>"},
-                    {"name": "cites_exact_decimal_cost", "passed": cites_cost, "detail": "Must cite the exact Decimal total_cost of the recommended option from <evidence_data>"},
-                    {"name": "no_disqualified_supplier_recommended", "passed": not recommends_disq, "detail": "Must not recommend a disqualified supplier"},
-                    {"name": "non_empty_synthesis", "passed": len(memo_text.strip()) >= 40, "detail": "Synthesis memo must be non-empty"},
-                ]
+                return evaluate_recommendation_memo_grounding(memo_text, authoritative_comparison)
 
             ai_memo = ""
             lease_used: Optional[str] = None
@@ -2708,7 +2743,7 @@ def advance_deliberate_project(
                 f"{ai_memo}\n"
             )
             md_bytes = md_report.encode("utf-8")
-            memo_checks = _check_memo_text(ai_memo if use_live_worker else md_report)
+            memo_checks = _check_memo_text(md_report)
 
             res3 = wm.execute_checkpointed_work_boundary(
                 project_id,
@@ -2718,6 +2753,8 @@ def advance_deliberate_project(
                     "statement": f"Published verified supplier recommendation report for {expected_sup} at ${expected_cost} (Revision {ledger.revision_number}).",
                     "lease_id": lease_used,
                     "memo_checks": memo_checks,
+                    "staged_markdown": md_report,
+                    "authoritative_comparison": authoritative_comparison,
                     "publish_artifact": {
                         "filename": next_tc["expected_output"],
                         "content_bytes": md_bytes,
@@ -2752,10 +2789,25 @@ def advance_deliberate_project(
         # -------------------------------------------------------------------
         elif verifier_id == "verifier:repo_inspection_and_reproduction_v1":
             if not eff_ws:
+                blocker_reason = "Repository bugfix inspection requires a scoped workspace_path."
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump(["awaiting_domain_input:workspace_config", blocker_reason]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_reason],
+                    next_action={"action": "await_domain_input", "input_kind": "workspace_config", "task_key": tkey},
+                )
                 steps_executed.append({
                     "task_key": tkey,
                     "status": "blocked",
                     "error_class": "missing_workspace_path",
+                    "reason": blocker_reason,
                     "action_origin": "controller_policy",
                     "proposal_validity": True,
                     "action_appropriateness": True,
@@ -3287,11 +3339,25 @@ def advance_deliberate_project(
         elif verifier_id == "verifier:financial_reconciliation_v1":
             fin_payload = raw_val_args.get("payload") or raw_val_args.get("ledger") or domain_inputs.get("financial_ledger")
             if not isinstance(fin_payload, dict):
+                blocker_reason = "Financial reconciliation requires a structured financial_ledger payload."
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump(["awaiting_domain_input:financial_ledger", blocker_reason]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_reason],
+                    next_action={"action": "await_domain_input", "input_kind": "financial_ledger", "task_key": tkey},
+                )
                 steps_executed.append({
                     "task_key": tkey,
                     "status": "blocked",
                     "error_class": "missing_financial_ledger",
-                    "reason": "Financial reconciliation requires a structured financial_ledger payload.",
+                    "reason": blocker_reason,
                     "action_origin": "controller_policy",
                     "proposal_validity": True,
                     "action_appropriateness": True,
@@ -3304,6 +3370,43 @@ def advance_deliberate_project(
                 {"mode": "reconcile", "payload": fin_payload},
             )
             fin_res = tool_obs["result"]
+            if fin_res.get("schema_valid") is False:
+                schema_reason = "Malformed financial_ledger payload: " + "; ".join(str(e) for e in (fin_res.get("errors") or []))
+                wm.record_epistemic_item(
+                    project_id,
+                    epistemic_category="verification_failure",
+                    statement=schema_reason,
+                    verification_status="blocked",
+                    run_id=run_id,
+                    task_key=tkey,
+                    qualifiers={"schema_errors": fin_res.get("errors") or []},
+                )
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump(["awaiting_domain_input:financial_ledger", schema_reason]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[schema_reason],
+                    next_action={"action": "repair_malformed_financial_ledger", "task_key": tkey, "errors": fin_res.get("errors") or []},
+                )
+                steps_executed.append({
+                    "task_key": tkey,
+                    "status": "blocked",
+                    "error_class": "malformed_financial_ledger_schema",
+                    "reason": schema_reason,
+                    "selected_tool": val_gate["selected_tool"],
+                    "action_origin": action_origin,
+                    "proposal_validity": True,
+                    "action_appropriateness": "unmeasured" if action_origin == "template" else True,
+                    "execution_outcome": "failed",
+                    "task_outcome": "blocked",
+                })
+                break
             fin_bytes = json.dumps(fin_res, indent=2, sort_keys=True).encode("utf-8")
             res_fin = wm.execute_checkpointed_work_boundary(
                 project_id,
@@ -3332,11 +3435,25 @@ def advance_deliberate_project(
         elif verifier_id == "verifier:structured_data_analysis_v1":
             rows_payload = raw_val_args.get("rows") or domain_inputs.get("dataset_rows")
             if not isinstance(rows_payload, list):
+                blocker_reason = "Structured data analysis requires dataset_rows."
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump(["awaiting_domain_input:dataset_rows", blocker_reason]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_reason],
+                    next_action={"action": "await_domain_input", "input_kind": "dataset_rows", "task_key": tkey},
+                )
                 steps_executed.append({
                     "task_key": tkey,
                     "status": "blocked",
                     "error_class": "missing_dataset_rows",
-                    "reason": "Structured data analysis requires dataset_rows.",
+                    "reason": blocker_reason,
                     "action_origin": "controller_policy",
                     "proposal_validity": True,
                     "action_appropriateness": True,
@@ -3482,11 +3599,25 @@ def advance_deliberate_project(
             js_c = str(bundle.get("js_content") or (bundle.get("files") or {}).get("app.js") or "")
             css_c = str(bundle.get("css_content") or (bundle.get("files") or {}).get("styles.css") or "")
             if not html_c:
+                blocker_reason = "Web application verification requires html_content in web_app_bundle."
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump(["awaiting_domain_input:web_app_bundle", blocker_reason]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_reason],
+                    next_action={"action": "await_domain_input", "input_kind": "web_app_bundle", "task_key": tkey},
+                )
                 steps_executed.append({
                     "task_key": tkey,
                     "status": "blocked",
                     "error_class": "missing_web_app_bundle",
-                    "reason": "Web application verification requires html_content in web_app_bundle.",
+                    "reason": blocker_reason,
                     "action_origin": "controller_policy",
                     "proposal_validity": True,
                     "action_appropriateness": True,
@@ -3544,47 +3675,48 @@ def advance_deliberate_project(
 
     integ = wm.verify_project_task_integration(project_id)
     all_tcs = wm.list_task_contracts(project_id)
-    verification_scope = "verified_for_scope"
-    establishes_protected_acceptance = True
-    if any(
-        (tc.get("output_summary") or {}).get("verification_scope") == "scoped_zero_match_inventory"
-        for tc in all_tcs
-    ):
-        verification_scope = "scoped_zero_match_inventory"
-        establishes_protected_acceptance = False
+    t2_summary_final: Optional[Dict[str, Any]] = None
     if domain == "repository_bugfix":
         t2_contract_final = wm.get_task_contract(project_id, "t2_propose_and_verify_patch")
         t2_summary_final = (t2_contract_final or {}).get("output_summary") or {}
-        if int(t2_summary_final.get("holdout_tests_run") or 0) == 0 or not eff_holdout:
-            verification_scope = "public_diagnostics_passed"
-            establishes_protected_acceptance = False
 
-    if integ["integration_verified"] and all_tcs and all(tc["status"] == "verified" for tc in all_tcs):
-        if domain == "repository_bugfix" and not establishes_protected_acceptance:
-            # AUD-07: Public-only repository runs must never be promoted into protected acceptance (verified_for_scope / completed)
-            context_manager.save_project_memory_state(
-                project_id,
-                run_id=run_id,
-                current_cycle_phase="verify",
-                escalation_step=4 if not repair_events else 5,
-                failed_approaches=repair_events,
-                next_action={
-                    "action": "diagnostic_report_published",
-                    "status": "public_diagnostics_passed",
-                    "establishes_protected_acceptance": False,
-                },
-            )
-            final_phase = "verify"
-        else:
-            context_manager.save_project_memory_state(
-                project_id,
-                run_id=run_id,
-                current_cycle_phase="completed",
-                escalation_step=4 if not repair_events else 5,
-                failed_approaches=repair_events,
-                next_action={"action": "delivered", "status": "verified_for_scope"},
-            )
-            final_phase = "completed"
+    outcome = decide_deliberate_outcome(
+        domain=domain,
+        all_tcs=all_tcs,
+        integ=integ,
+        steps_executed=steps_executed,
+        eff_holdout=eff_holdout,
+        t2_repo_summary=t2_summary_final,
+        dispatch_stopped=wm.is_project_dispatch_stopped(project_id),
+    )
+    final_phase = outcome["final_cycle_phase"]
+    verification_scope = outcome["verification_scope"]
+    establishes_protected_acceptance = outcome["establishes_protected_acceptance"]
+
+    if final_phase == "verify" and verification_scope == "public_diagnostics_passed":
+        # AUD-07: Public-only repository runs must never be promoted into protected acceptance (verified_for_scope / completed)
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=run_id,
+            current_cycle_phase="verify",
+            escalation_step=4 if not repair_events else 5,
+            failed_approaches=repair_events,
+            next_action={
+                "action": "diagnostic_report_published",
+                "status": "public_diagnostics_passed",
+                "establishes_protected_acceptance": False,
+            },
+        )
+    elif final_phase == "completed":
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=run_id,
+            current_cycle_phase="completed",
+            escalation_step=4 if not repair_events else 5,
+            failed_approaches=repair_events,
+            next_action={"action": "delivered", "status": verification_scope},
+        )
+        if outcome["should_record_learning"]:
             record_procedure_outcome(
                 task_category=domain,
                 procedure_key=f"{domain}:rev{ledger.revision_number}",
@@ -3593,13 +3725,17 @@ def advance_deliberate_project(
                 project_id=project_id,
                 model_id=preferred_model,
                 evidence_run_id=run_id,
+                verification_digest=domain_inputs.get("evidence_binding_digest", ""),
             )
-    elif any(tc["status"] == "blocked" for tc in all_tcs) or any(s.get("status") == "blocked" for s in steps_executed):
-        final_phase = "blocked"
-        verification_scope = "blocked"
-        establishes_protected_acceptance = False
-    else:
-        final_phase = "execute"
+    elif final_phase == "execute":
+        pending_keys = [tc["task_key"] for tc in all_tcs if tc["status"] in ("pending", "ready", "stale")]
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=run_id,
+            current_cycle_phase="execute",
+            failed_approaches=repair_events,
+            next_action={"action": "continue_execution", "remaining_tasks": pending_keys},
+        )
 
     total_p = tool_selection_stats["total_proposals"]
     tool_selection_stats["proposal_validation_rate"] = (

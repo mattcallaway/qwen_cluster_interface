@@ -598,7 +598,7 @@ def compile_compositional_dag(
         if not isinstance(item, dict):
             errors.append({"code": "INVALID_NODE_OBJECT", "node_index": idx, "message": "Each DAG node must be an object."})
             continue
-        tkey = str(item.get("task_key") or item.get("id") or "").strip()
+        tkey = str(item.get("task_key") or item.get("stage_key") or item.get("id") or "").strip()
         if not task_graph.KEY_RE.match(tkey):
             errors.append({
                 "code": "INVALID_TASK_KEY",
@@ -1153,7 +1153,11 @@ def propose_compositional_dag(
             workspace_leases=workspace_leases,
             max_dag_nodes=max_dag_nodes,
         )
-        compiled["proposal_origin"] = str(explicit_dag.get("origin") or "explicit_dag")
+        compiled["proposal_origin"] = (
+            str(explicit_dag.get("origin") or "explicit_dag")
+            if isinstance(explicit_dag, dict)
+            else "explicit_dag"
+        )
         return compiled
 
     if use_model_planner:

@@ -370,28 +370,30 @@ def test_a3_work_deliverable_synthesis_verifies_upstream_and_uses_neutral_pre_ve
         objective="Analyze sensor dataset and synthesize deliverable.",
         autonomy_tier=1,
         actor="tester",
-        explicit_dag=[
-            {
-                "stage_key": "s1_analyze",
-                "block_id": "analyze_structured_table",
-                "title": "Analyze table",
-                "inputs": {
-                    "rows": [{"region": "north", "reading": "12.5"}, {"region": "south", "reading": "7.5"}],
-                    "group_by": "region",
-                    "value_field": "reading",
+        explicit_dag={
+            "nodes": [
+                {
+                    "task_key": "s1_analyze",
+                    "block_id": "analyze_tabular_dataset",
+                    "title": "Analyze table",
+                    "inputs": {
+                        "rows": [{"region": "north", "reading": "12.5"}, {"region": "south", "reading": "7.5"}],
+                        "group_by": "region",
+                        "value_field": "reading",
+                    },
+                    "depends_on": [],
                 },
-                "depends_on": [],
-            },
-            {
-                "stage_key": "s2_deliver",
-                "block_id": "synthesize_verified_deliverable",
-                "title": "Synthesize report",
-                "inputs": {"title": "Sensor Audit Run 1"},
-                "depends_on": ["s1_analyze"],
-            },
-        ],
+                {
+                    "task_key": "s2_deliver",
+                    "block_id": "synthesize_verified_deliverable",
+                    "title": "Synthesize report",
+                    "inputs": {"title": "Sensor Audit Run 1"},
+                    "depends_on": ["s1_analyze"],
+                },
+            ]
+        },
     )
-    exec_out = work_mode.execute_work_session(sess["id"], actor="tester")
+    exec_out = work_mode.advance_work_session(sess["id"], actor="tester")
     assert exec_out["status"] == "completed", exec_out
     delivs = deliv_svc.list_deliverables(sess["project_id"])
     assert len(delivs) >= 1

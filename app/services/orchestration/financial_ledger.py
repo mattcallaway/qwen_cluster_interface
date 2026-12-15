@@ -80,7 +80,7 @@ def reconcile(
     total = money(total)
     errors = list(extra_errors or [])
     norm_currency = str(currency or 'USD').strip().upper()
-    if not costs or len({c.id for c in costs}) != len(costs):
+    if (not costs and total > Decimal('0.00')) or len({c.id for c in costs}) != len(costs):
         raise ValueError('Cost IDs must be nonempty and unique')
     if len({f.id for f in funds}) != len(funds):
         raise ValueError('Fund IDs must be unique')
@@ -211,11 +211,53 @@ def reconcile(
     }
 
 
+def validate_financial_ledger_schema(payload: object) -> list[str]:
+    """Return field-level schema errors for a financial ledger payload before calling `reconcile`."""
+    schema_errors: list[str] = []
+    if not isinstance(payload, dict):
+        return ['missing_or_non_dict_payload']
+    if 'total' not in payload:
+        schema_errors.append('missing_required_field:total')
+    else:
+        try:
+            money(payload['total'])
+        except ValueError as exc:
+            schema_errors.append(f'invalid_money:total:{exc}')
+
+    for list_key, req_fields, allowed_keys in (
+        ('costs', ('id', 'category', 'amount'), ALLOWED_COST_KEYS),
+        ('funds', ('id', 'kind', 'status', 'amount'), ALLOWED_FUND_KEYS),
+        ('allocations', ('cost_id', 'fund_id', 'amount'), ALLOWED_ALLOCATION_KEYS),
+    ):
+        if list_key not in payload or payload[list_key] is None:
+            continue
+        entries = payload[list_key]
+        if not isinstance(entries, list):
+            schema_errors.append(f'invalid_list_field:{list_key}')
+            continue
+        for idx, item in enumerate(entries):
+            if not isinstance(item, dict):
+                schema_errors.append(f'non_dict_entry:{list_key}[{idx}]')
+                continue
+            for rf in req_fields:
+                if rf not in item:
+                    schema_errors.append(f'missing_required_field:{list_key}[{idx}].{rf}')
+            if 'amount' in item:
+                try:
+                    money(item['amount'])
+                except ValueError as exc:
+                    schema_errors.append(f'invalid_money:{list_key}[{idx}].amount:{exc}')
+    return schema_errors
+
+
 def reconcile_grant_budget_ledger(payload: dict) -> dict:
     """Validate structured dictionary payload (rejecting unknown rule fields and unverified evidence IDs) and run reconcile()."""
     extra_errors: list[str] = []
     if not isinstance(payload, dict):
         raise ValueError('Ledger payload must be a dict')
+    schema_errors = validate_financial_ledger_schema(payload)
+    if schema_errors:
+        raise ValueError('Malformed financial ledger schema: ' + '; '.join(schema_errors))
     if set(payload.keys()) - ALLOWED_PAYLOAD_KEYS:
         extra_errors.append('unknown_rule_field')
 

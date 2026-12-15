@@ -165,7 +165,7 @@ def sync_run_state_with_working_memory(
         return _sync(conn)
     with db_transaction() as c:
         res = _sync(c)
-    if res and target_state in ('COMPLETED', 'CANCELLED'):
+    if res and target_state in ('RUNNING', 'COMPLETED', 'CANCELLED'):
         try:
             from app.services.orchestration import states
             states.sync_project_status(res, actor, reason)

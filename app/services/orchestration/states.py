@@ -97,15 +97,29 @@ def transition(run_id: str, new_state: str, event: str, actor: str, reason: str 
 
 
 def sync_project_status(run: Dict[str, Any], actor: str, reason: str) -> None:
-    """Mirror terminal orchestration states onto the existing project lifecycle (after commit)."""
+    """Mirror orchestration run lifecycle transitions onto the project lifecycle (after commit)."""
     from app.services import projects as P
-    target = {"COMPLETED": "completed", "CANCELLED": "cancelled"}.get(run["state"])
+    target = {"RUNNING": "active", "COMPLETED": "completed", "CANCELLED": "cancelled"}.get(run["state"])
     if not target:
         return
     try:
         proj = P.get_project(run["project_id"])
-        if proj and proj["status"] != target:
-            P.change_project_status(run["project_id"], target, actor, reason or f"Orchestration {run['state']}")
+        if not proj or proj["status"] == target:
+            return
+        cur_status = proj["status"]
+        if target == "active":
+            if cur_status in ("draft", "planning", "paused"):
+                P.change_project_status(run["project_id"], "active", actor, reason or "Orchestration RUNNING")
+            return
+        if target == "completed":
+            if cur_status in ("draft", "planning", "paused"):
+                P.change_project_status(run["project_id"], "active", actor, "Orchestration active prior to completion")
+                cur_status = "active"
+            if cur_status == "active":
+                P.change_project_status(run["project_id"], "completed", actor, reason or "Orchestration COMPLETED")
+            return
+        if target == "cancelled" and cur_status in ("draft", "planning", "active", "paused"):
+            P.change_project_status(run["project_id"], "cancelled", actor, reason or "Orchestration CANCELLED")
     except Exception as e:  # never let a mirror failure corrupt orchestration state
         logger.warning("Project status mirror failed for %s: %s", run["project_id"], e)
         from app.services.orchestration.common import record_event

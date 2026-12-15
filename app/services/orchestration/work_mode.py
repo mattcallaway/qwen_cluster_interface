@@ -1301,6 +1301,31 @@ def _advance_work_session_locked(
                 verifier_fn=verifier_fn,
             )
             step_status = boundary_res["task_status"]
+            if step_status == "verified" and block_id == "synthesize_verified_deliverable":
+                try:
+                    rep_title_v = str(obs_payload.get("title") or f"Work Session Deliverable — {sess['title']}")
+                    md_preview_v = str(obs_payload.get("markdown_preview") or "")
+                    verified_desc = f"Verified Work Mode deliverable for session {session_id}\n\n{md_preview_v[:900]}"
+                    art_ref_id = str(boundary_res.get("published_artifact_id") or "")
+                    existing_delivs_v = deliv_svc.list_deliverables(project_id)
+                    if existing_delivs_v:
+                        deliv_svc.update_deliverable(
+                            existing_delivs_v[0]["id"],
+                            user="work_mode",
+                            name=rep_title_v[:140],
+                            description=verified_desc,
+                            artifact_references=art_ref_id or None,
+                        )
+                    else:
+                        deliv_svc.create_deliverable(
+                            project_id=project_id,
+                            name=rep_title_v[:140],
+                            deliverable_type="document",
+                            created_by="work_mode",
+                            description=verified_desc,
+                        )
+                except Exception as de:
+                    logger.warning("Post-verification deliverable promotion failed for session %s: %s", session_id, de)
             steps_executed.append({
                 "task_key": next_key,
                 "block_id": block_id,
@@ -1803,8 +1828,20 @@ def _run_single_dag_block(
         md_text = "\n".join(lines) + "\n"
         md_bytes = md_text.encode("utf-8")
 
-        # Register project deliverable record as well so it surfaces in /deliverables
+        # Compute required upstream dependency verification before claiming stage provenance
+        cur_tc = wm.get_task_contract(project_id, task_key) or {}
+        required_up_keys = list(cur_tc.get("depends_on_task_keys") or [])
+        all_upstream_verified = all(
+            dep_k in upstream_outputs
+            and (wm.get_task_contract(project_id, dep_k) or {}).get("status") == "verified"
+            for dep_k in required_up_keys
+        )
+
+        # Register or refresh neutral pre-verification draft deliverable (promoted to Verified only after verifier passes)
         try:
+            draft_desc = (
+                f"Draft Work Mode deliverable (pending verification) for session {session_id}\n\n{md_text[:900]}"
+            )
             existing_delivs = deliv_svc.list_deliverables(project_id)
             if not existing_delivs:
                 deliv_svc.create_deliverable(
@@ -1812,9 +1849,14 @@ def _run_single_dag_block(
                     name=rep_title[:140],
                     deliverable_type="document",
                     created_by="work_mode",
-                    description=(
-                        f"Verified Work Mode deliverable for session {session_id}\n\n{md_text[:900]}"
-                    ),
+                    description=draft_desc,
+                )
+            else:
+                deliv_svc.update_deliverable(
+                    existing_delivs[0]["id"],
+                    user="work_mode",
+                    name=rep_title[:140],
+                    description=draft_desc,
                 )
         except Exception as de:
             logger.warning("Deliverable registration failed for session %s: %s", session_id, de)
@@ -1824,12 +1866,14 @@ def _run_single_dag_block(
             "title": rep_title,
             "char_length": len(md_text),
             "provenance_entries_count": len(provenance_entries),
+            "required_upstream_count": len(required_up_keys),
+            "all_upstream_verified": all_upstream_verified,
             "has_provenance_section": "## Verification & Provenance Ledger" in md_text,
             "markdown_preview": md_text[:1200],
         }
         return (
             obs_payload,
-            f"Synthesized verified Work deliverable '{rep_title}' ({len(md_bytes)} bytes, {len(provenance_entries)} upstream provenance entries).",
+            f"Synthesized candidate Work deliverable '{rep_title}' ({len(md_bytes)} bytes, {len(provenance_entries)} upstream provenance entries).",
             "verified_artifact",
             md_bytes,
         )

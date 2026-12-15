@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -49,7 +50,7 @@ def _new_project(objective: str, constraints: List[str] | None = None) -> tuple[
     if constraints:
         intake_payload["constraints"] = constraints
     created = engine.create_project_with_run(
-        name=objective[:48],
+        name=f"{objective[:40]} [{uuid.uuid4().hex[:6]}]",
         actor="admin",
         intake={
             "objective": objective,

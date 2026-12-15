@@ -32,7 +32,15 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.services.orchestration.action_registry import ActionKind, ActionManifest, GLOBAL_ACTION_REGISTRY
 from app.services.orchestration.common import new_id, now_iso
-from app.services.orchestration.financial_ledger import Allocation, Cost, Fund, money, reconcile, reconcile_grant_budget_ledger
+from app.services.orchestration.financial_ledger import (
+    Allocation,
+    Cost,
+    Fund,
+    money,
+    reconcile,
+    reconcile_grant_budget_ledger,
+    validate_financial_ledger_schema,
+)
 from app.services.orchestration.intake import inspect_untrusted_source_for_directive_injection
 
 logger = logging.getLogger("qc.orchestrator.tool_catalogue")
@@ -1702,11 +1710,29 @@ class ToolCatalogue:
             mode = arguments.get("mode", "option_cost")
             payload = arguments.get("payload") or {}
             if mode == "reconcile":
-                try:
-                    res = reconcile_grant_budget_ledger(payload)
-                except ValueError as exc:
+                schema_errs = validate_financial_ledger_schema(payload)
+                if schema_errs:
                     res = {
                         "valid": False,
+                        "schema_valid": False,
+                        "errors": schema_errs,
+                        "funding_gap": "0.00",
+                        "match_deficits": {},
+                        "derivations": {},
+                    }
+                    return {
+                        "tool_id": tool_id,
+                        "status": "failed",
+                        "provenance": "tool_observation",
+                        "result": res,
+                    }
+                try:
+                    res = reconcile_grant_budget_ledger(payload)
+                    res["schema_valid"] = True
+                except (ValueError, KeyError, TypeError) as exc:
+                    res = {
+                        "valid": False,
+                        "schema_valid": False,
                         "errors": [str(exc)],
                         "funding_gap": "0.00",
                         "match_deficits": {},
