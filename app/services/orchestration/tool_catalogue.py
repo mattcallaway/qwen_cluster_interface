@@ -1271,8 +1271,18 @@ class ToolCatalogue:
                 tool_id="search_and_retrieve_sources",
                 category="research",
                 description="Search and retrieve source snapshots with publication date, jurisdiction/program scope, and provenance metadata.",
-                input_schema={"queries": "list[str]", "project_id": "str", "as_of_date": "str|None"},
-                output_schema={"sources": "list[dict]", "claims": "list[dict]", "contradictions": "list[dict]"},
+                input_schema={
+                    "queries": "list[str]",
+                    "project_id": "str",
+                    "as_of_date": "str|None",
+                    "allow_empty_inventory": "bool|None",
+                },
+                output_schema={
+                    "sources": "list[dict]",
+                    "claims": "list[dict]",
+                    "contradictions": "list[dict]",
+                    "excluded_items": "list[dict]",
+                },
                 permissions=["controller_research_runner"],
                 side_effects=False,
                 required_effects=("read_only",),
@@ -1548,37 +1558,126 @@ class ToolCatalogue:
             from app.services.orchestration import working_memory as wm
             queries = [str(q) for q in (arguments.get("queries") or []) if str(q).strip()]
             project_id = str(arguments.get("project_id") or "").strip()
-            as_of_date = str(arguments.get("as_of_date") or "")
+            as_of_date = str(arguments.get("as_of_date") or "").strip()
+            as_of_cutoff = as_of_date[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", as_of_date) else ""
             seen_ids: set[str] = set()
             sources: List[Dict[str, Any]] = []
             claims: List[Dict[str, Any]] = []
             contradictions: List[Dict[str, Any]] = []
+            excluded_items: List[Dict[str, Any]] = []
+            dated_source_count = 0
+            undated_source_count = 0
+
+            internal_input_kinds = {
+                "raw_quotes",
+                "workspace_config",
+                "financial_ledger",
+                "dataset_rows",
+                "web_app_bundle",
+                "research_queries",
+                "effective_as_of_date",
+            }
 
             for q in queries:
-                fts_res = wm.WorkingMemoryRetriever.search_project_epistemic_fts(project_id, q, limit=20)
-                for item in fts_res.get("items", []):
-                    iid = item["id"]
-                    if iid in seen_ids:
-                        continue
-                    seen_ids.add(iid)
-                    guard = inspect_untrusted_source_for_directive_injection(item["statement"], source_id=iid)
-                    entry = {
-                        "id": iid,
-                        "epistemic_category": item["epistemic_category"],
-                        "statement": guard["sanitized_text"],
-                        "verification_status": item["verification_status"],
-                        "source_refs": item.get("source_refs") or [],
-                        "artifact_refs": item.get("artifact_refs") or [],
-                        "contains_injection_attempt": guard["contains_injection_attempt"],
-                    }
-                    if item["epistemic_category"] in ("source_observation", "verified_artifact"):
-                        sources.append(entry)
-                    elif item["epistemic_category"] in ("supported_claim", "derived_result"):
-                        claims.append(entry)
-                    elif item["verification_status"] in ("failed", "blocked") or "contradict" in str(item.get("qualifiers") or ""):
-                        contradictions.append(entry)
-                    else:
-                        sources.append(entry)
+                eligible_for_query = 0
+                for page_idx in range(6):
+                    fts_res = wm.WorkingMemoryRetriever.search_project_epistemic_fts(
+                        project_id,
+                        q,
+                        limit=50,
+                        offset=page_idx * 50,
+                    )
+                    batch = fts_res.get("items", [])
+                    if not batch:
+                        break
+                    for item in batch:
+                        iid = item["id"]
+                        if iid in seen_ids:
+                            continue
+                        seen_ids.add(iid)
+                        quals = item.get("qualifiers") if isinstance(item.get("qualifiers"), dict) else {}
+                        guard = inspect_untrusted_source_for_directive_injection(item["statement"], source_id=iid)
+                        e_cat = str(item.get("epistemic_category") or "")
+                        v_status = str(item.get("verification_status") or "unknown").lower()
+                        item_date_raw = str(
+                            quals.get("effective_date")
+                            or quals.get("published_date")
+                            or quals.get("as_of_date")
+                            or ""
+                        ).strip()
+                        item_date = item_date_raw[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", item_date_raw) else ""
+
+                        entry: Dict[str, Any] = {
+                            "id": iid,
+                            "epistemic_category": e_cat,
+                            "statement": guard["sanitized_text"],
+                            "verification_status": v_status,
+                            "source_refs": item.get("source_refs") or [],
+                            "artifact_refs": item.get("artifact_refs") or [],
+                            "contains_injection_attempt": guard["contains_injection_attempt"],
+                        }
+                        if item_date:
+                            entry["effective_date"] = item_date
+
+                        # 1. Internal domain-input configuration snapshots are not research findings
+                        if quals.get("domain_input_kind") in internal_input_kinds or any(
+                            k in quals for k in ("raw_quotes", "workspace_path", "financial_ledger", "dataset_rows", "web_app_bundle")
+                        ):
+                            excluded_items.append({**entry, "exclusion_reason": "domain_input_configuration"})
+                            continue
+
+                        # 2. Failed, blocked, or contradictory states NEVER enter supporting sources or claims
+                        has_contradict_marker = bool(
+                            quals.get("contradicted") is True
+                            or quals.get("contradiction_of")
+                            or (quals.get("contradicted") is not False and "contradict" in str(quals).lower())
+                        )
+                        if v_status in ("failed", "blocked") or e_cat == "verification_failure" or has_contradict_marker:
+                            reason = f"ineligible_status:{v_status}" if v_status in ("failed", "blocked") else "contradicted_evidence"
+                            flagged = {**entry, "exclusion_reason": reason}
+                            contradictions.append(flagged)
+                            excluded_items.append(flagged)
+                            continue
+
+                        # 3. Temporal cutoff filtering (`as_of_date`, UTC YYYY-MM-DD)
+                        if as_of_cutoff and item_date and item_date > as_of_cutoff:
+                            excluded_items.append({**entry, "exclusion_reason": "after_as_of_date"})
+                            continue
+
+                        # 4. Positive category + verification_status whitelist
+                        if e_cat in ("source_observation", "verified_artifact") and v_status in (
+                            "observed",
+                            "supported",
+                            "verified_for_scope",
+                        ):
+                            sources.append(entry)
+                            eligible_for_query += 1
+                            if item_date:
+                                dated_source_count += 1
+                            else:
+                                undated_source_count += 1
+                        elif e_cat in ("supported_claim", "derived_result") and v_status in (
+                            "supported",
+                            "verified_for_scope",
+                        ):
+                            claims.append(entry)
+                            eligible_for_query += 1
+                            if item_date:
+                                dated_source_count += 1
+                            else:
+                                undated_source_count += 1
+                        else:
+                            excluded_items.append({**entry, "exclusion_reason": "unverified_or_non_evidence_category"})
+
+                    if len(batch) < 50 or eligible_for_query >= 20:
+                        break
+
+            if not as_of_cutoff:
+                temporal_coverage = "no_cutoff_requested"
+            elif undated_source_count > 0:
+                temporal_coverage = "partial_undated_disclosed"
+            else:
+                temporal_coverage = "explicit_date_filtered"
 
             return {
                 "tool_id": tool_id,
@@ -1588,10 +1687,14 @@ class ToolCatalogue:
                     "schema": "qc.source_retrieval.v1",
                     "project_id": project_id,
                     "as_of_date": as_of_date,
+                    "temporal_coverage": temporal_coverage,
+                    "dated_source_count": dated_source_count,
+                    "undated_source_count": undated_source_count,
                     "queries": queries,
                     "sources": sources,
                     "claims": claims,
                     "contradictions": contradictions,
+                    "excluded_items": excluded_items,
                 },
             }
 

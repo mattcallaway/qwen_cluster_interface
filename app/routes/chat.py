@@ -859,28 +859,13 @@ async def chat_deliberate_api(request: Request):
                 contradictions=conflict_info["conflicts"],
                 next_action={"action": "await_clarification" if phase == "clarify" else "execute_plan"},
             )
-            if quotes_from_intake:
-                wm.record_epistemic_item(
+            if quotes_from_intake or workspace_from_intake or holdout_from_intake:
+                deliberate_loop.record_project_domain_inputs(
                     pid_new,
-                    epistemic_category="source_observation",
-                    statement=f"Attached {len(quotes_from_intake)} supplier quote records at intake.",
-                    verification_status="observed",
                     run_id=run_id,
-                    qualifiers={"raw_quotes": quotes_from_intake},
-                    idempotency_key=f"intake:raw_quotes:{pid_new}",
-                )
-            if workspace_from_intake or holdout_from_intake:
-                wm.record_epistemic_item(
-                    pid_new,
-                    epistemic_category="source_observation",
-                    statement=f"Bound scoped repository workspace '{workspace_from_intake}' at intake.",
-                    verification_status="observed",
-                    run_id=run_id,
-                    qualifiers={
-                        "workspace_path": workspace_from_intake,
-                        "holdout_test_dir": holdout_from_intake,
-                    },
-                    idempotency_key=f"intake:workspace_config:{pid_new}",
+                    quotes_data=quotes_from_intake,
+                    workspace_path=workspace_from_intake,
+                    holdout_test_dir=holdout_from_intake,
                 )
             if phase != "clarify":
                 deliberate_loop.ensure_deliberate_task_contracts(

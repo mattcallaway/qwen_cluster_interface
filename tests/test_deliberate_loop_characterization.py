@@ -206,6 +206,7 @@ class TestDeliberateLoopDefectRegressions:
             selected_tool="analyze_structured_dataset",
             validated_arguments={"rows": [{"v": 1}], "value_field": "v"},
             verifier_id="verifier:structured_data_analysis_v1",
+            permitted_effects=["read_only", "deterministic_compute", "write_project_artifact"],
         )
 
         # Call 1: Supply quotes A ($55), advance 2 steps (t1_reconcile_quotes + t2_evaluate_constraints)

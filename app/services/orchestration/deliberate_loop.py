@@ -626,60 +626,13 @@ def revoke_procedure_outcome(procedure_id: str, reason: str) -> bool:
 # 7. Coherent User Progress Snapshot (Section 8)
 # ---------------------------------------------------------------------------
 
-def build_coherent_user_status(project_id: str) -> Dict[str, Any]:
-    """Assemble the user-facing structured progress report for a durable project."""
-    ledger = intake_mod.load_durable_requirement_ledger(project_id)
-    mem = context_manager.get_project_memory_state(project_id)
-    run = get_run_for_project(project_id)
-    arts = artifact_manager.list_artifacts(project_id)
-    valid_arts = [a for a in arts if a.get("validation_state") == "valid"]
-    budget = telemetry.get_budget(run["id"]) if run else {}
-
-    objs = ledger.get_items_by_category(intake_mod.RequirementKind.OBJECTIVE)
-    constraints = ledger.get_items_by_category(intake_mod.RequirementKind.CONSTRAINT)
-    deliverables = ledger.get_items_by_category(intake_mod.RequirementKind.DELIVERABLE)
-    missing = ledger.get_items_by_category(intake_mod.RequirementKind.MISSING_INFO)
-    assumptions = ledger.get_items_by_category(intake_mod.RequirementKind.ASSUMPTION)
-
-    return {
-        "project_id": project_id,
-        "run_id": run["id"] if run else None,
-        "run_state": run["state"] if run else "DRAFT",
-        "cycle_phase": mem.get("current_cycle_phase", "understand"),
-        "escalation_step": mem.get("escalation_step", 1),
-        "understanding": {
-            "objective": objs[0].text if objs else "",
-            "active_constraints": [c.text for c in constraints],
-            "requested_deliverables": [d.text for d in deliverables],
-            "requirement_revision": ledger.revision_number,
-        },
-        "current_action": mem.get("next_action") or {"description": "Ready for next step"},
-        "completed_work": {
-            "artifacts_count": len(valid_arts),
-            "artifacts": [
-                {
-                    "id": a["id"],
-                    "filename": a["filename"],
-                    "sha256": a["sha256"],
-                    "validation_state": a["validation_state"],
-                    "provenance": a["provenance"],
-                }
-                for a in valid_arts
-            ],
-            "completed_steps": mem.get("completed_work", []),
-        },
-        "uncertainty_and_blockers": {
-            "material_missing_info": [m.text for m in missing],
-            "disclosed_assumptions": [a.text for a in assumptions] + mem.get("assumptions", []),
-            "unresolved_questions": mem.get("unresolved_questions", []),
-            "contradictions": mem.get("contradictions", []),
-        },
-        "remaining_budget": {
-            "tasks_remaining": max(0, int(budget.get("max_tasks", 20)) - int(budget.get("used_tasks", 0))) if budget else 20,
-            "inference_remaining": max(0, int(budget.get("max_inference_requests", 25)) - int(budget.get("used_inference_requests", 0))) if budget else 25,
-            "tokens_remaining": max(0, int(budget.get("max_tokens", 50000)) - int(budget.get("used_tokens", 0))) if budget else 50000,
-        },
-    }
+from app.services.orchestration.evidence_context import (
+    DEFAULT_EFFECTIVE_AS_OF_DATE,
+    build_coherent_user_status,
+    canonical_input_digest,
+    load_active_domain_inputs,
+    record_project_domain_inputs,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1372,15 +1325,59 @@ def _verify_structured_data_analysis(pkt: Dict[str, Any], raw: Dict[str, Any], s
 
 def _verify_research_synthesis(pkt: Dict[str, Any], raw: Dict[str, Any], staged: Dict[str, Any]) -> Dict[str, Any]:
     obs = raw.get("observation_payload") or {}
+    sources = obs.get("sources")
+    claims = obs.get("claims")
+    allow_empty = bool(raw.get("allow_empty_inventory", False))
+    staged_md = str(raw.get("staged_markdown") or "")
+
+    search_lists_ok = isinstance(sources, list) and isinstance(claims, list)
+    eligible_sources = sources if isinstance(sources, list) else []
+    eligible_claims = claims if isinstance(claims, list) else []
+    eligible_statuses_ok = all(
+        str(s.get("verification_status") or "") in ("observed", "supported", "verified_for_scope")
+        for s in eligible_sources
+    ) and all(
+        str(c.get("verification_status") or "") in ("supported", "verified_for_scope")
+        for c in eligible_claims
+    )
+
+    eligible_ids = {str(x.get("id")) for x in (eligible_sources + eligible_claims) if x.get("id")}
+    contradiction_ids = {str(x.get("id")) for x in (obs.get("contradictions") or []) if x.get("id")}
+    cited_ids_in_findings: List[str] = []
+    if staged_md:
+        findings_part = staged_md.split("## Contradictions & Disputed Evidence", 1)[0]
+        cited_ids_in_findings = re.findall(r"\[(epi-[A-Za-z0-9_-]+)\]", findings_part)
+
+    refs_resolve_ok = (
+        all(cid in eligible_ids and cid not in contradiction_ids for cid in cited_ids_in_findings)
+        if staged_md
+        else True
+    )
+    sha_ok = bool(staged.get("artifact_id") and staged.get("artifact_sha256"))
+    if sha_ok and staged_md:
+        sha_ok = hashlib.sha256(staged_md.encode("utf-8")).hexdigest() == str(staged.get("artifact_sha256"))
+
+    total_eligible = len(eligible_sources) + len(eligible_claims)
+    evidence_grounded_ok = (total_eligible >= 1) or allow_empty
+
     checks = [
-        {"name": "epistemic_search_executed", "passed": isinstance(obs.get("sources"), list) and isinstance(obs.get("claims"), list)},
-        {"name": "artifact_published", "passed": bool(staged.get("artifact_id") and staged.get("artifact_sha256"))},
+        {"name": "epistemic_search_executed", "passed": search_lists_ok},
+        {"name": "eligible_evidence_only", "passed": eligible_statuses_ok},
+        {"name": "supporting_evidence_or_explicit_inventory", "passed": evidence_grounded_ok},
+        {"name": "citation_references_resolve", "passed": refs_resolve_ok},
+        {"name": "artifact_published", "passed": sha_ok},
     ]
     tkey = pkt.get("task_key") or (pkt.get("task_contract") or {}).get("task_key") or "t1_retrieve_and_synthesize_sources"
+    verified_status = (
+        "scoped_zero_match_inventory"
+        if (allow_empty and total_eligible == 0)
+        else "verified_for_scope"
+    )
     return {
         "passed": all(c["passed"] for c in checks),
         "verification_method": "independent_acceptance_verifier",
         "declared_scope": f"task:{tkey}:rev{pkt.get('requirement_revision', 1)}",
+        "verified_status": verified_status,
         "checks": checks,
     }
 
@@ -2006,91 +2003,20 @@ def _load_project_domain_inputs(
     quotes_data: Optional[List[Dict[str, Any]]] = None,
     workspace_path: Optional[str] = None,
     holdout_test_dir: Optional[str] = None,
+    as_of_date: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Load persisted domain inputs from `project_epistemic_items`.
-
-    AUD-01: Never falls back to `SYNTHETIC_SUPPLIER_QUOTES` when `quotes` are omitted.
-    """
-    from app.services.orchestration import working_memory as wm
-
-    run = get_run_for_project(project_id)
-    run_id = run["id"] if run else None
-
-    conn = get_db_connection()
-    persisted_quotes = None
-    persisted_ws = None
-    persisted_holdout = None
-    persisted_financial_ledger = None
-    persisted_dataset_rows = None
-    persisted_group_by = None
-    persisted_value_field = None
-    persisted_research_queries = None
-    persisted_web_app_bundle = None
-    try:
-        rows = conn.execute(
-            "SELECT qualifiers_json FROM project_epistemic_items WHERE project_id = ? ORDER BY created_at DESC",
-            (project_id,),
-        ).fetchall()
-        for r in rows:
-            qd = jload(r["qualifiers_json"], {})
-            if persisted_quotes is None and isinstance(qd.get("raw_quotes"), list):
-                persisted_quotes = qd["raw_quotes"]
-            if persisted_ws is None and qd.get("workspace_path"):
-                persisted_ws = str(qd["workspace_path"])
-            if persisted_holdout is None and qd.get("holdout_test_dir"):
-                persisted_holdout = str(qd["holdout_test_dir"])
-            if persisted_financial_ledger is None and isinstance(qd.get("financial_ledger"), dict):
-                persisted_financial_ledger = qd["financial_ledger"]
-            if persisted_dataset_rows is None and isinstance(qd.get("dataset_rows"), list):
-                persisted_dataset_rows = qd["dataset_rows"]
-                persisted_group_by = qd.get("group_by")
-                persisted_value_field = qd.get("value_field")
-            if persisted_research_queries is None and isinstance(qd.get("research_queries"), list):
-                persisted_research_queries = qd["research_queries"]
-            if persisted_web_app_bundle is None and isinstance(qd.get("web_app_bundle"), dict):
-                persisted_web_app_bundle = qd["web_app_bundle"]
-    finally:
-        conn.close()
-
-    eff_quotes = quotes_data if quotes_data is not None else persisted_quotes
-    if quotes_data is not None:
-        wm.record_epistemic_item(
+    """Load (and if supplied, immutably revision-record) persisted domain inputs for `project_id`."""
+    if any(x is not None for x in (quotes_data, workspace_path, holdout_test_dir)) or (
+        as_of_date is not None and as_of_date != DEFAULT_EFFECTIVE_AS_OF_DATE
+    ):
+        return record_project_domain_inputs(
             project_id,
-            epistemic_category="source_observation",
-            statement=f"Attached {len(quotes_data)} supplier quote records for evaluation.",
-            verification_status="observed",
-            run_id=run_id,
-            qualifiers={"raw_quotes": quotes_data},
-            idempotency_key=f"intake:raw_quotes:{project_id}",
+            quotes_data=quotes_data,
+            workspace_path=workspace_path,
+            holdout_test_dir=holdout_test_dir,
+            as_of_date=as_of_date,
         )
-
-    eff_ws = workspace_path or persisted_ws
-    eff_holdout = holdout_test_dir or persisted_holdout
-    if workspace_path or holdout_test_dir:
-        wm.record_epistemic_item(
-            project_id,
-            epistemic_category="source_observation",
-            statement=f"Bound scoped repository workspace '{eff_ws}' for bug-fix verification.",
-            verification_status="observed",
-            run_id=run_id,
-            qualifiers={
-                "workspace_path": eff_ws,
-                "holdout_test_dir": eff_holdout,
-            },
-            idempotency_key=f"intake:workspace_config:{project_id}",
-        )
-
-    return {
-        "quotes": eff_quotes,
-        "workspace_path": eff_ws,
-        "holdout_test_dir": eff_holdout,
-        "financial_ledger": persisted_financial_ledger,
-        "dataset_rows": persisted_dataset_rows,
-        "group_by": persisted_group_by,
-        "value_field": persisted_value_field,
-        "research_queries": persisted_research_queries,
-        "web_app_bundle": persisted_web_app_bundle,
-    }
+    return load_active_domain_inputs(project_id)
 
 
 def build_repository_repair_prompt(
@@ -2245,10 +2171,12 @@ def advance_deliberate_project(
         quotes_data=quotes_data,
         workspace_path=workspace_path,
         holdout_test_dir=holdout_test_dir,
+        as_of_date=as_of_date,
     )
     quotes = domain_inputs["quotes"]
     eff_ws = domain_inputs["workspace_path"]
     eff_holdout = domain_inputs["holdout_test_dir"]
+    eff_as_of_date = domain_inputs["effective_as_of_date"]
 
     domain = detect_project_domain(project_id, ledger=ledger)
     existing_contracts = wm.list_task_contracts(project_id)
@@ -2385,6 +2313,9 @@ def advance_deliberate_project(
         if action_origin not in tool_selection_stats["action_origin_counts"]:
             action_origin = "template"
         tool_selection_stats["action_origin_counts"][action_origin] += 1
+        if next_tc.get("selected_tool") == "search_and_retrieve_sources" and raw_val_args:
+            if "project_id" not in raw_val_args:
+                raw_val_args["project_id"] = project_id
 
         # Build proposed action for the current contract
         proposed_action = {
@@ -2463,7 +2394,7 @@ def advance_deliberate_project(
         if verifier_id == "verifier:quote_reconciliation_v1":
             tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
                 "resolve_quote_revisions",
-                {"quotes": quotes, "as_of_date": as_of_date},
+                {"quotes": quotes, "as_of_date": eff_as_of_date},
             )
             quote_res = tool_obs["result"]
             quote_bytes = json.dumps(quote_res, indent=2, sort_keys=True).encode("utf-8")
@@ -2496,6 +2427,8 @@ def advance_deliberate_project(
                     "output_summary": {
                         "active_suppliers": len(quote_res["resolved_quotes"]),
                         "superseded_or_withdrawn_count": len(quote_res["superseded_revisions"]),
+                        "quotes_input_revision": domain_inputs["input_revisions"].get("raw_quotes", 1),
+                        "quotes_input_digest": domain_inputs["input_digests"].get("raw_quotes", ""),
                         "decision_summary": op_summary,
                     },
                     "next_action": "execute_t2_evaluate_constraints",
@@ -2521,7 +2454,7 @@ def advance_deliberate_project(
                     "options": quotes,
                     "constraints": active_constraints,
                     "quantity": int(active_constraints.get("quantity", 10)),
-                    "as_of_date": as_of_date,
+                    "as_of_date": eff_as_of_date,
                 },
             )
             cmp_res = tool_obs["result"]
@@ -2598,6 +2531,8 @@ def advance_deliberate_project(
                         "total_cost": rec_cost,
                         "delivery_days": rec_opt["delivery_days"],
                         "feasible_count": cmp_res["feasible_count"],
+                        "quotes_input_revision": domain_inputs["input_revisions"].get("raw_quotes", 1),
+                        "quotes_input_digest": domain_inputs["input_digests"].get("raw_quotes", ""),
                         "decision_summary": op_summary,
                     },
                     "next_action": "execute_t3_synthesize_recommendation",
@@ -2619,8 +2554,21 @@ def advance_deliberate_project(
             })
 
         elif verifier_id == "verifier:grounded_recommendation_memo_v1":
+            # Pre-publication consistency recheck: ensure t2 was evaluated against the currently active quotes revision!
+            domain_inputs = load_active_domain_inputs(project_id)
+            quotes = domain_inputs["quotes"]
+            eff_as_of_date = domain_inputs["effective_as_of_date"]
             t2_tc = wm.get_task_contract(project_id, "t2_evaluate_constraints")
             t2_out = (t2_tc or {}).get("output_summary") or {}
+            active_q_dig = domain_inputs["input_digests"].get("raw_quotes", "")
+            t2_q_dig = str(t2_out.get("quotes_input_digest") or "")
+            if active_q_dig and t2_q_dig and active_q_dig != t2_q_dig:
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'stale', stale_reason = 'Quotes snapshot changed before memo publication', updated_at = ? WHERE project_id = ? AND task_key IN ('t1_reconcile_quotes', 't2_evaluate_constraints', 't3_synthesize_recommendation')",
+                        (now_iso(), project_id),
+                    )
+                continue
             expected_sup = str(t2_out.get("recommended_supplier") or "")
             expected_cost = str(t2_out.get("total_cost") or "")
             expected_rev = t2_out.get("recommended_revision", 2)
@@ -2629,7 +2577,7 @@ def advance_deliberate_project(
                 quotes,
                 active_constraints,
                 quantity=int(active_constraints.get("quantity", 10)),
-                as_of_date=as_of_date,
+                as_of_date=eff_as_of_date,
             )
             disqualified_ids = [
                 opt["option_id"]
@@ -3432,20 +3380,75 @@ def advance_deliberate_project(
             queries = raw_val_args.get("queries") or domain_inputs.get("research_queries") or [
                 o.text for o in ledger.get_items_by_category(intake_mod.RequirementKind.OBJECTIVE)
             ]
+            allow_empty_inventory = bool(raw_val_args.get("allow_empty_inventory", False))
+            eff_date_for_search = str(raw_val_args.get("as_of_date") or eff_as_of_date)
             tool_obs = tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(
                 "search_and_retrieve_sources",
-                {"project_id": project_id, "queries": queries},
+                {
+                    "project_id": project_id,
+                    "queries": queries,
+                    "as_of_date": eff_date_for_search,
+                    "allow_empty_inventory": allow_empty_inventory,
+                },
             )
             search_res = tool_obs["result"]
             sources = search_res.get("sources") or []
             claims = search_res.get("claims") or []
+            contradictions_found = search_res.get("contradictions") or []
             all_hits = sources + claims
+
+            if not all_hits and not allow_empty_inventory:
+                blocker_msg = (
+                    "No eligible verified or observed supporting evidence matched the research objective; "
+                    "attach verified source observations or request an explicit zero-match inventory check."
+                )
+                with db_transaction() as c:
+                    c.execute(
+                        "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                        (jdump(["awaiting_domain_input:research_queries", blocker_msg]), now_iso(), project_id, tkey),
+                    )
+                context_manager.save_project_memory_state(
+                    project_id,
+                    run_id=run_id,
+                    current_cycle_phase="blocked",
+                    escalation_step=3,
+                    unresolved_questions=[blocker_msg],
+                    contradictions=[c.get("statement", "") for c in contradictions_found],
+                    next_action={"action": "await_supporting_research_evidence", "task_key": tkey, "reason": blocker_msg},
+                )
+                steps_executed.append({
+                    "task_key": tkey,
+                    "status": "blocked",
+                    "error_class": "insufficient_supporting_evidence",
+                    "reason": blocker_msg,
+                    "contradiction_count": len(contradictions_found),
+                    "selected_tool": val_gate["selected_tool"],
+                    "action_origin": action_origin,
+                    "proposal_validity": True,
+                    "action_appropriateness": "unmeasured" if action_origin == "template" else True,
+                    "execution_outcome": "succeeded",
+                    "task_outcome": "blocked",
+                })
+                break
+
             lines = [f"# Research Synthesis Report (Requirement Revision {ledger.revision_number})\n"]
+            lines.append("## Supporting Findings")
             for h in all_hits:
                 lines.append(f"- [{h.get('id')}] ({h.get('verification_status')}): {h.get('statement')}")
             if not all_hits:
-                lines.append("- No active verified epistemic items matched the query.")
-            md_bytes = "\n".join(lines).encode("utf-8")
+                lines.append("- Zero-match epistemic inventory check confirmed: no active eligible items matched the query.")
+            if contradictions_found:
+                lines.append("\n## Contradictions & Disputed Evidence")
+                for c_item in contradictions_found:
+                    lines.append(
+                        f"- [{c_item.get('id')}] ({c_item.get('verification_status')}, {c_item.get('exclusion_reason')}): {c_item.get('statement')}"
+                    )
+            lines.append(
+                f"\n## Temporal Coverage Disclosure\n- **As-Of Cutoff**: `{eff_date_for_search}` (`{search_res.get('temporal_coverage')}`, "
+                f"dated={search_res.get('dated_source_count', 0)}, undated={search_res.get('undated_source_count', 0)})"
+            )
+            md_text = "\n".join(lines)
+            md_bytes = md_text.encode("utf-8")
             res_res = wm.execute_checkpointed_work_boundary(
                 project_id,
                 tkey,
@@ -3453,12 +3456,18 @@ def advance_deliberate_project(
                     "epistemic_category": "verified_artifact",
                     "statement": f"Retrieved {len(all_hits)} active epistemic items and published research synthesis report.",
                     "observation_payload": search_res,
+                    "allow_empty_inventory": allow_empty_inventory,
+                    "staged_markdown": md_text,
                     "publish_artifact": {
                         "filename": next_tc["expected_output"],
                         "content_bytes": md_bytes,
                     },
                     "output_summary": {
                         "hit_count": len(all_hits),
+                        "contradiction_count": len(contradictions_found),
+                        "allow_empty_inventory": allow_empty_inventory,
+                        "verification_scope": "scoped_zero_match_inventory" if (allow_empty_inventory and not all_hits) else "verified_for_scope",
+                        "evidence_binding": domain_inputs["evidence_binding_digest"],
                         "decision_summary": op_summary,
                     },
                     "next_action": "deliver",
@@ -3537,6 +3546,12 @@ def advance_deliberate_project(
     all_tcs = wm.list_task_contracts(project_id)
     verification_scope = "verified_for_scope"
     establishes_protected_acceptance = True
+    if any(
+        (tc.get("output_summary") or {}).get("verification_scope") == "scoped_zero_match_inventory"
+        for tc in all_tcs
+    ):
+        verification_scope = "scoped_zero_match_inventory"
+        establishes_protected_acceptance = False
     if domain == "repository_bugfix":
         t2_contract_final = wm.get_task_contract(project_id, "t2_propose_and_verify_patch")
         t2_summary_final = (t2_contract_final or {}).get("output_summary") or {}
