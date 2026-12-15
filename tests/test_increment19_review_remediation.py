@@ -100,10 +100,16 @@ def test_01_host_in_interpreter_holdout_and_stdout_spoofing_rejected(tmp_path: P
 
 
 def test_02_no_embedded_domain_solution_in_coordinator_repair_prompt() -> None:
-    """Defect 2: `deliberate_loop.py` must not contain hardcoded `on_hand`/`reserved` or `reverse=False`
-    repair instructions or inline fault-injection prompts.
+    """Defect 2: `deliberate_loop.py` and extracted repair/execution modules must not contain hardcoded
+    `on_hand`/`reserved` or `reverse=False` repair instructions or inline fault-injection prompts.
     """
-    src = inspect.getsource(deliberate_loop)
+    from app.services.orchestration import repair_policy
+    from app.services.orchestration.execution_handlers import repository_workflow
+
+    src = "\n".join(
+        inspect.getsource(mod)
+        for mod in (deliberate_loop, repair_policy, repository_workflow)
+    )
     forbidden_snippets = [
         "int(b.get('on_hand', 0)) - int(b.get('reserved', 0))",
         "ascending FEFO sort (`reverse=False`)",

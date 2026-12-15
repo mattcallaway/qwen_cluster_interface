@@ -1,0 +1,412 @@
+"""Supplier Option Evaluation 3-Stage Execution Handler (DELIB-011)."""
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Optional
+
+from app.database import db_transaction
+from app.services.orchestration import (
+    context_manager,
+    intake as intake_mod,
+    tool_catalogue,
+    working_memory as wm,
+)
+from app.services.orchestration.common import jdump, now_iso
+from app.services.orchestration.completion_policy import evaluate_recommendation_memo_grounding
+from app.services.orchestration.evidence_context import load_active_domain_inputs
+from app.services.orchestration.execution_handlers import ExecutionStepContext
+from app.services.orchestration.repair_policy import (
+    build_sanitized_repair_feedback,
+    strip_private_chain_of_thought,
+)
+
+
+def handle_supplier_step(ctx: ExecutionStepContext) -> str:
+    vid = ctx.verifier_id
+    quotes = ctx.domain_inputs["quotes"]
+    eff_as_of_date = ctx.domain_inputs["effective_as_of_date"]
+
+    if vid == "verifier:quote_reconciliation_v1":
+        tool_obs = ctx.invoke_tool(
+            "resolve_quote_revisions",
+            {"quotes": quotes, "as_of_date": eff_as_of_date},
+        )
+        quote_res = tool_obs["result"]
+        quote_bytes = json.dumps(quote_res, indent=2, sort_keys=True).encode("utf-8")
+
+        wm.record_epistemic_item(
+            ctx.project_id,
+            epistemic_category="source_observation",
+            statement=f"Raw tool observation from resolve_quote_revisions: {len(quote_res['resolved_quotes'])} active quotes.",
+            verification_status="observed",
+            run_id=ctx.run_id,
+            task_key=ctx.tkey,
+            qualifiers={"decision_summary": ctx.op_summary, "producing_actor": "deterministic_tool"},
+        )
+
+        res1 = wm.execute_checkpointed_work_boundary(
+            ctx.project_id,
+            ctx.tkey,
+            lambda _pkt: {
+                "epistemic_category": "source_observation",
+                "statement": (
+                    f"Resolved {len(quote_res['resolved_quotes'])} active supplier quotes and "
+                    f"{len(quote_res['superseded_revisions'])} superseded/withdrawn quotes."
+                ),
+                "observation_payload": quote_res,
+                "publish_artifact": {
+                    "filename": ctx.next_tc["expected_output"],
+                    "content_bytes": quote_bytes,
+                },
+                "output_summary": {
+                    "active_suppliers": len(quote_res["resolved_quotes"]),
+                    "superseded_or_withdrawn_count": len(quote_res["superseded_revisions"]),
+                    "quotes_input_revision": ctx.domain_inputs["input_revisions"].get("raw_quotes", 1),
+                    "quotes_input_digest": ctx.domain_inputs["input_digests"].get("raw_quotes", ""),
+                    "decision_summary": ctx.op_summary,
+                },
+                "next_action": "execute_t2_evaluate_constraints",
+            },
+            verifier_fn=ctx.verifier_fn,
+        )
+        ctx.steps_executed.append({
+            "task_key": ctx.tkey,
+            "status": res1["task_status"],
+            "artifact_id": res1["published_artifact_id"],
+            "selected_tool": ctx.val_gate["selected_tool"],
+            "action_origin": ctx.action_origin,
+            "proposal_validity": True,
+            "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+            "execution_outcome": "succeeded",
+            "task_outcome": res1["task_status"],
+        })
+        return "continue"
+
+    if vid == "verifier:option_constraint_comparison_v1":
+        tool_obs = ctx.invoke_tool(
+            "compare_options_against_constraints",
+            {
+                "options": quotes,
+                "constraints": ctx.active_constraints,
+                "quantity": int(ctx.active_constraints.get("quantity", 10)),
+                "as_of_date": eff_as_of_date,
+            },
+        )
+        cmp_res = tool_obs["result"]
+        cmp_bytes = json.dumps(cmp_res, indent=2, sort_keys=True).encode("utf-8")
+
+        if cmp_res["status"] == "blocked" or cmp_res["feasible_count"] == 0:
+            wm.execute_checkpointed_work_boundary(
+                ctx.project_id,
+                ctx.tkey,
+                lambda _pkt: {
+                    "epistemic_category": "verification_failure",
+                    "verification_status": "blocked",
+                    "statement": f"All supplier options violated hard constraints under revision {ctx.ledger.revision_number}.",
+                    "publish_artifact": {
+                        "filename": ctx.next_tc["expected_output"],
+                        "content_bytes": cmp_bytes,
+                    },
+                    "output_summary": {
+                        "feasible_count": 0,
+                        "recommended_supplier": None,
+                        "blocker": cmp_res.get("blocker"),
+                        "decision_summary": ctx.op_summary,
+                    },
+                    "next_action": "resolve_infeasible_constraints",
+                },
+            )
+            with db_transaction() as c:
+                c.execute(
+                    "UPDATE project_task_contracts SET blocker_conditions_json = ? WHERE project_id = ? AND task_key = ?",
+                    (jdump([json.dumps(cmp_res.get("blocker") or {})]), ctx.project_id, ctx.tkey),
+                )
+            context_manager.save_project_memory_state(
+                ctx.project_id,
+                run_id=ctx.run_id,
+                current_cycle_phase="blocked",
+                escalation_step=7,
+                candidate_options=cmp_res["evaluated_options"],
+                next_action={"action": "resolve_infeasible_constraints", "blocker": cmp_res.get("blocker")},
+            )
+            ctx.steps_executed.append({
+                "task_key": ctx.tkey,
+                "status": "blocked",
+                "blocker": cmp_res.get("blocker"),
+                "selected_tool": ctx.val_gate["selected_tool"],
+                "action_origin": ctx.action_origin,
+                "proposal_validity": True,
+                "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+                "execution_outcome": "succeeded",
+                "task_outcome": "blocked",
+            })
+            return "halt"
+
+        rec_opt = cmp_res["recommended_option"]
+        rec_id = rec_opt["option_id"]
+        rec_cost = rec_opt["total_cost"]
+
+        res2 = wm.execute_checkpointed_work_boundary(
+            ctx.project_id,
+            ctx.tkey,
+            lambda _pkt: {
+                "epistemic_category": "derived_result",
+                "statement": (
+                    f"Evaluated options under revision {ctx.ledger.revision_number}: "
+                    f"recommended {rec_id} (Rev {rec_opt['revision']}) at ${rec_cost} ({rec_opt['delivery_days']} days)."
+                ),
+                "observation_payload": cmp_res,
+                "publish_artifact": {
+                    "filename": ctx.next_tc["expected_output"],
+                    "content_bytes": cmp_bytes,
+                },
+                "output_summary": {
+                    "recommended_supplier": rec_id,
+                    "recommended_revision": rec_opt["revision"],
+                    "total_cost": rec_cost,
+                    "delivery_days": rec_opt["delivery_days"],
+                    "feasible_count": cmp_res["feasible_count"],
+                    "quotes_input_revision": ctx.domain_inputs["input_revisions"].get("raw_quotes", 1),
+                    "quotes_input_digest": ctx.domain_inputs["input_digests"].get("raw_quotes", ""),
+                    "comparison_snapshot": cmp_res,
+                    "bound_requirement_revision": ctx.ledger.revision_number,
+                    "decision_summary": ctx.op_summary,
+                },
+                "next_action": "execute_t3_synthesize_recommendation",
+            },
+            verifier_fn=ctx.verifier_fn,
+        )
+        ctx.steps_executed.append({
+            "task_key": ctx.tkey,
+            "status": res2["task_status"],
+            "artifact_id": res2["published_artifact_id"],
+            "recommended_supplier": rec_id,
+            "total_cost": rec_cost,
+            "selected_tool": ctx.val_gate["selected_tool"],
+            "action_origin": ctx.action_origin,
+            "proposal_validity": True,
+            "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+            "execution_outcome": "succeeded",
+            "task_outcome": res2["task_status"],
+        })
+        return "continue"
+
+    # `verifier:grounded_recommendation_memo_v1`
+    fresh_inputs = load_active_domain_inputs(ctx.project_id)
+    ctx.domain_inputs = fresh_inputs
+    quotes = fresh_inputs["quotes"]
+    eff_as_of_date = fresh_inputs["effective_as_of_date"]
+
+    t2_tc = wm.get_task_contract(ctx.project_id, "t2_evaluate_constraints")
+    t2_out = (t2_tc or {}).get("output_summary") or {}
+    active_q_dig = fresh_inputs["input_digests"].get("raw_quotes", "")
+    t2_q_dig = str(t2_out.get("quotes_input_digest") or "")
+    if active_q_dig and t2_q_dig and active_q_dig != t2_q_dig:
+        with db_transaction() as c:
+            c.execute(
+                "UPDATE project_task_contracts SET status = 'stale', stale_reason = 'Quotes snapshot changed before memo publication', updated_at = ? WHERE project_id = ? AND task_key IN ('t1_reconcile_quotes', 't2_evaluate_constraints', 't3_synthesize_recommendation')",
+                (now_iso(), ctx.project_id),
+            )
+        return "retry_cycle"
+
+    expected_sup = str(t2_out.get("recommended_supplier") or "")
+    expected_cost = str(t2_out.get("total_cost") or "")
+    expected_rev = t2_out.get("recommended_revision", 2)
+
+    # Reuse revision-fenced `comparison_snapshot` from verified t2 when revision and quotes digest match (DELIB-014)
+    cached_cmp = t2_out.get("comparison_snapshot")
+    if (
+        isinstance(cached_cmp, dict)
+        and int(t2_out.get("bound_requirement_revision") or 0) == int(ctx.ledger.revision_number)
+        and (not active_q_dig or active_q_dig == t2_q_dig)
+    ):
+        cmp_res = cached_cmp
+    else:
+        cmp_res = tool_catalogue.compare_options_against_constraints(
+            quotes,
+            ctx.active_constraints,
+            quantity=int(ctx.active_constraints.get("quantity", 10)),
+            as_of_date=eff_as_of_date,
+        )
+
+    disqualified_ids = [
+        opt["option_id"]
+        for opt in cmp_res.get("evaluated_options", [])
+        if not opt.get("feasible")
+    ]
+    all_option_costs = {
+        str(opt.get("option_id")): str(opt.get("total_cost"))
+        for opt in cmp_res.get("evaluated_options", [])
+        if opt.get("option_id") is not None and opt.get("total_cost") is not None
+    }
+    authoritative_comparison = {
+        "expected_supplier": expected_sup,
+        "expected_total_cost": expected_cost,
+        "expected_revision": expected_rev,
+        "disqualified_ids": disqualified_ids,
+        "all_option_costs": all_option_costs,
+    }
+
+    def _check_memo_text(memo_text: str) -> List[Dict[str, Any]]:
+        return evaluate_recommendation_memo_grounding(memo_text, authoritative_comparison)
+
+    ai_memo = ""
+    lease_used: Optional[str] = None
+    producing_actor = "deterministic_tool"
+
+    if ctx.use_live_worker:
+        base_instruction = (
+            "Analyze the <evidence_data> and <user_constraints> and write a concise 3-to-4 sentence factual supplier recommendation memo. "
+            "You MUST explicitly include the exact `recommended_option_id` string (e.g., SUP-...) and the exact `recommended_total_cost_usd` number "
+            "from `t2_verified_summary` in <evidence_data>, state its quote revision number and delivery lead time in days, "
+            "and briefly state why each non-recommended supplier option was not selected."
+        )
+        evidence_inputs = {
+            "t2_verified_summary": {
+                "recommended_option_id": expected_sup,
+                "recommended_revision": expected_rev,
+                "recommended_total_cost_usd": expected_cost,
+            },
+            "verified_option_comparison": cmp_res,
+        }
+        constraint_texts = [c.text for c in ctx.ledger.get_items_by_category(intake_mod.RequirementKind.CONSTRAINT)]
+        for attempt in (1, 2):
+            if attempt == 1 and ctx.simulate_first_attempt_defect:
+                prompt_attempt = context_manager.build_inference_prompt(
+                    instruction="Write a one-sentence high-level overview of the supplier evaluation without quoting specific dollar amounts.",
+                    inputs={"verified_option_comparison": cmp_res},
+                    user_constraints=constraint_texts,
+                )
+            elif attempt == 1:
+                prompt_attempt = context_manager.build_inference_prompt(
+                    instruction=base_instruction,
+                    inputs=evidence_inputs,
+                    user_constraints=constraint_texts,
+                )
+            else:
+                repair_plan = ctx.repair_events[-1]
+                prompt_attempt = context_manager.build_inference_prompt(
+                    instruction=(
+                        f"{base_instruction}\n\n"
+                        f"REPAIR FEEDBACK (Attempt {attempt}): {repair_plan['repair_instruction']} "
+                        f"Failed checks: {', '.join(repair_plan['failed_check_names'])}. "
+                        "Ensure you explicitly include both the `recommended_option_id` (e.g. SUP-...) and its exact `recommended_total_cost_usd` figure from `t2_verified_summary` in <evidence_data>."
+                    ),
+                    inputs=evidence_inputs,
+                    user_constraints=constraint_texts,
+                )
+
+            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (DELIB-012)
+            attempt_model = ctx.preferred_model
+            attempt_tokens = 600
+            if attempt > 1:
+                if ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation":
+                    attempt_tokens = 1200
+                if attempt_model and "1.5b" in attempt_model:
+                    attempt_model = "qwen2.5:3b"
+
+            inf_out = ctx.worker_inference_fn(
+                project_id=ctx.project_id,
+                run_id=ctx.run_id,
+                orch_task_id=None,
+                purpose=f"t3_synthesize_recommendation_attempt_{attempt}",
+                prompt=prompt_attempt,
+                role="complex_reasoning",
+                preferred_model=attempt_model,
+                max_tokens=attempt_tokens,
+                worker_poll_step=ctx.worker_poll_step,
+            )
+            if inf_out.get("lease_id"):
+                lease_used = inf_out["lease_id"]
+                ctx.native_leases.append(lease_used)
+
+            if inf_out.get("status") != "completed":
+                break
+
+            cand_memo = strip_private_chain_of_thought(inf_out.get("response") or "")
+            producing_actor = "authenticated_worker_model"
+            chk_list = _check_memo_text(cand_memo)
+            if inf_out.get("truncated"):
+                chk_list = [*chk_list, {"name": "not_truncated", "passed": False, "detail": str(inf_out.get("truncation_reason") or "truncated")}]
+            if all(c["passed"] for c in chk_list):
+                ai_memo = cand_memo
+                break
+
+            f_cls = "truncation" if inf_out.get("truncated") else "missing_or_contradicted_evidence"
+            r_plan = build_sanitized_repair_feedback(
+                failure_class=f_cls,
+                verification_checks=chk_list,
+                attempt_number=attempt,
+            )
+            ctx.repair_events.append({
+                **r_plan,
+                "failure_origin": "simulated_fixture" if (attempt == 1 and ctx.simulate_first_attempt_defect) else "natural_model_failure",
+                "lease_id": lease_used,
+                "task_id": inf_out.get("task_id"),
+            })
+            wm.record_epistemic_item(
+                ctx.project_id,
+                epistemic_category="verification_failure",
+                statement=f"Attempt {attempt} synthesis failed verification checks: {r_plan['failed_check_names']}",
+                verification_status="failed",
+                run_id=ctx.run_id,
+                task_key=ctx.tkey,
+                qualifiers={"repair_plan": r_plan, "lease_id": lease_used},
+            )
+
+    if not ai_memo and not ctx.use_live_worker:
+        ai_memo = (
+            f"Recommended Supplier: {expected_sup} (Revision {expected_rev}) at ${expected_cost} total cost. "
+            f"Disqualified/eliminated options: {', '.join(disqualified_ids)}."
+        )
+
+    md_report = (
+        f"# Supplier Selection Recommendation (Requirement Revision {ctx.ledger.revision_number})\n\n"
+        f"## Recommended Option\n"
+        f"- **Recommended Supplier**: `{expected_sup}` (Revision {expected_rev})\n"
+        f"- **Verified Total Cost**: **${expected_cost}**\n\n"
+        f"## Synthesis Memo ({producing_actor})\n"
+        f"{ai_memo}\n"
+    )
+    md_bytes = md_report.encode("utf-8")
+    memo_checks = _check_memo_text(md_report)
+
+    res3 = wm.execute_checkpointed_work_boundary(
+        ctx.project_id,
+        ctx.tkey,
+        lambda _pkt: {
+            "epistemic_category": "verified_artifact",
+            "statement": f"Published verified supplier recommendation report for {expected_sup} at ${expected_cost} (Revision {ctx.ledger.revision_number}).",
+            "lease_id": lease_used,
+            "memo_checks": memo_checks,
+            "staged_markdown": md_report,
+            "authoritative_comparison": authoritative_comparison,
+            "publish_artifact": {
+                "filename": ctx.next_tc["expected_output"],
+                "content_bytes": md_bytes,
+            },
+            "output_summary": {
+                "recommended_supplier": expected_sup,
+                "total_cost": expected_cost,
+                "producing_actor": producing_actor,
+                "lease_id": lease_used,
+                "decision_summary": ctx.op_summary,
+            },
+            "next_action": "deliver",
+        },
+        verifier_fn=ctx.verifier_fn,
+    )
+    ctx.steps_executed.append({
+        "task_key": ctx.tkey,
+        "status": res3["task_status"],
+        "artifact_id": res3["published_artifact_id"],
+        "lease_id": lease_used,
+        "producing_actor": producing_actor,
+        "selected_tool": ctx.val_gate["selected_tool"],
+        "action_origin": ctx.action_origin,
+        "proposal_validity": True,
+        "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+        "execution_outcome": "succeeded",
+        "task_outcome": res3["task_status"],
+    })
+    return "continue"

@@ -675,9 +675,11 @@ def test_fresh_variants_repair_transfer_live_e2e(tmp_path: Path, monkeypatch: py
         pytest.skip(f"SSH key not present at {SSH_KEY_PATH}")
 
     repo_root = Path(__file__).resolve().parents[1]
-    delib_src = (repo_root / "app" / "services" / "orchestration" / "deliberate_loop.py").read_text(encoding="utf-8")
+    orch_dir = repo_root / "app" / "services" / "orchestration"
+    delib_sources = [p.read_text(encoding="utf-8") for p in sorted(orch_dir.rglob("*.py"))]
+    delib_src = "\n".join(delib_sources)
 
-    # Static check: no domain solution expressions for any of the 3 fresh variants in deliberate_loop.py
+    # Static check: no domain solution expressions for any of the 3 fresh variants in deliberate_loop or extracted orchestration modules
     forbidden_variant_tokens = [
         "calculate_sla_credit",
         "select_oncall_engineer",

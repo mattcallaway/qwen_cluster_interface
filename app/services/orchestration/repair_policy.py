@@ -1,0 +1,230 @@
+"""Adaptive Effort Escalation Ladder, Oracle-Safe Failure Repair & Decision Summaries (DELIB-011).
+
+Provides:
+1. `ESCALATION_LADDER` (bounded 7-step adaptive effort budgets).
+2. `build_sanitized_repair_feedback` (5-step failure diagnosis without hidden test-oracle leakage).
+3. `build_repository_repair_prompt` (domain-neutral repair prompt construction).
+4. `strip_private_chain_of_thought`, `summarize_operational_decision`, and `extract_python_code_from_model_response`.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Optional
+
+from app.services.orchestration import context_manager
+
+ESCALATION_LADDER: Dict[int, Dict[str, Any]] = {
+    1: {
+        "step": 1,
+        "name": "direct_or_single_pass",
+        "description": "Single-pass bounded inference or direct deterministic tool execution.",
+        "max_model_calls": 1,
+        "max_tokens": 512,
+        "max_tool_calls": 2,
+        "timeout_seconds": 60,
+    },
+    2: {
+        "step": 2,
+        "name": "structured_decomposition_and_tools",
+        "description": "Decompose subproblems and invoke deterministic calculation/comparison/inspection tools.",
+        "max_model_calls": 2,
+        "max_tokens": 1024,
+        "max_tool_calls": 5,
+        "timeout_seconds": 120,
+    },
+    3: {
+        "step": 3,
+        "name": "targeted_retrieval_and_evidence_check",
+        "description": "Retrieve scoped source snapshots, strip untrusted directives, and verify claim support.",
+        "max_model_calls": 3,
+        "max_tokens": 1536,
+        "max_tool_calls": 8,
+        "timeout_seconds": 180,
+    },
+    4: {
+        "step": 4,
+        "name": "role_model_upgrade",
+        "description": "Route complex reasoning, code generation, or JSON synthesis to stronger local model (qwen2.5:3b).",
+        "max_model_calls": 4,
+        "max_tokens": 2048,
+        "max_tool_calls": 10,
+        "timeout_seconds": 240,
+    },
+    5: {
+        "step": 5,
+        "name": "targeted_failure_repair",
+        "description": "Run 5-step failure diagnosis and targeted repair prompt against independent verifier feedback.",
+        "max_model_calls": 6,
+        "max_tokens": 2048,
+        "max_tool_calls": 12,
+        "timeout_seconds": 300,
+    },
+    6: {
+        "step": 6,
+        "name": "selective_replan_preserving_work",
+        "description": "Replan failed or invalidated subgraph while preserving verified upstream artifacts.",
+        "max_model_calls": 8,
+        "max_tokens": 3072,
+        "max_tool_calls": 15,
+        "timeout_seconds": 360,
+    },
+    7: {
+        "step": 7,
+        "name": "honest_blocker_or_human_clarification",
+        "description": "Halt unproductive retries; report exact verified partial work, blocker cause, and required user decision.",
+        "max_model_calls": 8,
+        "max_tokens": 3072,
+        "max_tool_calls": 15,
+        "timeout_seconds": 360,
+    },
+}
+
+
+def strip_private_chain_of_thought(text: str) -> str:
+    """Remove any <think>...</think> or raw chain-of-thought blocks before persistence or user display."""
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", str(text or ""), flags=re.I)
+    cleaned = re.sub(r"<reasoning>[\s\S]*?</reasoning>", "", cleaned, flags=re.I)
+    return cleaned.strip()
+
+
+def summarize_operational_decision(
+    *,
+    task_key: str,
+    selected_tool: str,
+    verification_method: str,
+    rationale: str,
+    escalation_step: int = 1,
+) -> str:
+    """Create a concise, auditable operational decision summary without raw private chain-of-thought."""
+    clean_rat = strip_private_chain_of_thought(rationale)
+    first_line = clean_rat.splitlines()[0].strip() if clean_rat else "Selected next bounded contract action."
+    return (
+        f"[task={task_key} | tool={selected_tool} | verify={verification_method} | step={escalation_step}] "
+        f"{first_line[:220]}"
+    )
+
+
+def extract_python_code_from_model_response(raw_text: str) -> str:
+    """Extract candidate Python code from a model response (fenced or unfenced) after stripping any CoT tags."""
+    cleaned = strip_private_chain_of_thought(raw_text)
+    fenced = re.findall(r"```(?:python|py)?\s*([\s\S]*?)```", cleaned, re.I)
+    code = max(fenced, key=len).strip() if fenced else cleaned.strip()
+    code = re.sub(r"(?m)^(\s*)(\[UNTRUSTED_DIRECTIVE_STRIPPED[^\n]*\])", r"\1# \2", code)
+    lines = code.splitlines()
+    if lines and lines[0].endswith('"""') and not lines[0].lstrip().startswith(('"""', "'''", "#")):
+        lines[0] = '"""' + lines[0]
+        code = "\n".join(lines)
+    return code + "\n"
+
+
+def build_sanitized_repair_feedback(
+    failure_class: str,
+    verification_checks: List[Dict[str, Any]],
+    raw_error: str = "",
+    attempt_number: int = 1,
+) -> Dict[str, Any]:
+    """Execute Steps 1-4 of the 5-step failure repair cycle without leaking hidden test code/oracles."""
+    failed_checks = [c for c in verification_checks if not c.get("passed", False)]
+    failed_names = [c.get("name", "check") for c in failed_checks]
+
+    sanitized_diagnostics: List[str] = []
+    for c in failed_checks:
+        detail = str(c.get("detail") or "")
+        redacted = re.sub(
+            r"(AssertionError:.*?)==\s*['\"]?[^'\"\n]+['\"]?",
+            r"\1(expected value hidden by oracle guard)",
+            detail,
+        )
+        redacted = re.sub(r"tests/[A-Za-z0-9_./-]+", "[independent_test_suite]", redacted)
+        sanitized_diagnostics.append(f"{c.get('name')}: {redacted[:240]}")
+
+    if raw_error and not sanitized_diagnostics:
+        redacted_err = re.sub(
+            r"(AssertionError:.*?)==\s*['\"]?[^'\"\n]+['\"]?",
+            r"\1(expected value hidden)",
+            raw_error,
+        )
+        sanitized_diagnostics.append(redacted_err[:240])
+
+    if any("syntax" in n for n in failed_names):
+        category = "syntax_error"
+        repair_instruction = "Fix the syntax error so the module parses cleanly and exports all required functions."
+        next_escalation = 4
+    elif any("truncated" in n for n in failed_names) or failure_class == "truncation":
+        category = "truncation"
+        repair_instruction = "Emit a concise, complete response within token limits without repeating prompt boilerplate."
+        next_escalation = 4
+    elif any("test_suite" in n or "isolated_execution" in n for n in failed_names):
+        category = "test_assertion_failure"
+        repair_instruction = (
+            "Review the edge cases, boundary conditions, and return types required by the specification. "
+            "Do not hardcode example outputs; implement the general algorithm."
+        )
+        next_escalation = 5
+    elif any("citation" in n or "claim" in n or "factual" in n for n in failed_names):
+        category = "missing_or_contradicted_evidence"
+        repair_instruction = "Restrict all claims strictly to verified sources in <evidence_data> and include explicit source citations."
+        next_escalation = 3
+    else:
+        category = failure_class or "validation_failure"
+        repair_instruction = "Address the failed validation checks while preserving all mandatory user constraints."
+        next_escalation = min(7, 3 + attempt_number)
+
+    recommended_max_tokens = int(ESCALATION_LADDER.get(next_escalation, {}).get("max_tokens", 1024))
+    return {
+        "schema": "qc.repair_plan.v1",
+        "attempt_number": attempt_number,
+        "failure_category": category,
+        "failed_check_names": failed_names,
+        "sanitized_diagnostics": sanitized_diagnostics,
+        "repair_instruction": repair_instruction,
+        "recommended_escalation_step": next_escalation,
+        "recommended_max_tokens": recommended_max_tokens,
+        "oracle_exposure_prevented": True,
+    }
+
+
+def build_repository_repair_prompt(
+    *,
+    target_file: str,
+    attempt: int,
+    obj_texts: List[str],
+    constraint_texts: List[str],
+    target_source: str,
+    pub_test_source: str,
+    pub_failure_excerpt: str,
+    last_repair: Dict[str, Any],
+    prior_verified_procedures: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Build a domain-neutral repair prompt for repository bug-fix tasks."""
+    proc_hint = ""
+    if prior_verified_procedures:
+        summaries = [
+            str(p.get("procedure_summary") or "").strip()[:140]
+            for p in prior_verified_procedures[:2]
+            if p.get("procedure_summary")
+        ]
+        if summaries:
+            proc_hint = f"Verified historical procedure context: {'; '.join(summaries)}\n"
+
+    return context_manager.build_inference_prompt(
+        instruction=(
+            f"REPAIR ATTEMPT {attempt} for `{target_file}` (Objective: {'; '.join(obj_texts)}).\n"
+            f"What the previous attempt failed to establish: {last_repair.get('repair_instruction', '')}\n"
+            f"Independently observed contract violations: {', '.join(last_repair.get('failed_check_names', []))}\n"
+            f"Publicly observable failure diagnostics: {'; '.join(last_repair.get('sanitized_diagnostics', []))}\n"
+            f"{proc_hint}\n"
+            "Inspect the `<evidence_data>` (the current target file source, public unit tests, and public test failure output) "
+            "and `<user_constraints>`.\n"
+            "Requirements:\n"
+            "- Preserve all public function signatures and return dict keys.\n"
+            "- Address every failing public test assertion and active user constraint.\n"
+            "- Output ONLY the complete, valid Python module for the target file inside a single ```python ... ``` block."
+        ),
+        inputs={
+            "target_file_source": target_source,
+            "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE OUTPUT:\n{pub_failure_excerpt[:600]}",
+        },
+        budget_chars=context_manager.MAX_EXPANDED_CONTEXT_CHARS,
+        user_constraints=constraint_texts,
+    )
