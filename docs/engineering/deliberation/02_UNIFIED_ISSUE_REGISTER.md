@@ -1,0 +1,243 @@
+# 02 — Unified Engineering Issue Register
+
+> Machine-readable authoritative companion: [unified_issue_register.json](unified_issue_register.json)
+
+Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Qwen_Loop_Package.zip`, and our independent source investigation is tracked below with all 14 required fields.
+
+---
+
+## Summary Table
+
+| Issue ID | Priority | Classification | Source | Location | Status | Commit |
+|---|---|---|---|---|---|---|
+| `DELIB-001` | **P0** | Correctness | Loop Review #1 + Independent (`chat.py`) | `deliberate_loop.py:2029–2093`, `routes/chat.py:862–884` | Open (Planned Phase 3A) | Pending |
+| `DELIB-002` | **P0** | Correctness | Audit A1 | `tool_catalogue.py:1547–1596`, `deliberate_loop.py:3701–3737` | Open (Planned Phase 3A) | Pending |
+| `DELIB-003` | **P0** | Correctness | Audit A2 + Loop Review #4c | `deliberate_loop.py:1373–1385, 3701–3748` | Open (Planned Phase 3A) | Pending |
+| `DELIB-004` | **P0** | Correctness | Loop Review #2 + Independent (`common.py`) | `deliberate_loop.py:2447–2449, 3826–3931`, `common.py:120–174` | Open (Planned Phase 3B) | Pending |
+| `DELIB-005` | **P0** | Correctness | Loop Review #3 | `deliberate_loop.py:1285–1294, 2871–3037` | Open (Planned Phase 3B) | Pending |
+| `DELIB-006` | **P1** | Reliability / Correctness | Loop Review #4a, #4b | `deliberate_loop.py:3056–3068, 3590–3608, 3645–3658, 3751–3767`, `financial_ledger.py:282–290` | Open (Planned Phase 3B) | Pending |
+| `DELIB-007` | **P1** | Correctness | Audit A3 | `deliberate_loop.py:1518–1531`, `work_mode.py:1706–1835` | Open (Planned Phase 3B) | Pending |
+| `DELIB-008` | **P1** | Correctness | Audit A4 | `tool_catalogue.py:1551, 1590`, `deliberate_loop.py:3705–3708` | Open (Planned Phase 3A) | Pending |
+| `DELIB-009` | **P1** | Intelligence / Routing | Audit A5 + Loop Review #5a | `deliberate_loop.py:959–1015, 2595–2605` | Open (Planned Phase 3C) | Pending |
+| `DELIB-010` | **P1** | Reliability / Maintenance | Loop Review #5c | `deliberate_loop.py:1079, 2544–2546, 2695–2708, 2926, 3087–3090, 3260` | Open (Planned Phase 3C) | Pending |
+| `DELIB-011` | **P1** | Architecture / Maintenance | Loop Review + Prompt §5 | `deliberate_loop.py:1–3933` (`advance_deliberate_project` `2392–3931`) | Open (Planned Phase 2 & 4) | Pending |
+| `DELIB-012` | **P1** | Intelligence | Loop Review #5b + Prompt §7/8 | `deliberate_loop.py:553–622, 1164–1228, 1666–2000, 2140–2230, 2578–2653` | Open (Planned Phase 5) | Pending |
+| `DELIB-013` | **P2** | Reliability | Audit A6 | `app/main.py:204–215`, `app/services/worker.py`, `working_memory.py:1650–1980` | Open (Planned Phase 1 & 7) | Pending |
+| `DELIB-014` | **P2** | Performance | Independent Discovery + Prompt §6 | `deliberate_loop.py:2449–2629, 2878–2883, 3826–3827` | Open (Planned Phase 6) | Pending |
+
+---
+
+## Detailed Issue Specifications
+
+### `DELIB-001` — Evidence Persistence, Immutable Revisions, and Selective Invalidation
+- **Priority**: P0 · **Classification**: Correctness · **Source**: Loop Review #1, `resume.py`, Independent Discovery (`app/routes/chat.py:862–884`)
+- **Location**: `app/services/orchestration/deliberate_loop.py:_load_project_domain_inputs` (`L2003–2093`), `app/routes/chat.py:_init_deliberate_project` (`L862–884`), `app/services/orchestration/working_memory.py:record_epistemic_item` (`L625–636`)
+- **Evidence**: `resume_before.json` — Call 1 persists `SUP-A` rev 1 (`$55`); Call 2 passes `SUP-A` rev 2 (`$77`), `t2_evaluate_constraints` computes `$770.00`, yet subsequent `_load_project_domain_inputs` still returns rev 1 (`$55`). Call 3 (`quotes_data=None`) synthesizes memo mixing `t2`'s `$770.00` summary with rev 1 stored quotes.
+- **Root cause**: `idempotency_key=f"intake:raw_quotes:{project_id}"` has no content hash or revision sequence, so `record_epistemic_item` deduplicates and discards changed inputs. Also lacks revisioned updates for `financial_ledger`, `dataset_rows`, `research_queries`, `web_app_bundle`, `workspace_path`, `holdout_test_dir`, and lacks per-project `effective_as_of_date` pinning.
+- **Dependencies**: `working_memory.py` (`invalidate_dependency_closure`), `routes/chat.py`, `evidence_context.py`.
+- **Proposed correction**: Introduce immutable input snapshot revisions (`input_kind`, `input_revision`, `canonical_sha256`, `effective_as_of_date`). Identical digest against current active snapshot deduplicates idempotently; changed digest (including `A -> B -> A` as revisions `1 -> 2 -> 3`) marks prior snapshot `'superseded'`, records new revision, and invalidates (`status='stale'`, preserving historical receipts) only the producer task(s) bound to `input_kind` and their downstream dependency closure.
+- **Regression risk**: `test_increment18_live_native_project_e2e.py`, `test_increment19_general_coordinator_transfer_e2e.py`, `test_audit_r3_grounding_tools_finance_memory.py`.
+- **Acceptance criteria**: `A -> B` persists `B` across resume and invalidates dependent tasks while preserving unrelated verified tasks; `A -> B -> A` yields revisions `1, 2, 3`; repeating `B` is idempotent at revision `2`; recheck before publication blocks mixed-revision outputs.
+- **Verification**: Characterization + new unit/integration tests in `tests/test_deliberate_loop_characterization.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-002` — Epistemic Search Eligibility Partitioning (`search_and_retrieve_sources`)
+- **Priority**: P0 · **Classification**: Correctness · **Source**: Audit A1 (`probe.py`)
+- **Location**: `app/services/orchestration/tool_catalogue.py:execute_tool` (`L1547–1596`), `deliberate_loop.py` (`L3701–3737`)
+- **Evidence**: `probe.py` — `("source_observation", "failed")` enters `sources`; `("supported_claim", "blocked")` enters `claims`; unknown categories hit `else: sources.append(entry)`.
+- **Root cause**: Category dispatch precedes verification-status and contradiction-qualifier filtering; FTS `limit=20` fetches top BM25 rows without excluding `failed`/`blocked` or separating ineligible records.
+- **Dependencies**: `working_memory.py` (`WorkingMemoryRetriever.search_project_epistemic_fts`), `DELIB-003`, `DELIB-008`.
+- **Proposed correction**: Partition by eligibility first:
+  - Contradictory/failed/blocked items (`verification_status in ("failed", "blocked")` or contradiction markers in qualifiers) -> `contradictions` / `excluded_items` with explicit exclusion reasons.
+  - Eligible `source_observation` / `verified_artifact` (`verification_status in ("observed", "supported", "verified_for_scope")`) -> `sources`.
+  - Eligible `supported_claim` / `derived_result` (`verification_status in ("supported", "verified_for_scope")`) -> `claims`.
+  - Unrecognized categories or unverified proposals (`proposed`, `unknown`, `partial`, `hypothesis_or_estimate`, `model_proposal`) -> `excluded_items` (never `sources` or `claims`).
+  - Over-fetch/paginate eligible FTS candidates so 20 rejected hits cannot crowd out eligible hits, and render contradictions/unresolved questions in research synthesis reports.
+- **Regression risk**: `test_audit_r3_grounding_tools_finance_memory.py`.
+- **Acceptance criteria**: Parameterized `category x verification_status x contradiction` matrix passes 100%; 25 rejected rows + 2 eligible rows still surfaces both eligible rows.
+- **Verification**: `tests/test_research_evidence_acceptance.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-003` — Empty Research & Uncited Synthesis Verification (`_verify_research_synthesis`)
+- **Priority**: P0 · **Classification**: Correctness · **Source**: Audit A2 + Loop Review #4c
+- **Location**: `app/services/orchestration/deliberate_loop.py` (`L1373–1385, 3701–3748`), `working_memory.py` (`L1790–1963`)
+- **Evidence**: `lab.py` case `research` (`"Research xylophonelake and cite sources."`) completes with 0 sources, 0 claims, signed receipt, `verification_scope='verified_for_scope'`, and `establishes_protected_acceptance=True`.
+- **Root cause**: `_verify_research_synthesis` checks only `isinstance(sources, list)` and `isinstance(claims, list)` + `artifact_published`.
+- **Dependencies**: `DELIB-002`, `DELIB-004`.
+- **Proposed correction**: Distinguish retrieval execution from research objective fulfillment:
+  - When objective/contract requires cited sources or supported findings (default for `research_synthesis` unless explicit negative-inventory / coverage-audit mode is requested), require `>= 1` eligible supporting source or claim with traceable `[item_id]` references verified against both the eligible retrieval set and the staged artifact bytes.
+  - When zero eligible evidence exists for a citation-requiring objective, do NOT issue a `verified_for_scope` completion receipt; record honest missing-evidence state (`clarify` / `blocked` / `incomplete` with `establishes_protected_acceptance=False`).
+  - Support explicit negative-search / inventory audit mode when requested (`allow_empty_inventory=True` or explicit inventory objective) with `verification_scope="scoped_zero_match_inventory"` and `establishes_protected_acceptance=False`.
+- **Regression risk**: `test_audit_r3_grounding_tools_finance_memory.py`, `test_increment20_work_mode_compositional_dag.py`.
+- **Acceptance criteria**: Empty/rejected-only/dangling-ref/contradicted research stays unaccepted; valid supported finding verifies end-to-end; explicit inventory mode succeeds with scoped non-protected status.
+- **Verification**: `tests/test_research_evidence_acceptance.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-004` — Completion Semantics, Premature Protected Acceptance, Duplicate Learning & Project Status Mirror
+- **Priority**: P0 · **Classification**: Correctness · **Source**: Loop Review #2 + Independent Discovery (`common.py`, `states.py`)
+- **Location**: `deliberate_loop.py` (`L2447–2449, 3826–3931`), `common.py` (`L120–174`)
+- **Evidence**: `lab.py` cases `partial 0`, `partial 1`, and `zero 0` return `final_cycle_phase='execute'` with `verification_scope='verified_for_scope'` and `establishes_protected_acceptance=True`. Repeated call `research 1` inserts duplicate `procedure_outcome_registry` row. Direct project execution logs `Cannot change project status from draft to completed`.
+- **Root cause**: Optimistic initialization of `verification_scope` / `establishes_protected_acceptance` at `L3828–3829`; missing `decide_outcome()` separation between `integration_check` and full contract completion; unguarded `record_procedure_outcome`; `run_id` overwritten at `L2448`; `draft` projects never transitioned to `active` when run enters `RUNNING`.
+- **Dependencies**: `working_memory.py`, `common.py`, `states.py`, `routes/chat.py`.
+- **Proposed correction**:
+  - Extract pure `decide_outcome()` mapping:
+    - Parked/cancelling -> preserve stopped state (`dispatch_stopped`, `establishes_protected_acceptance=False`).
+    - Pending/ready/stale tasks remaining -> `final_cycle_phase="execute"`, `verification_scope="partial_progress"`, `establishes_protected_acceptance=False`.
+    - Blocked task(s) or failed integration check after all tasks attempted -> `final_cycle_phase="blocked"`, `verification_scope="blocked"`, `establishes_protected_acceptance=False` (surfacing conflicts/uncovered requirements).
+    - Repository diagnostics without protected holdout suite -> `final_cycle_phase="verify"`, `verification_scope="public_diagnostics_passed"`, `establishes_protected_acceptance=False`.
+    - All required contracts `verified` with current requirement & input revisions + `integration_verified=True` -> `final_cycle_phase="completed"`, `verification_scope="verified_for_scope"`, `establishes_protected_acceptance` `True` (or scoped per domain policy).
+  - Validate caller `run_id` if provided (raise `ValueError` on foreign project `run_id` mismatch instead of silently overwriting).
+  - Deduplicate `record_procedure_outcome` on `(project_id, evidence_run_id, procedure_key, verification_digest)` so repeated calls on a completed project never double-record learning.
+  - In `sync_run_state_with_working_memory`, transition `draft` projects to `active` when entering `RUNNING` (and `draft -> active -> completed` cleanly when a single-call durable project completes) eliminating mirror warnings.
+- **Regression risk**: All `test_increment18_*` and `test_increment19_*` suites checking `final_cycle_phase`, `verification_scope`, `establishes_protected_acceptance`.
+- **Acceptance criteria**: Partial runs report `establishes_protected_acceptance=False` and `verification_scope='partial_progress'`; completed runs report `completed` once and write exactly 1 learning record; zero project mirror warnings.
+- **Verification**: `tests/test_deliberate_loop_characterization.py` and full `test_increment18/19_*` suite.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-005` — Supplier Recommendation Memo Exact Decimal & Identifier Verification
+- **Priority**: P0 · **Classification**: Correctness · **Source**: Loop Review #3 (`check_memo.py`)
+- **Location**: `deliberate_loop.py` (`L1285–1294, 2871–3037`)
+- **Evidence**: `predicate.json` — With `SUP-A` and `550.00` expected, `_check_memo_text` passes `"I recommend SUP-A at USD 1550.00..."`, `"I recommend SUP-AB at USD 550.00..."`, and `"I recommend SUP-A at USD 550.99..."`.
+- **Root cause**: Substring matching (`expected_sup in memo_text`, `norm_cost_int in norm_memo`), plus `_verify_grounded_recommendation_memo` trusting caller-precomputed `raw["memo_checks"]`.
+- **Dependencies**: `verifiers.py`, `working_memory.py` (`execute_checkpointed_work_boundary`).
+- **Proposed correction**:
+  - Match supplier IDs on strict identifier token boundaries (`(?<![A-Za-z0-9_-])SUP-A(?![A-Za-z0-9_-])`).
+  - Parse all currency/numeric cost assertions via exact `Decimal` tokenization (allowing `$550`, `$550.00`, `USD 550.00`, `$1,550.00`), requiring exact `Decimal(expected_cost)` match AND rejecting conflicting recommended cost figures or recommendations of disqualified/non-recommended supplier IDs in the narrative body even when the markdown header is controller-rendered.
+  - Recompute all mandatory checks inside `_verify_grounded_recommendation_memo` directly from staged artifact content (`staged` / `raw["staged_markdown"]` + CAS bytes) and authoritative comparison snapshot (`expected_supplier`, `expected_total_cost`, `expected_revision`, `disqualified_ids`, `all_option_costs`).
+- **Regression risk**: `test_increment18_live_native_project_e2e.py`, `test_increment19_general_coordinator_transfer_e2e.py`.
+- **Acceptance criteria**: All 6 `check_memo.py` cases + competing amounts, comma formatting, trailing zeros, multiple suppliers, and correct-header/wrong-body cases pass 100%; live Ollama `qwen2.5:3b` synthesis still passes cleanly.
+- **Verification**: Unit + live worker memo verification tests.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-006` — Financial Schema Pre-Validation & Resumable Missing-Input Blockers
+- **Priority**: P1 · **Classification**: Reliability / Correctness · **Source**: Loop Review #4a, #4b
+- **Location**: `deliberate_loop.py` (`L3056–3068, 3590–3608, 3645–3658, 3751–3767`), `financial_ledger.py` (`L282–290`)
+- **Evidence**: `lab.py` `finance 0` raises `KeyError: 'total'`; `no ledger 0/1` repeatedly attempts and blocks without updating persisted contract state.
+- **Root cause**: `reconcile_grant_budget_ledger` accesses `payload['total']` without validating required keys (`total`, item `cost_id`/`amount`, fund `fund_id`/`amount`, allocation `cost_id`/`fund_id`/`amount`), and `deliberate_loop.py` missing-input guards `break` without persisting `status='blocked'` + `blocked_input_revision` on `project_task_contracts`.
+- **Dependencies**: `financial_ledger.py`, `tool_catalogue.py`, `DELIB-001`.
+- **Proposed correction**: Validate financial ledger schema in `financial_ledger.py` / handler before `reconcile()`, returning structured field-level validation errors (`missing_required_field:total`, etc.) with `valid=False` and failing `_verify_financial_reconciliation` when schema/structural input is invalid (no false success receipt). When required domain inputs are missing, persist resumable blocker metadata on the contract and memory state (`awaiting_domain_input:<kind>`); automatically re-open the contract to `ready` as soon as `record_project_domain_inputs` supplies the missing input!
+- **Regression risk**: `test_audit_r3_grounding_tools_finance_memory.py`.
+- **Acceptance criteria**: `{'items': []}` never raises `KeyError`, emits field-level repair diagnostic and no verified receipt; resuming without supplying missing input does not re-execute unchanged failed work, while supplying the missing input immediately unblocks and completes.
+- **Verification**: Characterization & adversarial input tests.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-007` — Work Mode Deliverable Verification Alignment & Neutral Pre-Verification Labels
+- **Priority**: P1 · **Classification**: Correctness · **Source**: Audit A3
+- **Location**: `deliberate_loop.py:_verify_work_deliverable_synthesis` (`L1518–1531`), `work_mode.py` (`L1706–1835`)
+- **Evidence**: `work_mode.py:1810–1818` creates a deliverable with description `"Verified Work Mode deliverable..."` prior to checkpoint verification and skips updating existing project deliverables on repeat runs; `_verify_work_deliverable_synthesis` accepts `provenance_entries_count >= 0` even when upstream stages were required.
+- **Root cause**: Premature deliverable registration before `execute_checkpointed_work_boundary` returns, and lack of `required_upstream_count` / receipt check in `obs_payload` and `_verify_work_deliverable_synthesis`.
+- **Dependencies**: `work_mode.py`, `app/services/deliverables.py`.
+- **Proposed correction**: Pass `required_upstream_stage_keys` and verified upstream receipt/hash summary into `obs_payload`; in `_verify_work_deliverable_synthesis`, allow `0` entries ONLY for genuine direct single-stage drafts (`len(required_upstream_stage_keys) == 0`) while requiring all upstream stage keys to match current verified receipts/hashes for multi-stage work; register/update project deliverable description with neutral `"Draft Work Mode deliverable..."` before boundary or update to `"Verified..."` only after checkpoint receipt succeeds, updating cleanly across repeat runs in the same project.
+- **Regression risk**: `test_increment20_work_mode_compositional_dag.py`.
+- **Acceptance criteria**: Missing/revoked/stale upstream receipt fails `_verify_work_deliverable_synthesis` and never displays `"Verified"` in deliverables; direct single-stage draft and valid multi-stage DAG pass cleanly.
+- **Verification**: `tests/test_research_evidence_acceptance.py` & `test_increment20_work_mode_compositional_dag.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-008` — Temporal Cutoff (`as_of_date`) Filtering & Coverage Disclosure in Research Retrieval
+- **Priority**: P1 · **Classification**: Correctness · **Source**: Audit A4
+- **Location**: `tool_catalogue.py` (`L1271–1274, 1551, 1590`), `deliberate_loop.py` (`L3705–3708`)
+- **Evidence**: `as_of_date` is echoed into output JSON without comparing item effective/observed timestamps or flagging undated records.
+- **Root cause**: Unimplemented cutoff evaluation in `search_and_retrieve_sources` and omitted argument in `deliberate_loop.py:3707`.
+- **Dependencies**: `DELIB-001`, `DELIB-002`.
+- **Proposed correction**: Define `as_of_date` contract explicitly (ISO-8601 UTC date `YYYY-MM-DD` evaluated against explicit item `qualifiers.effective_date` / `published_date` when present, with `temporal_coverage: "explicit_date_filtered" | "undated_items_disclosed"`). Exclude items dated strictly after `as_of_date` into `excluded_items` (`reason="after_as_of_date"`), disclose items lacking explicit dates (`undated_source_count`), and forward the project's pinned `effective_as_of_date` from `deliberate_loop.py`.
+- **Regression risk**: `test_audit_r3_grounding_tools_finance_memory.py`.
+- **Acceptance criteria**: Items before, on, after, and without dates are deterministically filtered/disclosed with UTC date semantics.
+- **Verification**: `tests/test_research_evidence_acceptance.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-009` — Token/Phrase-Bounded Domain Resolution, Mixed-Domain Handling & Explicit Requirement Dependencies
+- **Priority**: P1 · **Classification**: Intelligence / Routing · **Source**: Audit A5 + Loop Review #5a
+- **Location**: `deliberate_loop.py:detect_project_domain` (`L959–1015`), `advance_deliberate_project` (`L2595–2605`)
+- **Evidence**: `"Research dispatch logistics and cite sources."` classifies as `repository_bugfix` (`"patch"` in `"dispatch"`); `"Study bug habitat biodiversity"` classifies as `repository_bugfix` (`"bug"` without software context); `L2596` uses `tkey.startswith("t1_")`.
+- **Root cause**: Raw substring `in` checks without word boundaries or domain-signal scoring, and hardcoded `t1_` naming convention during stale contract rebinding.
+- **Dependencies**: `domain_resolution.py`, `task_selection.py`, `working_memory.py`.
+- **Proposed correction**:
+  - Priority order in `detect_project_domain` / `resolve_project_domain`:
+    1. Existing persisted task contracts (if custom/already decomposed) or explicit `domain` in intake qualifiers.
+    2. Scoped structured domain inputs (`workspace_path`, `financial_ledger`, `dataset_rows`, `web_app_bundle`, `research_queries`, `raw_quotes`) from active epistemic revisions.
+    3. Word-boundary (`\b...\b`) and multi-word phrase scoring across active requirements (`repository_bugfix` requires software/code signals when generic words like `bug`/`patch` appear; `\bpatch\b` never matches `dispatch`).
+    4. Competing strong multi-domain signals: compose multi-stage cross-domain contract DAG when compatible (e.g., research + structured dataset/financial analysis) or return `awaiting_clarification` when mutually ambiguous without structured inputs.
+  - Replace `tkey.startswith("t1_")` at `L2596` with explicit contract requirement-binding metadata (`rebind_policy` / `bound_requirement_kinds` stored on the contract, preserving root inspection contracts' scoped requirement IDs regardless of arbitrary custom task key names).
+- **Regression risk**: `test_audit_r3_grounding_tools_finance_memory.py`, `test_increment19_*`.
+- **Acceptance criteria**: `"dispatch"`, `"bug habitat"`, `"software patch"`, mixed research+dataset requests, and arbitrary non-`t1_` custom contract names behave accurately end-to-end.
+- **Verification**: `tests/test_research_evidence_acceptance.py` & `tests/test_deliberate_loop_characterization.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-010` — Unified Retry Accounting, Persistent Evidence-Aware Loop Detection & Honest Tool/Proposal Metrics
+- **Priority**: P1 · **Classification**: Reliability / Maintenance · **Source**: Loop Review #5c
+- **Location**: `deliberate_loop.py` (`L1079, 2544–2546, 2695–2708, 2926, 3087–3090, 3260`)
+- **Evidence**: `previous_action_signatures` resets on every `advance_deliberate_project` call; `L3087–3090` increments `total_proposals` for an internal second tool call; `max_steps=0` executes 1 step via `max(1, int(max_steps))`.
+- **Root cause**: Conflation of three distinct counters (per-call `max_steps`, durable contract `attempts_used`/`max_retries`, within-attempt model repair turns `max_repair_turns`), ephemeral in-RAM signature dict, and overloading `total_proposals` for secondary tool calls.
+- **Dependencies**: `repair_policy.py`, `completion_policy.py`.
+- **Proposed correction**:
+  - Separate and document: (a) per-call scheduling budget (`max_steps`; support `max_steps=0` preview/status-only option via explicit `allow_zero_step_preview` or documented minimum 1 on `chat.py` while keeping backward compatibility), (b) durable contract attempt count (`attempts_used` vs `max_retries`), and (c) within-step bounded model repair turns.
+  - Persist action-attempt fingerprint `(task_key, selected_tool, req_revision, input_revision_digest, last_error_class)` in contract metadata so repeated identical failures across resumes halt cleanly, while new evidence or steered requirements reset and reopen within budget.
+  - Stop double-incrementing `total_proposals` at `L3087–3090`; track `tool_invocations` separately in `tool_selection_stats` while keeping all existing `tool_selection_stats` keys backward-compatible.
+- **Regression risk**: `test_increment19_coordinator_adversarial_limits.py`, `test_increment19_review_remediation.py`.
+- **Acceptance criteria**: Resuming an unchanged failing task respects durable retry budget; supplying updated evidence reopens cleanly; `total_proposals` equals actual action proposals (`1` per scheduled contract proposal) while `tool_invocations` counts every tool execution (`2` for repo inspect + public test run).
+- **Verification**: `tests/test_deliberate_loop_characterization.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-011` — Modular Decomposition of Monolithic `deliberate_loop.py` (`3,933` -> Focused Modules + ~300-Line Coordinator)
+- **Priority**: P1 · **Classification**: Architecture / Maintenance · **Source**: Loop Review + Prompt §5
+- **Location**: `app/services/orchestration/deliberate_loop.py` (`L1–3933`)
+- **Evidence**: `3,933` physical lines, `48` top-level functions, `1,540`-line `advance_deliberate_project` with `63` `if/elif` branches.
+- **Root cause**: Organic growth across Increments 18–21 placing policies, worker inference, procedure registry, verifiers, benchmarks, and 10 execution workflows into one file.
+- **Dependencies**: `work_mode.py`, `working_memory.py`, `routes/chat.py`, `routes/orchestration.py`, all 13 `test_increment18/19_*` test modules.
+- **Proposed correction**: Decompose incrementally behind stable re-exports in `deliberate_loop.py`:
+  - `app/services/orchestration/deliberate_benchmarks.py` (action appropriateness scorer + benchmark suite)
+  - `app/services/orchestration/procedure_learning.py` (`record_procedure_outcome`, `query_verified_procedures`, `revoke_procedure_outcome`)
+  - `app/services/orchestration/worker_inference.py` (`select_model_for_role`, `detect_generation_truncation`, `execute_native_worker_inference`, direct-response helpers)
+  - `app/services/orchestration/domain_resolution.py` (`classify_request_mode`, `extract_constraints_from_ledger`, `detect_project_domain`, multi-domain contract decomposition)
+  - `app/services/orchestration/evidence_context.py` (immutable domain input snapshots, revision hashing, selective invalidation, `build_coherent_user_status`)
+  - `app/services/orchestration/action_validation.py` (`FORBIDDEN_PROPOSAL_AUTHORITY_KEYS`, `validate_proposed_action`, `parse_and_validate_model_action_proposal`, `summarize_operational_decision`)
+  - `app/services/orchestration/verifiers.py` (`10` deliberate verifiers + `14` Work Mode verifiers exported via the exact `REGISTERED_CONTROLLER_VERIFIERS` mapping object)
+  - `app/services/orchestration/repair_policy.py` (`build_sanitized_repair_feedback`, `build_repository_repair_prompt`, `extract_python_code_from_model_response`, durable loop-fingerprint tracking)
+  - `app/services/orchestration/task_selection.py` (`select_ready_contract`, requirement/evidence rebinding, adaptive candidate ranking)
+  - `app/services/orchestration/completion_policy.py` (`decide_outcome`, `summarize_tool_selection_stats`, learning-once gate)
+  - `app/services/orchestration/execution_handlers/` (`simple_domains.py`, `supplier_workflow.py`, `repository_workflow.py`)
+  - `app/services/orchestration/deliberate_loop.py` (central ~250–380 line coordinator + full public symbol re-exports preserving monkeypatch forwarding and source-inspection invariants).
+- **Regression risk**: Monkeypatched module globals (`model_router`, `get_db_connection`, `execute_native_worker_inference`) and source-inspection tests (`test_increment19_fresh_variants_transfer_e2e.py:678`, `test_increment19_review_remediation.py:106`).
+- **Acceptance criteria**: `advance_deliberate_project` is ~250–400 lines with <20 branches; all 48 original symbols & `REGISTERED_CONTROLLER_VERIFIERS` (`24` keys) remain importable from `deliberate_loop`; source-inspection tests extended to cover all extracted modules.
+- **Verification**: Full repository `pytest` suite + CIS `validate_index` (`9/9`).
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-012` — Connecting Adaptive Intelligence: Procedure Retrieval, Eligible-Action Ranking, Strategy Escalation & Cross-Domain Composition
+- **Priority**: P1 · **Classification**: Intelligence · **Source**: Loop Review #5b + Prompt §7 & §8
+- **Location**: `deliberate_loop.py` (`L553–622, 1164–1228, 1666–2000, 2140–2230, 2578–2653`)
+- **Evidence**: `query_verified_procedures` has 0 production callers; `evaluate_next_action_appropriateness` and `parse_and_validate_model_action_proposal` are unused by `advance_deliberate_project`; failure retries reuse the same model/strategy without consulting prior failure patterns; mixed-domain requests cannot compose multi-domain contract DAGs.
+- **Root cause**: Increment 18/19 built the learning, action-proposal validation, and appropriateness primitives as verified building blocks, while the coordinator loop remained wired only to static per-domain templates.
+- **Dependencies**: `DELIB-009`, `DELIB-011`.
+- **Proposed correction**:
+  1. **Active Verified Procedure Reuse**: Query `query_verified_procedures(domain)` at planning & step selection to surface verified model preferences, known failure patterns to avoid, and proven contract decomposition hints (excluding revoked procedures), recording `reused_procedure_ids` in decision provenance.
+  2. **Adaptive Eligible-Action Selection & Model Advisory Ranking**: When multiple ready contracts exist or an unfamiliar/multi-domain objective is decomposed, score eligible actions using `evaluate_next_action_appropriateness` + optional model-assisted ranking (`opt-in / multi-candidate` via `parse_and_validate_model_action_proposal`), passing **every** candidate through `validate_proposed_action` with deterministic fallback and truthful `action_origin` (`template`, `caller_supplied_contract`, `verified_procedure`, `model_proposal`, `controller_policy`).
+  3. **Failure-Driven Strategy Escalation**: On attempt 2+ after truncation, syntax failure, or test failure, adapt token budget /escalation step (`ESCALATION_LADDER`) and model role preference (`1.5b -> 3b`) rather than blindly repeating identical parameters, and record structured failure patterns in `procedure_outcome_registry` (`outcome_status='verified_failure_pattern'`) when retry budget exhausts.
+  4. **Cross-Domain & Unfamiliar Task Composition**: Support composing multi-domain contract DAGs (e.g., `research_synthesis` -> `structured_data_analysis` / `financial_reconciliation` -> grounded synthesis deliverable) when requirements span multiple capabilities, verified on held-out unfamiliar transfer tasks without hardcoded fixture answers.
+- **Regression risk**: Existing single-domain workflows must retain deterministic default ordering and zero unnecessary extra LLM calls when only 1 ready deterministic contract exists.
+- **Acceptance criteria**: Held-out unfamiliar & cross-domain transfer tasks succeed; verified procedures are demonstrably queried and reflected in execution decisions while revoked procedures are ignored; zero artificial accuracy inflation.
+- **Verification**: `tests/test_adaptive_deliberation_transfer.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-013` — Operational Resilience Verification: Worker Unavailability, Late Expired Submissions & Publication Journal Crash Recovery
+- **Priority**: P2 · **Classification**: Reliability · **Source**: Audit A6
+- **Location**: `app/services/worker.py`, `app/services/orchestration/working_memory.py` (`reconcile_crash_publication_journal`), `app/services/observatory/`
+- **Evidence**: Proposed operational resilience tests in `Qwen_Antigravity_Audit.md` Batch 3 (`A6`).
+- **Root cause**: Individual unit tests exist for lease fencing and crash journals, but an integrated deliberation-level verification covering unavailable workers, late worker submission after lease expiry, and controller restart between staging and checkpoint publication with zero duplicate deliverables is needed.
+- **Dependencies**: `worker.py`, `working_memory.py`, `deliverables.py`.
+- **Proposed correction**: Add end-to-end isolated resilience tests verifying single accepted result, bounded recovery, zero duplicate visible deliverables, and clear degraded status reporting.
+- **Regression risk**: Low (test + idempotent deliverable guard hardening).
+- **Acceptance criteria**: All 3 fault-injection lifecycle scenarios pass deterministically offline.
+- **Verification**: `tests/test_research_evidence_acceptance.py` / `tests/test_deliberate_loop_characterization.py`.
+- **Status**: Open · **Commit**: Pending
+
+### `DELIB-014` — Database Connection & Context Construction Efficiency
+- **Priority**: P2 · **Classification**: Performance · **Source**: Independent Discovery + Prompt Phase 6
+- **Location**: `deliberate_loop.py` (`L2449–2629, 2878–2883, 3826–3827`)
+- **Evidence**: A 3-step offline supplier run opens dozens of short-lived SQLite connections, reloads the requirement ledger 5+ times even when `revision_number` hasn't changed, and recomputes `compare_options_against_constraints` twice on identical inputs.
+- **Root cause**: Uncached per-iteration ledger reloads and ignoring `t2`'s verified `observation_payload` / `WorkingSetCache` during `t3` when quote & requirement revisions are unchanged.
+- **Dependencies**: `working_memory.py` (`GLOBAL_WORKING_SET_CACHE`), `evidence_context.py`.
+- **Proposed correction**: Leverage `GLOBAL_WORKING_SET_CACHE` revision-fenced lookups for ledger/domain inputs within a coordinator cycle, reuse verified `t2` comparison payload when `(requirement_revision, input_revision)` matches (still independently verifying the final memo against authoritative facts at the checkpoint!), and measure SQLite connection/query count + wall-clock latency before vs after in `10_PERFORMANCE_BASELINE.md`.
+- **Regression risk**: Must never serve stale cached state after in-call or concurrent steering (`live_revision_fn` check!).
+- **Acceptance criteria**: Measurable reduction in SQLite connection opens / redundant queries per multi-step cycle with 100% revision-fenced freshness.
+- **Verification**: SQLite query-counter benchmark test + `10_PERFORMANCE_BASELINE.md`.
+- **Status**: Open · **Commit**: Pending
