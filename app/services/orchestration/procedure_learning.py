@@ -331,6 +331,217 @@ def revoke_procedure_outcome(
         return cur.rowcount > 0
 
 
+def resolve_execution_backed_attribution(
+    *,
+    project_id: Optional[str],
+    eff_run_id: Optional[str],
+    all_tcs: Iterable[Dict[str, Any]],
+    repair_events: Optional[Iterable[Dict[str, Any]]] = None,
+    preferred_model: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Derive truthful model attribution strictly from authenticated completed worker executions (DELIB-019 / L2).
+
+    Never substitutes `preferred_model` when execution was deterministic or fell back without an
+    authenticated completed worker execution producing an accepted verified contract output.
+    """
+    tc_list = list(all_tcs or [])
+    rep_list = list(repair_events or [])
+
+    accepted_models: List[str] = []
+    failed_models: List[str] = []
+    deterministic_tools: List[str] = []
+    authenticated_leases: List[str] = []
+    verification_methods: List[str] = []
+    contract_producers: Dict[str, Dict[str, Any]] = {}
+    total_tokens = 0
+    total_latency = 0.0
+    counted_leases: set[str] = set()
+
+    for rep in rep_list:
+        m_att = str(rep.get("attempted_model") or "").strip()
+        if m_att and m_att not in failed_models:
+            failed_models.append(m_att)
+
+    conn = get_db_connection()
+    try:
+        for tc in tc_list:
+            tkey = str(tc.get("task_key") or "")
+            tool_id = str(tc.get("selected_tool") or "")
+            out_sum = tc.get("output_summary") if isinstance(tc.get("output_summary"), dict) else {}
+            rec = tc.get("verification_receipt") if isinstance(tc.get("verification_receipt"), dict) else {}
+            v_method = str(rec.get("verification_method") or tc.get("verification_method") or "")
+            if v_method and v_method not in verification_methods:
+                verification_methods.append(v_method)
+
+            lease_id = str(out_sum.get("lease_id") or "").strip()
+            actor = str(out_sum.get("producing_actor") or "")
+
+            verified_model: Optional[str] = None
+            if lease_id:
+                lease_row = conn.execute(
+                    """SELECT l.id AS lease_id,
+                              l.task_id AS task_id,
+                              l.status AS lease_status,
+                              e.id AS exec_id,
+                              e.status AS exec_status,
+                              e.runtime_seconds AS exec_runtime,
+                              e.result_payload_json AS exec_payload,
+                              t.input_data_json AS task_input_json,
+                              t.result_data_json AS task_result_json
+                         FROM worker_task_leases l
+                         JOIN worker_executions e ON e.lease_id = l.id
+                         LEFT JOIN tasks t ON t.id = l.task_id
+                        WHERE l.id = ?
+                          AND l.status = 'completed'
+                          AND e.status = 'success'
+                        ORDER BY e.created_at DESC
+                        LIMIT 1""",
+                    (lease_id,),
+                ).fetchone()
+                if lease_row:
+                    if lease_id not in authenticated_leases:
+                        authenticated_leases.append(lease_id)
+                    mreq_row = conn.execute(
+                        """SELECT model, prompt_tokens, gen_tokens, latency_s
+                             FROM model_inference_requests
+                            WHERE task_id = ?
+                              AND status = 'completed'
+                            ORDER BY created_at DESC
+                            LIMIT 1""",
+                        (lease_row["task_id"],),
+                    ).fetchone()
+                    exec_payload = jload(lease_row["exec_payload"], {})
+                    task_res = jload(lease_row["task_result_json"], {})
+                    task_inp = jload(lease_row["task_input_json"], {})
+
+                    cand_model = (
+                        (exec_payload.get("model") if isinstance(exec_payload, dict) else None)
+                        or (mreq_row["model"] if mreq_row and mreq_row["model"] else None)
+                        or (task_res.get("model") if isinstance(task_res, dict) else None)
+                        or (task_inp.get("model") if isinstance(task_inp, dict) else None)
+                        or out_sum.get("producing_model")
+                    )
+                    if cand_model and str(cand_model).strip():
+                        verified_model = str(cand_model).strip()
+                        if verified_model not in accepted_models:
+                            accepted_models.append(verified_model)
+
+                    if lease_id not in counted_leases:
+                        counted_leases.add(lease_id)
+                        if mreq_row:
+                            total_tokens += int(mreq_row["prompt_tokens"] or 0) + int(mreq_row["gen_tokens"] or 0)
+                            total_latency += float(mreq_row["latency_s"] or lease_row["exec_runtime"] or 0.0)
+                        else:
+                            total_latency += float(lease_row["exec_runtime"] or 0.0)
+
+            if verified_model:
+                contract_producers[tkey] = {
+                    "producer_kind": "authenticated_worker_model",
+                    "model_id": verified_model,
+                    "lease_id": lease_id,
+                    "selected_tool": tool_id,
+                }
+            else:
+                if tool_id and tool_id not in deterministic_tools:
+                    deterministic_tools.append(tool_id)
+                contract_producers[tkey] = {
+                    "producer_kind": "deterministic_tool" if actor != "authenticated_worker_model" else "unverified_or_fallback",
+                    "model_id": None,
+                    "lease_id": None,
+                    "selected_tool": tool_id,
+                }
+
+        # Also capture failed model_inference_requests for this run if any timed out / failed
+        if eff_run_id:
+            fail_reqs = conn.execute(
+                """SELECT DISTINCT model FROM model_inference_requests
+                    WHERE run_id = ? AND status IN ('failed', 'timeout', 'cancelled') AND model != ''""",
+                (eff_run_id,),
+            ).fetchall()
+            for fr in fail_reqs:
+                fm = str(fr["model"]).strip()
+                if fm and fm not in failed_models:
+                    failed_models.append(fm)
+    finally:
+        conn.close()
+
+    if not accepted_models:
+        actor_kind = "deterministic_fallback" if failed_models else "deterministic_tool"
+        primary_model: Optional[str] = None
+    elif len(accepted_models) > 1:
+        actor_kind = "multi_model_authenticated_workers"
+        primary_model = accepted_models[-1]
+    elif deterministic_tools:
+        actor_kind = "hybrid_deterministic_and_worker"
+        primary_model = accepted_models[-1]
+    else:
+        actor_kind = "authenticated_worker_model"
+        primary_model = accepted_models[-1]
+
+    attribution = {
+        "schema": "qc.procedure_attribution.v1",
+        "requested_model_id": preferred_model,
+        "producing_actor_kind": actor_kind,
+        "accepted_producing_models": accepted_models,
+        "failed_attempt_models": failed_models,
+        "deterministic_tools_executed": deterministic_tools,
+        "authenticated_lease_ids": authenticated_leases,
+        "verification_methods": verification_methods,
+        "contract_producers": contract_producers,
+        "attribution_confidence": "confirmed_db_lease_and_execution" if accepted_models else "confirmed_deterministic_no_worker_model",
+    }
+    return {
+        "model_id": primary_model,
+        "requested_model_id": preferred_model,
+        "producing_actor_kind": actor_kind,
+        "tokens_used": total_tokens if accepted_models else None,
+        "latency_seconds": round(total_latency, 4) if accepted_models else None,
+        "attribution": attribution,
+    }
+
+
+def summarize_verified_model_attribution(task_category: Optional[str] = None) -> Dict[str, Any]:
+    """Summarize active verified procedures while isolating `legacy_unverified` and `deterministic_tool` rows."""
+    conn = get_db_connection()
+    try:
+        params: List[Any] = []
+        where_cat = ""
+        if task_category:
+            where_cat = " AND task_category = ?"
+            params.append(task_category)
+        rows = conn.execute(
+            f"""SELECT model_id, producing_actor_kind, attribution_json
+                  FROM procedure_outcome_registry
+                 WHERE revoked = 0
+                   AND outcome_status = 'verified_success'{where_cat}""",
+            params,
+        ).fetchall()
+    finally:
+        conn.close()
+
+    auth_counts: Dict[str, int] = {}
+    det_count = 0
+    legacy_count = 0
+    for r in rows:
+        kind = str(r["producing_actor_kind"] or "legacy_unverified")
+        mid = r["model_id"]
+        if kind in ("legacy_unverified", "unspecified"):
+            legacy_count += 1
+        elif kind in ("deterministic_tool", "deterministic_fallback") or not mid:
+            det_count += 1
+        else:
+            s_mid = str(mid)
+            auth_counts[s_mid] = auth_counts.get(s_mid, 0) + 1
+
+    return {
+        "task_category": task_category,
+        "authenticated_model_counts": auth_counts,
+        "deterministic_only_count": det_count,
+        "legacy_unverified_count": legacy_count,
+        "total_active_verified": len(rows),
+    }
+
+
 def reinstate_procedure_outcome(
     procedure_id: str,
     reason: str,

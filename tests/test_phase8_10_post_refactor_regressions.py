@@ -790,3 +790,139 @@ class TestD1ExplicitEffectiveDateSemantics:
             md_content = Path(am.resolve_for_download(pid, md_art_id)["path"]).read_text(encoding="utf-8")
             assert "2026-11-04" in md_content
             assert "SUP-A" in md_content
+
+
+# ============================================================================
+# L2 (DELIB-019) — Execution-Backed Model Attribution & Legacy Isolation
+# ============================================================================
+
+
+class TestL2ExecutionBackedModelAttribution:
+    def test_probe_l2_deterministic_and_zero_worker_runs_record_null_model_id(
+        self, isolated_db: Path
+    ) -> None:
+        quotes = [{"supplier_id": "SUP-A", "revision": 1, "unit_price": 55, "lead_time_days": 3, "effective_date": "2026-01-01"}]
+        pid, _ = _new_project("Compare supplier quotes deterministically")
+        res = dl.advance_deliberate_project(pid, quotes_data=quotes, use_live_worker=False, preferred_model="qwen2.5:3b")
+        assert res["final_cycle_phase"] == "completed"
+        procs = dl.query_verified_procedures("supplier_option_evaluation")
+        assert len(procs) == 1
+        p0 = procs[0]
+        assert p0["model_id"] is None
+        assert p0["requested_model_id"] == "qwen2.5:3b"
+        assert p0["producing_actor_kind"] == "deterministic_tool"
+        attr = json.loads(p0["attribution_json"])
+        assert attr["accepted_producing_models"] == []
+        assert "resolve_quote_revisions" in attr["deterministic_tools_executed"]
+        assert "compare_options_against_constraints" in attr["deterministic_tools_executed"]
+
+        # Deterministic domain with use_live_worker=True still invokes 0 worker models -> model_id MUST be None!
+        p_ds, _ = _new_project("Analyze structured dataset metrics")
+        dl.record_project_domain_inputs(
+            p_ds,
+            dataset_rows=[{"dept": "ops", "spend": "120.50"}, {"dept": "ops", "spend": "79.50"}],
+            group_by="dept",
+            value_field="spend",
+        )
+        res_ds = dl.advance_deliberate_project(p_ds, use_live_worker=True, preferred_model="qwen2.5:3b")
+        assert res_ds["final_cycle_phase"] == "completed"
+        ds_procs = dl.query_verified_procedures("structured_data_analysis")
+        assert len(ds_procs) == 1
+        assert ds_procs[0]["model_id"] is None
+        assert ds_procs[0]["producing_actor_kind"] == "deterministic_tool"
+
+    def test_l2_model_substitution_two_attempt_repair_and_legacy_isolation(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        quotes = [
+            {"supplier_id": "SUP-A", "revision": 2, "unit_price": "55.00", "delivery_days": 5, "effective_date": "2026-01-01"},
+            {"supplier_id": "SUP-B", "revision": 1, "unit_price": "68.00", "delivery_days": 9, "effective_date": "2026-01-01"},
+        ]
+
+        call_seq = {"idx": 0}
+
+        def _worker_with_db_provenance(**kw: Any) -> Dict[str, Any]:
+            call_seq["idx"] += 1
+            idx = call_seq["idx"]
+            pid_for_lease = str(kw.get("project_id") or "")
+            run_for_lease = kw.get("run_id")
+            lid = f"lease_l2_{uuid.uuid4().hex[:10]}"
+            tid = f"task_l2_{uuid.uuid4().hex[:10]}"
+            idem = f"idem_l2_{uuid.uuid4().hex[:10]}"
+            exec_id = f"exec_l2_{uuid.uuid4().hex[:10]}"
+            req_id = f"mreq_l2_{uuid.uuid4().hex[:10]}"
+            ts = now_iso()
+
+            # Attempt 1 runs on 1.5b and emits contradictory memo; Attempt 2 substitutes/upgrades to 3b and succeeds!
+            executed_model = "qwen2.5:1.5b" if idx == 1 else "qwen2.5:3b"
+            resp_text = (
+                "I recommend SUP-A. Its total is $770.00. The budget is $550.00 based on delivery terms."
+                if idx == 1
+                else "We recommend SUP-A (Revision 2) at a total cost of $550.00 (5 days), outperforming SUP-B ($680.00, 9 days)."
+            )
+            with db_transaction() as c:
+                c.execute(
+                    "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-sim', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                    (ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, result_data_json, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-sim', ?, ?, ?, ?, ?)",
+                    (tid, idem, pid_for_lease, json.dumps({"model": executed_model}), ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO model_inference_requests (id, run_id, purpose, node_id, model, task_id, status, prompt_chars, prompt_tokens, gen_tokens, latency_s, response_text, created_at, completed_at) VALUES (?, ?, 'task', 'node-sim', ?, ?, 'completed', 200, 85, 34, 0.35, ?, ?, ?)",
+                    (req_id, run_for_lease, executed_model, tid, resp_text, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-sim', ?, 'completed', ?, ?, ?, ?, ?)",
+                    (lid, tid, idem, ts, ts, ts, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, result_payload_json, created_at) VALUES (?, ?, ?, 'node-sim', ?, 'success', 0, ?, ?, 0.35, ?, ?)",
+                    (exec_id, tid, lid, idem, ts, ts, json.dumps({"model": executed_model}), ts),
+                )
+            return {
+                "status": "completed",
+                "response": resp_text,
+                "lease_id": lid,
+                "task_id": tid,
+                "execution_id": exec_id,
+                "idempotency_key": idem,
+                "model": executed_model,
+                "gen_tokens": 34,
+                "prompt_tokens": 85,
+                "runtime_seconds": 0.35,
+                "truncated": False,
+            }
+
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _worker_with_db_provenance)
+        pid, _ = _new_project("Evaluate supplier quotes with live worker repair", ["Maximum total budget ceiling: $1,000.00"])
+        res = dl.advance_deliberate_project(pid, quotes_data=quotes, use_live_worker=True, preferred_model="qwen2.5:1.5b")
+        assert res["final_cycle_phase"] == "completed"
+        procs = dl.query_verified_procedures("supplier_option_evaluation")
+        assert len(procs) == 1
+        rec = procs[0]
+        assert rec["model_id"] == "qwen2.5:3b"
+        assert rec["requested_model_id"] == "qwen2.5:1.5b"
+        assert rec["producing_actor_kind"] in ("authenticated_worker_model", "hybrid_deterministic_and_worker")
+        assert int(rec["tokens_used"] or 0) > 0
+        attr = json.loads(rec["attribution_json"])
+        assert attr["accepted_producing_models"] == ["qwen2.5:3b"]
+        assert "qwen2.5:1.5b" in attr["failed_attempt_models"]
+        assert len(attr["authenticated_lease_ids"]) == 1
+
+        # Insert a pre-Migration-29 legacy row (`producing_actor_kind='legacy_unverified'`) and verify summary isolation!
+        with db_transaction() as c:
+            c.execute(
+                """INSERT INTO procedure_outcome_registry (
+                    id, scope_type, task_category, procedure_key, model_id, producing_actor_kind,
+                    outcome_status, procedure_summary, created_at, updated_at
+                ) VALUES ('proc-legacy-v28', 'task_category', 'supplier_option_evaluation', 'legacy:rev1', 'qwen2.5:3b', 'legacy_unverified', 'verified_success', 'Legacy pre-M29 row', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')"""
+            )
+        summary = dl.summarize_verified_model_attribution("supplier_option_evaluation")
+        assert summary["authenticated_model_counts"] == {"qwen2.5:3b": 1}
+        assert summary["legacy_unverified_count"] == 1
+

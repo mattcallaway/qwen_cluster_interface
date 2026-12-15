@@ -78,7 +78,9 @@ from app.services.orchestration.procedure_learning import (
     query_verified_procedures,
     record_procedure_outcome,
     reinstate_procedure_outcome,
+    resolve_execution_backed_attribution,
     revoke_procedure_outcome,
+    summarize_verified_model_attribution,
 )
 from app.services.orchestration.repair_policy import (
     ESCALATION_LADDER,

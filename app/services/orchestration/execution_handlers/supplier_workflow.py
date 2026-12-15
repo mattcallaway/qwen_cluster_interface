@@ -283,6 +283,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
 
     ai_memo = ""
     lease_used: Optional[str] = None
+    accepted_worker_model: Optional[str] = None
     producing_actor = "deterministic_tool"
 
     if ctx.use_live_worker:
@@ -361,6 +362,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 chk_list = [*chk_list, {"name": "not_truncated", "passed": False, "detail": str(inf_out.get("truncation_reason") or "truncated")}]
             if all(c["passed"] for c in chk_list):
                 ai_memo = cand_memo
+                accepted_worker_model = str(inf_out.get("model") or attempt_model or "").strip() or None
                 break
 
             f_cls = "truncation" if inf_out.get("truncated") else "missing_or_contradicted_evidence"
@@ -374,6 +376,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 "failure_origin": "simulated_fixture" if (attempt == 1 and ctx.simulate_first_attempt_defect) else "natural_model_failure",
                 "lease_id": lease_used,
                 "task_id": inf_out.get("task_id"),
+                "attempted_model": str(inf_out.get("model") or attempt_model or "").strip() or None,
             })
             wm.record_epistemic_item(
                 ctx.project_id,
@@ -395,7 +398,9 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     procedure_summary="Exhausted live supplier memo synthesis attempts.",
                     failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
                     project_id=ctx.project_id,
-                    model_id=ctx.preferred_model,
+                    model_id=last_rep_s.get("attempted_model") if lease_used else None,
+                    requested_model_id=ctx.preferred_model,
+                    producing_actor_kind="authenticated_worker_model" if (lease_used and last_rep_s.get("attempted_model")) else "deterministic_tool",
                     evidence_run_id=ctx.run_id,
                 )
             blocker_msg = "Supplier recommendation memo failed grounding verification or worker unavailable"
@@ -463,6 +468,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 "total_cost": expected_cost,
                 "effective_as_of_date": eff_as_of_date,
                 "producing_actor": producing_actor,
+                "producing_model": accepted_worker_model,
+                "requested_model": ctx.preferred_model,
                 "lease_id": lease_used,
                 "decision_summary": ctx.op_summary,
             },

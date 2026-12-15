@@ -676,6 +676,7 @@ def persist_deliberate_outcome_and_sync(
     from app.services.orchestration.procedure_learning import (
         compute_completion_identity,
         record_procedure_outcome,
+        resolve_execution_backed_attribution,
     )
 
     final_phase = outcome["final_cycle_phase"]
@@ -722,18 +723,29 @@ def persist_deliberate_outcome_and_sync(
                 "verifier_ids": [str(tc.get("verifier_id") or "") for tc in all_tcs],
                 "contract_count": len(all_tcs),
             }
+            attr_info = resolve_execution_backed_attribution(
+                project_id=project_id,
+                eff_run_id=eff_run_id,
+                all_tcs=all_tcs,
+                repair_events=repair_events,
+                preferred_model=preferred_model,
+            )
             record_procedure_outcome(
                 task_category=domain,
                 procedure_key=proc_key,
                 outcome_status="verified_success",
                 procedure_summary=f"Completed {len(all_tcs)} verified contracts in domain '{domain}'.",
                 project_id=project_id,
-                model_id=preferred_model,
-                requested_model_id=preferred_model,
+                model_id=attr_info["model_id"],
+                requested_model_id=attr_info["requested_model_id"],
+                producing_actor_kind=attr_info["producing_actor_kind"],
+                attribution=attr_info["attribution"],
                 strategy_signature=strat_sig,
                 completion_identity=comp_id,
                 evidence_run_id=eff_run_id,
                 verification_digest=evidence_binding_digest,
+                latency_seconds=attr_info["latency_seconds"],
+                tokens_used=attr_info["tokens_used"],
             )
     elif final_phase == "execute":
         pending_keys = [tc["task_key"] for tc in all_tcs if tc["status"] in ("pending", "ready", "stale")]
