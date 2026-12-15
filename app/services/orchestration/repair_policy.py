@@ -8,6 +8,7 @@ Provides:
 """
 from __future__ import annotations
 
+import ast
 import re
 from typing import Any, Dict, List, Optional
 
@@ -114,6 +115,17 @@ def extract_python_code_from_model_response(raw_text: str) -> str:
     if lines and lines[0].endswith('"""') and not lines[0].lstrip().startswith(('"""', "'''", "#")):
         lines[0] = '"""' + lines[0]
         code = "\n".join(lines)
+    elif len(lines) >= 2 and not lines[0].lstrip().startswith(('"""', "'''", "#")):
+        try:
+            ast.parse(code)
+        except SyntaxError as syn_err:
+            if getattr(syn_err, "lineno", None) == 1:
+                commented_first = "\n".join([f"# {lines[0]}", *lines[1:]])
+                try:
+                    ast.parse(commented_first)
+                    code = commented_first
+                except SyntaxError:
+                    pass
     return code + "\n"
 
 
@@ -235,8 +247,8 @@ def build_repository_repair_prompt(
             f"Failed checks: {', '.join(last_repair.get('failed_check_names', []))}; "
             f"Diagnostics: {'; '.join(last_repair.get('sanitized_diagnostics', []))}\n"
             f"{proc_hint}"
-            "Output ONLY the corrected Python module inside one ```python ... ``` block. "
-            "Preserve all public function signatures and return dict keys; omit verbose multi-line docstrings and comments."
+            "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
+            "Preserve all public function signatures and return dict keys, and fix every failing assertion and active user constraint."
         ),
         inputs={
             "target_file_source": target_source,

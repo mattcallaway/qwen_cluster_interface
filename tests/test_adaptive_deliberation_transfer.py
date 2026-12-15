@@ -326,3 +326,28 @@ def test_cross_domain_compositional_deliberation_end_to_end(isolated_db: Path) -
     assert res["establishes_protected_acceptance"] is True
     assert len(res["steps_executed"]) == 3
     assert [s["status"] for s in res["steps_executed"]] == ["verified", "verified", "verified"]
+
+
+def test_procedure_failure_pattern_schema_and_code_extractor_guard(isolated_db: Path) -> None:
+    import ast
+
+    pid, rid = _create_project("Evaluate failure pattern persistence and code extraction guard.")
+    rec = dl.record_procedure_outcome(
+        task_category="repository_bugfix",
+        procedure_key="repository_bugfix:failed:rev1",
+        outcome_status="repair_exhausted",
+        procedure_summary="Exhausted 2 patch attempts on target module.",
+        failure_pattern="syntax_error: python_syntax_valid",
+        project_id=pid,
+        model_id="qwen2.5:3b",
+        evidence_run_id=rid,
+    )
+    assert rec["outcome_status"] == "failed"
+    patterns = dl.query_failure_patterns("repository_bugfix")
+    assert any(p["id"] == rec["id"] and p["outcome_status"] == "failed" for p in patterns)
+
+    extracted = dl.extract_python_code_from_model_response(
+        "```python\nFEFO inventory batch allocator.\nfrom __future__ import annotations\n\ndef f(x: int) -> int:\n    return x + 1\n```"
+    )
+    ast.parse(extracted)
+    assert extracted.startswith("# FEFO inventory batch allocator.\n")

@@ -534,7 +534,7 @@ def _register_domain_stage_contracts(
             run_id=eff_run_id,
             task_key="t3_synthesize_recommendation",
             purpose="Synthesize evidence-backed supplier recommendation report.",
-            expected_output="supplier_selection_memo.md",
+            expected_output="supplier_recommendation.md",
             bound_requirement_ids=t3_reqs or del_ids or obj_ids,
             depends_on_task_keys=["t2_evaluate_constraints"],
             acceptance_checks=["cites_recommended_supplier", "cites_exact_decimal_cost", "no_disqualified_supplier_recommended"],

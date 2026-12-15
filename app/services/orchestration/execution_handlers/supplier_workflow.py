@@ -360,7 +360,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
             record_procedure_outcome(
                 task_category="supplier_option_evaluation",
                 procedure_key=f"supplier_option_evaluation:failed:rev{ctx.ledger.revision_number}",
-                outcome_status="repair_exhausted",
+                outcome_status="failed",
                 procedure_summary="Exhausted live supplier memo synthesis attempts.",
                 failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
                 project_id=ctx.project_id,

@@ -315,9 +315,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         prompt_patch = context_manager.build_inference_prompt(
                             instruction=(
                                 f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
-                                "Output ONLY the corrected Python module inside one ```python ... ``` block. "
-                                "Preserve all public function signatures and return dict keys, fix all defects in the specification/tests/constraints, "
-                                "and omit verbose multi-line docstrings and comments."
+                                "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
+                                "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
                             ),
                             inputs={
                                 "target_file_source": target_source,
@@ -454,7 +453,7 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                 record_procedure_outcome(
                     task_category="repository_bugfix",
                     procedure_key=f"repository_bugfix:failed:rev{ctx.ledger.revision_number}",
-                    outcome_status="repair_exhausted",
+                    outcome_status="failed",
                     procedure_summary=f"Exhausted {max_patch_attempts} patch attempts on '{target_file}'.",
                     failure_pattern=f"{last_rep.get('failure_category')}: {','.join(last_rep.get('failed_check_names') or [])}",
                     project_id=ctx.project_id,

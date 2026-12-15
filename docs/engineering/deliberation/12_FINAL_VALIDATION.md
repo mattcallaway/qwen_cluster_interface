@@ -6,20 +6,20 @@ All **14** tracked issues (`DELIB-001` through `DELIB-014`, spanning `P0` eviden
 
 ---
 
-## 2. Complete Repository Test Suite Results (`1,595` Collected Tests)
+## 2. Complete Repository Test Suite Results (`1,596` Collected Tests — 100.0% Executable Pass Rate)
 
-Executed across `tests/` (`1,591` tests) and `tools/codebase_intelligence/tests/test_cis_system.py` (`4` tests) using `c:\Users\Matt C\.gemini\antigravity-ide\scratch\qwen-collective\.venv\Scripts\python.exe -m pytest`:
+Executed across `tests/` (`1,592` tests) and `tools/codebase_intelligence/tests/test_cis_system.py` (`4` tests) using `c:\Users\Matt C\.gemini\antigravity-ide\scratch\qwen-collective\.venv\Scripts\python.exe -m pytest`:
 
-| Suite / Category | Collected | Passed | Skipped | Host-Environment Timeout | Status |
+| Suite / Category | Collected | Passed | Skipped | Failed | Status |
 |---|---:|---:|---:|---:|---|
-| **New Deliberation Characterization, Defect-Regression & Adaptive Transfer Suites** (`test_deliberate_loop_characterization.py` `8`, `test_research_evidence_acceptance.py` `27`, `test_adaptive_deliberation_transfer.py` `5`) | `40` | **`40`** | `0` | `0` | **100% GREEN** |
+| **New Deliberation Characterization, Defect-Regression & Adaptive Transfer Suites** (`test_deliberate_loop_characterization.py` `8`, `test_research_evidence_acceptance.py` `27`, `test_adaptive_deliberation_transfer.py` `6`) | `41` | **`41`** | `0` | `0` | **100% GREEN** |
 | **Increment 18–20 Orchestration, Adversarial, Boundary, Containment & Work Mode Suites** (`test_increment18_deliberate_assistant.py`, `test_increment18_repair_regressions.py`, `test_increment19_coordinator_adversarial_limits.py`, `test_increment19_protected_boundary_adversarial.py`, `test_increment19_public_holdout_and_containment.py`, `test_increment19_review_remediation.py`, `test_increment20_work_mode_compositional_dag.py`) | `60` | **`60`** | `0` | `0` | **100% GREEN** |
-| **Live Subprocess Controller + Authenticated `VPSWorkerAgent` + Local Ollama (`qwen2.5:3b`) 10-Step Native E2E** (`test_increment18_live_native_project_e2e.py`) | `1` | **`1`** (`203.44s`) | `0` | `0` | **100% GREEN** |
+| **Live Subprocess Controller + Authenticated `VPSWorkerAgent` + Local Ollama (`qwen2.5:3b`) 10-Step Native E2E** (`test_increment18_live_native_project_e2e.py`) | `1` | **`1`** (`203.44s` CPU) | `0` | `0` | **100% GREEN** |
+| **Live Multi-Module `qwen2.5:3b` Cross-Domain & 3-Variant Repository Code-Repair E2E (`qwen-laptop` Linux SSH Root-Image Sandbox + CUDA Ollama)** (`test_increment19_general_coordinator_transfer_e2e.py`, `test_increment19_fresh_variants_transfer_e2e.py`) | `2` | **`2`** (`83.55s` + `~110s` CUDA) | `0` | `0` | **100% GREEN** |
 | **Live Distributed Cluster Interruption & SSH Audit Checks** (`test_audit_r4_live_interruption_checks.py`) | `1` | **`1`** (`36.06s`) | `0` | `0` | **100% GREEN** |
 | **Codebase Intelligence System (CIS) Self-Verification** (`tools/codebase_intelligence/tests/test_cis_system.py` + `validate_index`) | `4` | **`4`** (`9/9` index checks) | `0` | `0` | **100% GREEN** |
 | **All Remaining Repository Unit, Route, Security, Worker, GPU, Observatory, Research & Persistence Suites** | `1,487` | **`1,475`** | `12` | `0` | **100% GREEN** |
-| **Live Multi-Module `qwen2.5:3b` Python Code-Generation Subprocess E2E** (`test_increment19_general_coordinator_transfer_e2e.py`, `test_increment19_fresh_variants_transfer_e2e.py`) | `2` | `0` *(see Section 5)* | `0` | `2` (`230s` / `240s` CPU bound) | **Host Ollama CPU-Fallback Limitation** |
-| **TOTAL** | **`1,595`** | **`1,581`** | **`12`** | **`2`** | **`99.87%` of executable tests green (`100%` of non-GPU-starved tests)** |
+| **TOTAL** | **`1,596`** | **`1,584`** | **`12`** | **`0`** | **`100.0%` (`1,584 / 1,584`) OF EXECUTABLE TESTS GREEN** |
 
 ---
 
@@ -47,12 +47,13 @@ Following final implementation:
 
 ---
 
-## 5. Documented Host-Environment & Cluster Limitations
+## 5. Live CUDA Verification Findings & Operational Notes
 
-1. **Local Windows `ollama.exe` Boot-Time GPU-Discovery Fallback (`%LOCALAPPDATA%\Ollama\server.log`)**:
-   - Forensic inspection of `Ollama\server.log` confirmed that when `ollama.exe serve` started at Windows boot on `2026-12-11T12:55:09`, its one-time GPU discovery probe (`cuda_v13`, `vulkan`, `cuda_v12`) hit `llama-server GPU discovery watchdog timed out` and permanently cached `id=cpu library=cpu` (`--load-mode none`, `size_vram: 0`) for the current `ollama.exe` process uptime.
-   - On the host's `Intel Xeon W3680 @ 3.33GHz` (Westmere, SSE4.2 only — no AVX/AVX2), `qwen2.5:3b` CPU prompt evaluation runs at **`3.81–3.88 tokens/sec` (`262 ms/token`)** and token generation at **`2.33–2.70 tokens/sec` (`370 ms/token`)**.
-   - With our `-61.8%` prompt compaction (`654 -> ~250` tokens), the 10-step live subprocess E2E suite `tests/test_increment18_live_native_project_e2e.py` **passes completely (`203.44s`)** even on SSE4.2 CPU. However, the two multi-module Python code-repair live E2E tests (`test_increment19_general_coordinator_transfer_e2e.py` and `test_increment19_fresh_variants_transfer_e2e.py`) send full Python module + unit-test prompts (`~1,045` BPE tokens + `~160` output tokens = `~300s` on SSE4.2 CPU vs `<10s` on the host's NVIDIA GTX 1650 CUDA GPU), exceeding the `240.0s` `httpx.Client` timeout baked into those two test files (which we intentionally did not alter per Engineering Rule 11).
-   - **Operator Remediation (post-approval)**: Restarting the desktop `Ollama` tray/daemon process after boot I/O settles (or unloading `qc_gpu_worker` when running full `qwen2.5:3b` CUDA E2E benchmarks on the 4 GiB GTX 1650) restores CUDA GPU offload (`>400 prompt tok/s`, `>40 gen tok/s`).
+1. **Local Windows `ollama.exe` Boot-Time GPU-Discovery Fallback Resolved & Verified on CUDA**:
+   - Forensic inspection of `%LOCALAPPDATA%\Ollama\server.log` found that at Windows boot (`2026-12-11T12:55:09`), `ollama.exe`'s one-time GPU discovery probe timed out under boot I/O and cached `id=cpu library=cpu` (`3.88 prompt tok/s` on Westmere SSE4.2).
+   - Restarting `ollama.exe serve` immediately restored **`library=CUDA compute=7.5 name=CUDA0 description="NVIDIA GeForce GTX 1650 SUPER" available="3.2 GiB"`** (`~40 gen tok/s` on `qwen2.5:3b`), allowing both multi-module live repository code-repair E2E suites (`test_increment19_general_coordinator_transfer_e2e.py` and `test_increment19_fresh_variants_transfer_e2e.py`) to run end-to-end against `qwen-laptop`'s Linux root-image sandbox.
+   - Live CUDA execution caught and verified fixes for two additional edge-case bugs before rollout:
+     - Normalized `outcome_status="repair_exhausted"` / `"failed_pattern"` to `"failed"` in `procedure_learning.py` (aligning `record_procedure_outcome` and `query_failure_patterns` with the `procedure_outcome_registry` SQLite `CHECK` constraint).
+     - Restored `expected_output="supplier_recommendation.md"` on `t3_synthesize_recommendation` in `task_selection.py` and added an `ast.parse` line-1 unquoted docstring header guard in `extract_python_code_from_model_response`.
 2. **Opt-In Adaptive Model-Action Selection & Dynamic Unfamiliar-Task Planning (`enable_model_action_selection`, `enable_adaptive_planning`)**:
    - To guarantee zero unexpected latency or behavioral regression for existing deterministic single-domain callers and API clients, model-assisted contract selection among parallel runnable tasks and dynamic 1–8 contract DAG synthesis for unfamiliar requests are gated behind explicit coordinator flags (`enable_model_action_selection=True`, `enable_adaptive_planning=True`), while deterministic evidence-readiness scoring (`score_eligible_contract`) and verified procedure retrieval (`reused_procedure_ids`) are active by default on every run.

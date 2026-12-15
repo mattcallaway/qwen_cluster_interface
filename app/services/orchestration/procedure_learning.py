@@ -12,6 +12,18 @@ from app.database import db_transaction, get_db_connection
 from app.services.orchestration.common import new_id, now_iso
 
 
+_VALID_OUTCOME_STATUSES = {"verified_success", "partial", "failed", "revoked"}
+
+
+def _normalize_outcome_status(raw_status: str) -> str:
+    s = str(raw_status or "").strip()
+    if s in ("repair_exhausted", "failed_pattern", "error", "blocked"):
+        return "failed"
+    if s in _VALID_OUTCOME_STATUSES:
+        return s
+    return "failed"
+
+
 def record_procedure_outcome(
     *,
     task_category: str,
@@ -29,6 +41,7 @@ def record_procedure_outcome(
     tokens_used: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Record a verified procedure outcome or failure pattern with provenance in `procedure_outcome_registry`."""
+    outcome_status = _normalize_outcome_status(outcome_status)
     rec_id = new_id("proc")
     now = now_iso()
     with db_transaction() as conn:
@@ -107,7 +120,7 @@ def query_failure_patterns(task_category: str, limit: int = 5) -> List[Dict[str,
             """SELECT * FROM procedure_outcome_registry
                WHERE task_category = ?
                  AND revoked = 0
-                 AND outcome_status IN ('failed_pattern', 'repair_exhausted')
+                 AND outcome_status = 'failed'
                  AND failure_pattern != ''
                ORDER BY created_at DESC LIMIT ?""",
             (task_category, max(1, int(limit))),
