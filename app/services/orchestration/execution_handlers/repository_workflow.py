@@ -15,6 +15,7 @@ from app.services.orchestration import (
 from app.services.orchestration.common import jdump, now_iso
 from app.services.orchestration.execution_handlers import (
     ExecutionStepContext,
+    find_upstream_contract_by_verifier,
     persist_domain_input_blocker,
 )
 from app.services.orchestration.procedure_learning import (
@@ -545,9 +546,13 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         })
         return "continue"
 
-    # `verifier:repo_change_summary_v1`
-    t1_tc = wm.get_task_contract(ctx.project_id, "t1_inspect_and_reproduce")
-    t2_tc = wm.get_task_contract(ctx.project_id, "t2_propose_and_verify_patch")
+    # `verifier:repo_change_summary_v1` — resolve upstream contracts by DAG ancestry + verifier_id (DELIB-015 / C1)
+    t1_tc = find_upstream_contract_by_verifier(
+        ctx.project_id, ctx.next_tc, "verifier:repo_inspection_and_reproduction_v1"
+    )
+    t2_tc = find_upstream_contract_by_verifier(
+        ctx.project_id, ctx.next_tc, "verifier:protected_repo_bugfix_v1"
+    )
     t1_out = (t1_tc or {}).get("output_summary") or {}
     t2_out = (t2_tc or {}).get("output_summary") or {}
     target_file = str(t2_out.get("target_file") or ctx.active_constraints.get("target_file") or "unknown_target.py")

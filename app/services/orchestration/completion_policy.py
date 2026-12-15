@@ -215,6 +215,37 @@ def verify_grounded_recommendation_memo_payload(
     }
 
 
+def _evaluate_contract_receipt_obligation(tc: Dict[str, Any]) -> Optional[str]:
+    """Validate receipt presence, revision binding, and signature when `verification_receipt` is attached to `tc`."""
+    tkey = str(tc.get("task_key") or "task")
+    if "verification_receipt" not in tc:
+        return None
+    rec = tc.get("verification_receipt")
+    if not isinstance(rec, dict) or not rec:
+        return f"{tkey}:missing_verification_receipt"
+    if tc.get("bound_requirement_revision") is not None and rec.get("requirement_revision") is not None:
+        if int(rec["requirement_revision"]) != int(tc["bound_requirement_revision"]):
+            return f"{tkey}:stale_receipt_requirement_revision"
+    if rec.get("task_key") and str(rec["task_key"]) != tkey:
+        return f"{tkey}:mismatched_receipt_task_key"
+    if rec.get("overall_passed") is False or str(rec.get("verified_status") or "").lower() in ("failed", "blocked", "stale"):
+        return f"{tkey}:failed_verification_receipt"
+    if rec.get("signature") and tc.get("project_id"):
+        from app.services.orchestration import working_memory as wm
+
+        expected_contract_rev = int(rec.get("contract_revision") or max(1, int(tc.get("contract_revision", 1)) - 1))
+        check = wm.verify_trusted_receipt(
+            rec,
+            project_id=str(tc["project_id"]),
+            task_key=tkey,
+            current_requirement_revision=int(tc.get("bound_requirement_revision") or rec.get("requirement_revision") or 1),
+            current_contract_revision=expected_contract_rev,
+        )
+        if not check.get("valid"):
+            return f"{tkey}:invalid_receipt_signature_or_revision:{check.get('reason')}"
+    return None
+
+
 def decide_deliberate_outcome(
     *,
     domain: str,
@@ -225,7 +256,12 @@ def decide_deliberate_outcome(
     t2_repo_summary: Optional[Dict[str, Any]] = None,
     dispatch_stopped: bool = False,
 ) -> Dict[str, Any]:
-    """Pure outcome state decision enforcing strict partial-progress vs protected-acceptance semantics."""
+    """Pure outcome state decision enforcing per-contract protected-acceptance obligations (DELIB-004, DELIB-015 / C1).
+
+    Scope combination lattice (strictest open obligation wins):
+      `dispatch_stopped` > `blocked` > `partial_progress` > `unverified_or_stale_receipt`
+      > `public_diagnostics_passed` > `scoped_zero_match_inventory` > `verified_for_scope`.
+    """
     tc_list = list(all_tcs)
     step_list = list(steps_executed)
 
@@ -235,6 +271,7 @@ def decide_deliberate_outcome(
             "verification_scope": "dispatch_stopped",
             "establishes_protected_acceptance": False,
             "should_record_learning": False,
+            "open_obligations": ["project:dispatch_stopped"],
         }
 
     all_verified = bool(tc_list) and bool(integ.get("integration_verified")) and all(
@@ -242,25 +279,67 @@ def decide_deliberate_outcome(
     )
 
     if all_verified:
-        if domain == "repository_bugfix":
-            t2_sum = t2_repo_summary or {}
-            if int(t2_sum.get("holdout_tests_run") or 0) == 0 or not eff_holdout:
-                return {
-                    "final_cycle_phase": "verify",
-                    "verification_scope": "public_diagnostics_passed",
-                    "establishes_protected_acceptance": False,
-                    "should_record_learning": False,
-                }
+        receipt_obligations: List[str] = []
+        public_diag_obligations: List[str] = []
+        zero_match_obligations: List[str] = []
 
-        if any(
-            (tc.get("output_summary") or {}).get("verification_scope") == "scoped_zero_match_inventory"
-            for tc in tc_list
-        ):
+        has_explicit_repo_contract = False
+        for tc in tc_list:
+            tkey = str(tc.get("task_key") or "task")
+            vid = str(tc.get("verifier_id") or "")
+            out_sum = tc.get("output_summary") if isinstance(tc.get("output_summary"), dict) else {}
+            rec_dict = tc.get("verification_receipt") if isinstance(tc.get("verification_receipt"), dict) else {}
+
+            rec_ob = _evaluate_contract_receipt_obligation(tc)
+            if rec_ob:
+                receipt_obligations.append(rec_ob)
+
+            if vid in ("verifier:protected_repo_bugfix_v1", "verifier:repo_change_summary_v1"):
+                has_explicit_repo_contract = True
+                eff_sum = out_sum or (t2_repo_summary if vid == "verifier:protected_repo_bugfix_v1" and isinstance(t2_repo_summary, dict) else {})
+                holdout_ran = int(eff_sum.get("holdout_tests_run") or 0)
+                scope_val = str(eff_sum.get("verification_scope") or "")
+                # Protected repository bugfix requires an active holdout suite with >=1 passing holdout test
+                if holdout_ran <= 0 or scope_val == "public_diagnostics_passed" or not eff_holdout:
+                    public_diag_obligations.append(f"{tkey}:protected_holdout_verification_required")
+
+            if (
+                out_sum.get("verification_scope") == "scoped_zero_match_inventory"
+                or rec_dict.get("verified_status") == "scoped_zero_match_inventory"
+            ):
+                zero_match_obligations.append(f"{tkey}:scoped_zero_match_inventory_non_protected")
+
+        # Legacy fallback if caller passed domain=="repository_bugfix" with synthetic tasks lacking verifier_id
+        if domain == "repository_bugfix" and not has_explicit_repo_contract:
+            t2_sum = t2_repo_summary or {}
+            if int(t2_sum.get("holdout_tests_run") or 0) <= 0 or not eff_holdout:
+                public_diag_obligations.append("repository_bugfix:protected_holdout_verification_required")
+
+        if receipt_obligations:
+            return {
+                "final_cycle_phase": "verify",
+                "verification_scope": "unverified_or_stale_receipt",
+                "establishes_protected_acceptance": False,
+                "should_record_learning": False,
+                "open_obligations": receipt_obligations + public_diag_obligations + zero_match_obligations,
+            }
+
+        if public_diag_obligations:
+            return {
+                "final_cycle_phase": "verify",
+                "verification_scope": "public_diagnostics_passed",
+                "establishes_protected_acceptance": False,
+                "should_record_learning": False,
+                "open_obligations": public_diag_obligations + zero_match_obligations,
+            }
+
+        if zero_match_obligations:
             return {
                 "final_cycle_phase": "completed",
                 "verification_scope": "scoped_zero_match_inventory",
                 "establishes_protected_acceptance": False,
                 "should_record_learning": False,
+                "open_obligations": zero_match_obligations,
             }
 
         return {
@@ -268,23 +347,28 @@ def decide_deliberate_outcome(
             "verification_scope": "verified_for_scope",
             "establishes_protected_acceptance": True,
             "should_record_learning": True,
+            "open_obligations": [],
         }
 
     if any(tc.get("status") in ("blocked", "failed") for tc in tc_list) or any(
         s.get("status") == "blocked" for s in step_list
     ):
+        blocked_obs = [f"{tc.get('task_key')}:{tc.get('status')}" for tc in tc_list if tc.get("status") in ("blocked", "failed")]
         return {
             "final_cycle_phase": "blocked",
             "verification_scope": "blocked",
             "establishes_protected_acceptance": False,
             "should_record_learning": False,
+            "open_obligations": blocked_obs or ["project:blocked"],
         }
 
+    pending_obs = [f"{tc.get('task_key')}:{tc.get('status')}" for tc in tc_list if tc.get("status") != "verified"]
     return {
         "final_cycle_phase": "execute",
         "verification_scope": "partial_progress",
         "establishes_protected_acceptance": False,
         "should_record_learning": False,
+        "open_obligations": pending_obs or ["project:integration_incomplete"],
     }
 
 
@@ -307,8 +391,9 @@ def persist_deliberate_outcome_and_sync(
 
     final_phase = outcome["final_cycle_phase"]
     verification_scope = outcome["verification_scope"]
+    open_obligations = list(outcome.get("open_obligations") or [])
 
-    if final_phase == "verify" and verification_scope == "public_diagnostics_passed":
+    if final_phase == "verify" and verification_scope in ("public_diagnostics_passed", "unverified_or_stale_receipt"):
         context_manager.save_project_memory_state(
             project_id,
             run_id=eff_run_id,
@@ -316,9 +401,10 @@ def persist_deliberate_outcome_and_sync(
             escalation_step=4 if not repair_events else 5,
             failed_approaches=repair_events,
             next_action={
-                "action": "diagnostic_report_published",
-                "status": "public_diagnostics_passed",
+                "action": "diagnostic_report_published" if verification_scope == "public_diagnostics_passed" else "revalidate_open_obligations",
+                "status": verification_scope,
                 "establishes_protected_acceptance": False,
+                "open_obligations": open_obligations,
             },
         )
     elif final_phase == "completed":

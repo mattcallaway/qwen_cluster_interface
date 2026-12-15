@@ -7,7 +7,7 @@ identical step records, receipts, and monkeypatch seams.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
 from app.database import db_transaction
 from app.services.orchestration import context_manager, intake as intake_mod, tool_catalogue
@@ -44,6 +44,58 @@ class ExecutionStepContext:
     def invoke_tool(self, tool_id: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         self.tool_selection_stats["tool_invocations"] = int(self.tool_selection_stats.get("tool_invocations") or 0) + 1
         return tool_catalogue.GLOBAL_TOOL_CATALOGUE.execute_tool(tool_id, arguments)
+
+
+def find_upstream_contract_by_verifier(
+    project_id: str,
+    current_tc: Dict[str, Any],
+    target_verifier_id: str,
+) -> Optional[Dict[str, Any]]:
+    """Resolve an upstream contract by DAG ancestry (`depends_on_task_keys`) and `verifier_id` (DELIB-015 / C1)."""
+    from app.services.orchestration import working_memory as wm
+
+    all_tcs = wm.list_task_contracts(project_id)
+    by_key = {str(tc["task_key"]): tc for tc in all_tcs}
+
+    queue: List[str] = list(current_tc.get("depends_on_task_keys") or [])
+    visited: Set[str] = set()
+    while queue:
+        dep_key = str(queue.pop(0))
+        if dep_key in visited:
+            continue
+        visited.add(dep_key)
+        cand = by_key.get(dep_key)
+        if cand is None:
+            continue
+        if str(cand.get("verifier_id") or "") == target_verifier_id:
+            return cand
+        for parent_k in (cand.get("depends_on_task_keys") or []):
+            if str(parent_k) not in visited:
+                queue.append(str(parent_k))
+
+    # Legacy fallback when contracts were registered without explicit dependency edges
+    for tc in reversed(all_tcs):
+        if tc.get("task_key") != current_tc.get("task_key") and str(tc.get("verifier_id") or "") == target_verifier_id:
+            return tc
+    return None
+
+
+def find_ancestor_chain_keys_by_verifiers(
+    project_id: str,
+    current_tc: Dict[str, Any],
+    verifier_ids: Iterable[str],
+) -> List[str]:
+    """Return task keys of `current_tc` and any upstream contracts matching `verifier_ids`."""
+    target_set = {str(v) for v in verifier_ids}
+    keys: List[str] = []
+    cur_key = str(current_tc.get("task_key") or "")
+    if cur_key and str(current_tc.get("verifier_id") or "") in target_set:
+        keys.append(cur_key)
+    for vid in target_set:
+        anc = find_upstream_contract_by_verifier(project_id, current_tc, vid)
+        if anc and str(anc["task_key"]) not in keys:
+            keys.append(str(anc["task_key"]))
+    return keys
 
 
 def delivery_step(

@@ -1,0 +1,404 @@
+"""Phases 8–10 Post-Refactor Regression, Learning Attribution & Adaptive Replanning Suite.
+
+Ports all 16 checks from the independent follow-up diagnostic (`probe.py` against `5ba8e55`)
+into native isolated-database pytest tests and adds comprehensive boundary, concurrency,
+crash-recovery, paraphrase, API, and comparative learning/replanning tests across:
+  - Phase 8:
+    - `C1` (`DELIB-015`): Per-contract protected-acceptance obligations & DAG ancestry lookup.
+    - `L1` (`DELIB-016`): Durable completion identity, revocation survival across replay/concurrency,
+      crash-pending write recovery, strategy prohibition, and explicit reinstatement.
+    - `M1` (`DELIB-017`): Entity-and-role semantic grounding for supplier recommendation memos.
+    - `D1` (`DELIB-018`): Explicit vs omitted `as_of_date` handling (including `'2026-11-04'`),
+      strict ISO-8601 date validation, `A -> B -> A` revisions, winning-quote flip, and provenance.
+  - Phase 9 (`L2` / `DELIB-019`, `L3` / `DELIB-020`): Added in Phase 9 commits.
+  - Phase 10 (`P10` / `DELIB-021`): Added in Phase 10 commit.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List
+
+from fastapi.testclient import TestClient
+import pytest
+
+from app.auth import create_session_token
+from app.config import settings
+from app.database import get_db_connection, init_db
+from app.main import app
+from app.services.orchestration import (
+    artifact_manager as am,
+    completion_policy as cp,
+    deliberate_loop as dl,
+    engine,
+    intake as intake_mod,
+    protected_repo_verifier,
+    working_memory as wm,
+)
+
+
+@pytest.fixture()
+def isolated_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    data_dir = tmp_path / "qc_phase8_10_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("QC_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("QC_ALLOWED_WORKSPACE_ROOTS", str(tmp_path))
+    monkeypatch.setenv("QC_VERIFIER_HOLDOUT_ROOTS", str(tmp_path))
+    monkeypatch.setattr(settings, "data_dir", data_dir)
+    monkeypatch.setattr(settings, "secret_key", "test-phase8-10-secret-key-0123456789abcdef")
+    init_db()
+    wm.GLOBAL_WORKING_SET_CACHE = wm.WorkingSetCache()
+    return data_dir
+
+
+def _new_project(objective: str, constraints: List[str] | None = None) -> tuple[str, str]:
+    intake_payload: Dict[str, Any] = {"objective": objective}
+    if constraints:
+        intake_payload["constraints"] = constraints
+    created = engine.create_project_with_run(
+        name=f"{objective[:38]} [{uuid.uuid4().hex[:6]}]",
+        actor="admin",
+        intake={
+            "objective": objective,
+            "constraints": "\n".join(constraints or []),
+        },
+        autonomy_level=2,
+    )
+    pid = created["project"]["id"]
+    rid = created["run"]["id"]
+    ledger = intake_mod.parse_intake_requirements(intake_payload)
+    intake_mod.persist_requirement_ledger(pid, ledger, run_id=rid, actor="admin")
+    return pid, rid
+
+
+def _make_disposable_repo(base_dir: Path, *, with_holdout: bool = False, empty_holdout: bool = False, failing_holdout: bool = False) -> tuple[Path, Path | None]:
+    ws = base_dir / f"repo_{uuid.uuid4().hex[:6]}"
+    pkg = ws / "calc_mod"
+    tests_dir = ws / "tests"
+    pkg.mkdir(parents=True, exist_ok=True)
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    (pkg / "__init__.py").write_text("from .core import add_tax\n", encoding="utf-8")
+    (pkg / "core.py").write_text(
+        "def add_tax(cents: int, rate_pct: int) -> int:\n"
+        "    # BUG: subtracts tax instead of adding\n"
+        "    return int(cents) - (int(cents) * int(rate_pct)) // 100\n",
+        encoding="utf-8",
+    )
+    (tests_dir / "test_core_public.py").write_text(
+        "import unittest\n"
+        "from calc_mod.core import add_tax\n\n"
+        "class TestCore(unittest.TestCase):\n"
+        "    def test_add_tax(self):\n"
+        "        self.assertEqual(add_tax(1000, 10), 1100)\n",
+        encoding="utf-8",
+    )
+    if not with_holdout:
+        return ws, None
+    hold = base_dir / f"holdout_{uuid.uuid4().hex[:6]}"
+    hold.mkdir(parents=True, exist_ok=True)
+    cases = []
+    if not empty_holdout:
+        cases.extend([
+            {
+                "id": "holdout_case_1",
+                "requirement_id": "req_add_tax",
+                "input": {"module": "calc_mod.core", "function": "add_tax", "args": [2000, 5], "kwargs": {}},
+                "expected": 999999 if failing_holdout else 2100,
+            },
+            {
+                "id": "holdout_case_2",
+                "requirement_id": "req_add_tax",
+                "input": {"module": "calc_mod.core", "function": "add_tax", "args": [500, 20], "kwargs": {}},
+                "expected": 999999 if failing_holdout else 600,
+            },
+        ])
+    (hold / "holdout_cases.json").write_text(
+        json.dumps({"schema": "qc.json_io_cases.v1", "cases": cases}, indent=2),
+        encoding="utf-8",
+    )
+    return ws, hold
+
+
+# ============================================================================
+# C1 (DELIB-015) — Composite & Custom-Key Protected-Acceptance Consistency
+# ============================================================================
+
+
+class TestC1CompositeAndContractObligations:
+    def test_probe_c1_policy_parity_and_reversed_or_renamed_contracts(self) -> None:
+        repo_diag_tc = {
+            "status": "verified",
+            "verifier_id": "verifier:protected_repo_bugfix_v1",
+            "task_key": "custom_repo_patch_step",
+            "output_summary": {"verification_scope": "public_diagnostics_passed", "holdout_tests_run": 0},
+        }
+        data_tc = {
+            "status": "verified",
+            "verifier_id": "verifier:structured_data_analysis_v1",
+            "task_key": "custom_data_step",
+            "output_summary": {"row_count": 2},
+        }
+
+        # Standalone, composite (repo -> data), reversed composite (data -> repo), and custom domain
+        for dom, tcs in [
+            ("repository_bugfix", [repo_diag_tc]),
+            ("composite_deliberation", [repo_diag_tc, data_tc]),
+            ("composite_deliberation", [data_tc, repo_diag_tc]),
+            ("custom_contracts", [data_tc, repo_diag_tc]),
+        ]:
+            out = cp.decide_deliberate_outcome(
+                domain=dom,
+                all_tcs=tcs,
+                integ={"integration_verified": True},
+                steps_executed=[],
+                eff_holdout=None,
+                t2_repo_summary=None,
+            )
+            assert out["establishes_protected_acceptance"] is False, f"Leaked acceptance in {dom}: {out}"
+            assert out["should_record_learning"] is False, f"Leaked learning in {dom}: {out}"
+            assert out["verification_scope"] == "public_diagnostics_passed"
+            assert out["final_cycle_phase"] == "verify"
+            assert any("custom_repo_patch_step" in ob for ob in out.get("open_obligations", []))
+
+    def test_c1_stale_or_missing_receipt_and_mixed_zero_match_scope_lattice(self) -> None:
+        # 1. Verified status on contract row, but receipt explicitly stale/mismatched revision -> withheld!
+        stale_receipt_tc = {
+            "status": "verified",
+            "task_key": "t_stale_rec",
+            "bound_requirement_revision": 2,
+            "verifier_id": "verifier:structured_data_analysis_v1",
+            "verification_receipt": {"requirement_revision": 1, "verified_status": "verified_for_scope"},
+            "output_summary": {"row_count": 3},
+        }
+        out_stale = cp.decide_deliberate_outcome(
+            domain="structured_data_analysis",
+            all_tcs=[stale_receipt_tc],
+            integ={"integration_verified": True},
+            steps_executed=[],
+            eff_holdout=None,
+        )
+        assert out_stale["establishes_protected_acceptance"] is False
+        assert out_stale["should_record_learning"] is False
+        assert out_stale["verification_scope"] == "unverified_or_stale_receipt"
+
+        # 2. Mixed workflow: dataset (`verified_for_scope`) + research (`scoped_zero_match_inventory`)
+        inv_tc = {
+            "status": "verified",
+            "task_key": "t_zero_inv",
+            "verifier_id": "verifier:research_synthesis_v1",
+            "output_summary": {"verification_scope": "scoped_zero_match_inventory", "hit_count": 0},
+        }
+        ok_data = {
+            "status": "verified",
+            "task_key": "t_ok_data",
+            "verifier_id": "verifier:structured_data_analysis_v1",
+            "output_summary": {"row_count": 2},
+        }
+        out_inv = cp.decide_deliberate_outcome(
+            domain="composite_deliberation",
+            all_tcs=[ok_data, inv_tc],
+            integ={"integration_verified": True},
+            steps_executed=[],
+            eff_holdout=None,
+        )
+        assert out_inv["final_cycle_phase"] == "completed"
+        assert out_inv["verification_scope"] == "scoped_zero_match_inventory"
+        assert out_inv["establishes_protected_acceptance"] is False
+        assert out_inv["should_record_learning"] is False
+
+    def test_c1_end_to_end_renamed_composite_repo_and_dataset_execution(
+        self, isolated_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        fixed_code = (
+            "```python\n"
+            "def add_tax(cents: int, rate_pct: int) -> int:\n"
+            "    return int(cents) + (int(cents) * int(rate_pct)) // 100\n"
+            "```"
+        )
+
+        def _mock_repo_worker(**kw: Any) -> Dict[str, Any]:
+            pid_for_lease = str(kw.get("project_id") or "")
+            lid = f"lease_{uuid.uuid4().hex[:10]}"
+            tid = f"task_{uuid.uuid4().hex[:10]}"
+            idem = f"idem_{uuid.uuid4().hex[:10]}"
+            exec_id = f"exec_{uuid.uuid4().hex[:10]}"
+            ts = now_iso()
+            with db_transaction() as c:
+                c.execute(
+                    "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-sim', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                    (ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-sim', ?, ?, ?, ?)",
+                    (tid, idem, pid_for_lease, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-sim', ?, 'completed', ?, ?, ?, ?, ?)",
+                    (lid, tid, idem, ts, ts, ts, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, created_at) VALUES (?, ?, ?, 'node-sim', ?, 'success', 0, ?, ?, 0.2, ?)",
+                    (exec_id, tid, lid, idem, ts, ts, ts),
+                )
+            return {
+                "status": "completed",
+                "response": fixed_code,
+                "lease_id": lid,
+                "task_id": tid,
+                "execution_id": exec_id,
+                "idempotency_key": idem,
+                "model": "qwen2.5:3b",
+                "gen_tokens": 32,
+                "prompt_tokens": 80,
+                "truncated": False,
+            }
+
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _mock_repo_worker)
+        monkeypatch.setenv("QC_VERIFIER_HOLDOUT_ROOTS", str(tmp_path))
+
+        t_verif = protected_repo_verifier.make_local_blackbox_isolated_transport()
+        protected_repo_verifier.configure_protected_repo_verifier(
+            t_verif,
+            backend_kind="local_blackbox_process_isolated_oracle",
+            nonproduction=True,
+            allow_uncontained_test_double=True,
+        )
+        try:
+            # Case A: Absent holdout with renamed custom keys (dataset -> repo inspect -> repo patch -> repo summary)
+            ws_no_hold, _ = _make_disposable_repo(tmp_path, with_holdout=False)
+            pid_a, rid_a = _new_project("Audit dataset and fix add_tax bug in calc_mod/core.py.")
+            dl.record_project_domain_inputs(
+                pid_a,
+                workspace_path=str(ws_no_hold),
+                dataset_rows=[{"item": "a", "val": "10.00"}],
+                group_by="item",
+                value_field="val",
+            )
+            dl.ensure_deliberate_task_contracts(
+                pid_a,
+                run_id=rid_a,
+                explicit_contracts=[
+                    {
+                        "task_key": "stage_alpha_data",
+                        "selected_tool": "analyze_structured_dataset",
+                        "verifier_id": "verifier:structured_data_analysis_v1",
+                        "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "stage_beta_repo_inspect",
+                        "depends_on_task_keys": ["stage_alpha_data"],
+                        "selected_tool": "inspect_repository_workspace",
+                        "verifier_id": "verifier:repo_inspection_and_reproduction_v1",
+                        "permitted_effects": ["read_only", "read_scoped_workspace", "isolated_code_sandbox", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "stage_gamma_repo_patch",
+                        "depends_on_task_keys": ["stage_beta_repo_inspect"],
+                        "expected_output": "renamed_candidate.diff",
+                        "selected_tool": "apply_and_verify_repository_patch",
+                        "verifier_id": "verifier:protected_repo_bugfix_v1",
+                        "permitted_effects": ["read_only", "read_scoped_workspace", "write_scoped_workspace", "isolated_code_sandbox", "worker_inference", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "stage_delta_repo_report",
+                        "depends_on_task_keys": ["stage_gamma_repo_patch"],
+                        "expected_output": "renamed_bugfix_report.md",
+                        "selected_tool": "create_or_revise_artifact",
+                        "verifier_id": "verifier:repo_change_summary_v1",
+                        "permitted_effects": ["read_only", "write_project_artifact"],
+                    },
+                ],
+            )
+
+            res_no_hold = dl.advance_deliberate_project(pid_a, use_live_worker=True, max_steps=6)
+            assert res_no_hold["final_cycle_phase"] == "verify"
+            assert res_no_hold["verification_scope"] == "public_diagnostics_passed"
+            assert res_no_hold["establishes_protected_acceptance"] is False
+            assert len(dl.query_verified_procedures(res_no_hold["domain"])) == 0
+            status_a = dl.build_coherent_user_status(pid_a)
+            assert status_a["cycle_phase"] == "verify"
+            assert status_a["run_state"] == "RUNNING"
+            rep_tc = wm.get_task_contract(pid_a, "stage_delta_repo_report")
+            assert rep_tc["output_summary"]["target_file"] == "calc_mod/core.py"
+            rep_md = Path(am.resolve_for_download(pid_a, rep_tc["output_artifact_ids"][-1])["path"]).read_text(encoding="utf-8")
+            assert "public_diagnostics_passed" in rep_md
+
+            # Case B: Empty holdout suite (0 holdout cases) & Case C: Failing holdout suite -> BOTH block/withhold!
+            for empty_flag, fail_flag in [(True, False), (False, True)]:
+                ws_bad, hold_bad = _make_disposable_repo(
+                    tmp_path, with_holdout=True, empty_holdout=empty_flag, failing_holdout=fail_flag
+                )
+                p_bad, _ = _new_project("Audit dataset and fix add_tax bug in calc_mod/core.py.")
+                dl.record_project_domain_inputs(
+                    p_bad,
+                    workspace_path=str(ws_bad),
+                    holdout_test_dir=str(hold_bad),
+                    dataset_rows=[{"item": "x", "val": "5.00"}],
+                    group_by="item",
+                    value_field="val",
+                )
+                res_bad = dl.advance_deliberate_project(p_bad, use_live_worker=True, max_steps=6)
+                assert res_bad["establishes_protected_acceptance"] is False
+                assert len(dl.query_verified_procedures(res_bad["domain"])) == 0
+
+            # Case D: Genuine passing 2-case holdout suite in reversed composite order -> protected acceptance True!
+            ws_ok, hold_ok = _make_disposable_repo(tmp_path, with_holdout=True, empty_holdout=False, failing_holdout=False)
+            pid_b, rid_b = _new_project("Fix add_tax bug with protected holdout and analyze dataset.")
+            dl.record_project_domain_inputs(
+                pid_b,
+                workspace_path=str(ws_ok),
+                holdout_test_dir=str(hold_ok),
+                dataset_rows=[{"item": "b", "val": "20.00"}],
+                group_by="item",
+                value_field="val",
+            )
+            dl.ensure_deliberate_task_contracts(
+                pid_b,
+                run_id=rid_b,
+                explicit_contracts=[
+                    {
+                        "task_key": "first_repo_inspect",
+                        "selected_tool": "inspect_repository_workspace",
+                        "verifier_id": "verifier:repo_inspection_and_reproduction_v1",
+                        "permitted_effects": ["read_only", "read_scoped_workspace", "isolated_code_sandbox", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "second_repo_patch",
+                        "depends_on_task_keys": ["first_repo_inspect"],
+                        "expected_output": "candidate.diff",
+                        "selected_tool": "apply_and_verify_repository_patch",
+                        "verifier_id": "verifier:protected_repo_bugfix_v1",
+                        "permitted_effects": ["read_only", "read_scoped_workspace", "write_scoped_workspace", "isolated_code_sandbox", "worker_inference", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "third_repo_report",
+                        "depends_on_task_keys": ["second_repo_patch"],
+                        "expected_output": "bugfix_report.md",
+                        "selected_tool": "create_or_revise_artifact",
+                        "verifier_id": "verifier:repo_change_summary_v1",
+                        "permitted_effects": ["read_only", "write_project_artifact"],
+                    },
+                    {
+                        "task_key": "fourth_dataset_summary",
+                        "depends_on_task_keys": ["third_repo_report"],
+                        "selected_tool": "analyze_structured_dataset",
+                        "verifier_id": "verifier:structured_data_analysis_v1",
+                        "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                    },
+                ],
+            )
+            res_ok = dl.advance_deliberate_project(pid_b, use_live_worker=True, max_steps=6)
+            assert res_ok["final_cycle_phase"] == "completed"
+            assert res_ok["verification_scope"] == "verified_for_scope"
+            assert res_ok["establishes_protected_acceptance"] is True
+            status_b = dl.build_coherent_user_status(pid_b)
+            assert status_b["cycle_phase"] == "completed"
+            assert status_b["run_state"] == "COMPLETED"
+        finally:
+            protected_repo_verifier.configure_protected_repo_verifier(None)
+

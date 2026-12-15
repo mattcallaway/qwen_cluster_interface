@@ -14,7 +14,11 @@ from app.services.orchestration import (
 from app.services.orchestration.common import jdump, now_iso
 from app.services.orchestration.completion_policy import evaluate_recommendation_memo_grounding
 from app.services.orchestration.evidence_context import load_active_domain_inputs
-from app.services.orchestration.execution_handlers import ExecutionStepContext
+from app.services.orchestration.execution_handlers import (
+    ExecutionStepContext,
+    find_ancestor_chain_keys_by_verifiers,
+    find_upstream_contract_by_verifier,
+)
 from app.services.orchestration.procedure_learning import record_procedure_outcome
 from app.services.orchestration.repair_policy import (
     build_sanitized_repair_feedback,
@@ -198,16 +202,29 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
     quotes = fresh_inputs["quotes"]
     eff_as_of_date = fresh_inputs["effective_as_of_date"]
 
-    t2_tc = wm.get_task_contract(ctx.project_id, "t2_evaluate_constraints")
+    t2_tc = find_upstream_contract_by_verifier(
+        ctx.project_id, ctx.next_tc, "verifier:option_constraint_comparison_v1"
+    )
     t2_out = (t2_tc or {}).get("output_summary") or {}
     active_q_dig = fresh_inputs["input_digests"].get("raw_quotes", "")
     t2_q_dig = str(t2_out.get("quotes_input_digest") or "")
     if active_q_dig and t2_q_dig and active_q_dig != t2_q_dig:
-        with db_transaction() as c:
-            c.execute(
-                "UPDATE project_task_contracts SET status = 'stale', stale_reason = 'Quotes snapshot changed before memo publication', updated_at = ? WHERE project_id = ? AND task_key IN ('t1_reconcile_quotes', 't2_evaluate_constraints', 't3_synthesize_recommendation')",
-                (now_iso(), ctx.project_id),
-            )
+        chain_keys = find_ancestor_chain_keys_by_verifiers(
+            ctx.project_id,
+            ctx.next_tc,
+            (
+                "verifier:quote_reconciliation_v1",
+                "verifier:option_constraint_comparison_v1",
+                "verifier:grounded_recommendation_memo_v1",
+            ),
+        )
+        if chain_keys:
+            placeholders = ",".join("?" for _ in chain_keys)
+            with db_transaction() as c:
+                c.execute(
+                    f"UPDATE project_task_contracts SET status = 'stale', stale_reason = 'Quotes snapshot changed before memo publication', updated_at = ? WHERE project_id = ? AND task_key IN ({placeholders})",
+                    [now_iso(), ctx.project_id, *chain_keys],
+                )
         return "retry_cycle"
 
     expected_sup = str(t2_out.get("recommended_supplier") or "")

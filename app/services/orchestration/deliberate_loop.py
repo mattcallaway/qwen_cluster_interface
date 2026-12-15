@@ -585,7 +585,8 @@ def _advance_deliberate_project_scoped(
 
     integ = wm.verify_project_task_integration(project_id)
     all_tcs = wm.list_task_contracts(project_id)
-    t2_summary_final = ((wm.get_task_contract(project_id, "t2_propose_and_verify_patch") or {}).get("output_summary") or {}) if domain == "repository_bugfix" else None
+    repo_patch_tcs = [tc for tc in all_tcs if str(tc.get("verifier_id") or "") == "verifier:protected_repo_bugfix_v1"]
+    t2_summary_final = ((repo_patch_tcs[-1].get("output_summary") or {}) if repo_patch_tcs else None)
 
     outcome = decide_deliberate_outcome(
         domain=domain,
@@ -621,6 +622,7 @@ def _advance_deliberate_project_scoped(
         "final_cycle_phase": final_phase,
         "verification_scope": verification_scope,
         "establishes_protected_acceptance": establishes_protected_acceptance,
+        "open_obligations": outcome.get("open_obligations", []),
         "steps_executed": steps_executed,
         "native_worker_lease_ids": native_leases,
         "repair_events": repair_events,
