@@ -72,9 +72,11 @@ from app.services.orchestration.execution_handlers import (
     dispatch_verified_contract_step,
 )
 from app.services.orchestration.procedure_learning import (
+    compute_completion_identity,
     query_failure_patterns,
     query_verified_procedures,
     record_procedure_outcome,
+    reinstate_procedure_outcome,
     revoke_procedure_outcome,
 )
 from app.services.orchestration.repair_policy import (
@@ -611,6 +613,7 @@ def _advance_deliberate_project_scoped(
         repair_events=repair_events,
         preferred_model=preferred_model,
         evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
+        input_revisions=domain_inputs.get("input_revisions") or {},
     )
     finalize_tool_selection_stats(tool_selection_stats, steps_executed)
 

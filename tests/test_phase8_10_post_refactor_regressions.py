@@ -402,3 +402,108 @@ class TestC1CompositeAndContractObligations:
         finally:
             protected_repo_verifier.configure_protected_repo_verifier(None)
 
+
+# ============================================================================
+# L1 (DELIB-016) — Durable Completion Identity, Revocation Survival & Crash Recovery
+# ============================================================================
+
+
+class TestL1DurableCompletionIdentityAndRevocation:
+    def test_probe_l1_revocation_survives_zero_step_replay_restarts_and_concurrency(
+        self, isolated_db: Path
+    ) -> None:
+        quotes_a = [{"supplier_id": "SUP-A", "revision": 1, "unit_price": 55, "lead_time_days": 3, "effective_date": "2026-01-01"}]
+        quotes_b = [{"supplier_id": "SUP-A", "revision": 2, "unit_price": 62, "lead_time_days": 3, "effective_date": "2026-02-01"}]
+
+        pid, _ = _new_project("Compare supplier quotes")
+        first = dl.advance_deliberate_project(pid, quotes_data=quotes_a, use_live_worker=False)
+        assert first["final_cycle_phase"] == "completed"
+        active = dl.query_verified_procedures("supplier_option_evaluation")
+        assert len(active) == 1
+        proc_1 = active[0]
+
+        # Replay BEFORE revocation: zero duplicates
+        replay_pre = dl.advance_deliberate_project(pid, use_live_worker=False)
+        assert len(replay_pre["steps_executed"]) == 0
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 1
+
+        # Revoke the sole procedure -> 0 active
+        assert dl.revoke_procedure_outcome(proc_1["id"], "obsolete") is True
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 0
+
+        # Zero-step replay AFTER revocation + simulated restart + concurrent replays -> STILL 0 active!
+        wm.GLOBAL_WORKING_SET_CACHE = wm.WorkingSetCache()
+        again = dl.advance_deliberate_project(pid, use_live_worker=False)
+        assert len(again["steps_executed"]) == 0
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 0
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futs = [pool.submit(dl.advance_deliberate_project, pid, use_live_worker=False) for _ in range(2)]
+            for f in futs:
+                f.result()
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 0
+
+        # Changed evidence (A -> B) executes genuinely new work -> creates 1 new active record!
+        res_b = dl.advance_deliberate_project(pid, quotes_data=quotes_b, use_live_worker=False)
+        assert res_b["final_cycle_phase"] == "completed"
+        assert len(res_b["steps_executed"]) == 3
+        active_after_b = dl.query_verified_procedures("supplier_option_evaluation")
+        assert len(active_after_b) == 1
+
+        # Deliberate return to earlier content (A -> B -> A, input rev 3) executes new work -> creates new record!
+        dl.revoke_procedure_outcome(active_after_b[0]["id"], "superseded_b")
+        res_a_again = dl.advance_deliberate_project(pid, quotes_data=quotes_a, use_live_worker=False)
+        assert res_a_again["final_cycle_phase"] == "completed"
+        assert len(res_a_again["steps_executed"]) == 3
+        active_after_aba = dl.query_verified_procedures("supplier_option_evaluation")
+        assert len(active_after_aba) == 1
+
+        # Verify historical rows preserved (2 revoked + 1 active = 3 distinct logical completion identities)
+        all_rows = dl.query_verified_procedures("supplier_option_evaluation", include_revoked=True)
+        assert len(all_rows) == 3
+        comp_ids = {r.get("completion_identity") for r in all_rows}
+        assert len(comp_ids) == 3 and "" not in comp_ids
+
+    def test_l1_crash_between_task_completion_and_learning_recovers_pending_write(
+        self, isolated_db: Path
+    ) -> None:
+        quotes = [{"supplier_id": "SUP-A", "revision": 1, "unit_price": 55, "lead_time_days": 3, "effective_date": "2026-01-01"}]
+        pid, _ = _new_project("Compare supplier quotes for crash recovery")
+        dl.advance_deliberate_project(pid, quotes_data=quotes, use_live_worker=False)
+
+        # Simulate crash that occurred right BEFORE procedure_outcome_registry commit (while tasks are all verified!)
+        conn = get_db_connection()
+        try:
+            conn.execute("DELETE FROM procedure_outcome_registry WHERE project_id = ?", (pid,))
+            conn.commit()
+        finally:
+            conn.close()
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 0
+
+        # Zero-step resume MUST recover the missing pending learning write (proving no naive `if steps_executed:` skip!)
+        recovered = dl.advance_deliberate_project(pid, use_live_worker=False)
+        assert len(recovered["steps_executed"]) == 0
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 1
+
+    def test_l1_strategy_prohibition_vs_single_outcome_revocation_and_reinstatement(
+        self, isolated_db: Path
+    ) -> None:
+        from app.services.orchestration import procedure_learning as pl
+
+        quotes = [{"supplier_id": "SUP-Z", "revision": 1, "unit_price": 40, "lead_time_days": 4, "effective_date": "2026-01-01"}]
+        p1, _ = _new_project("Compare supplier quotes project 1")
+        dl.advance_deliberate_project(p1, quotes_data=quotes, use_live_worker=False)
+        proc = dl.query_verified_procedures("supplier_option_evaluation")[0]
+
+        # Prohibit entire strategy (`supplier_option_evaluation:rev1`) -> blocks even a DIFFERENT project p2 from emitting!
+        assert pl.revoke_procedure_outcome(proc["id"], "prohibit_bad_strategy", prohibit_strategy=True) is True
+        p2, _ = _new_project("Compare supplier quotes project 2")
+        dl.advance_deliberate_project(p2, quotes_data=quotes, use_live_worker=False)
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 0
+
+        # Explicit reinstatement restores eligibility
+        assert pl.reinstate_procedure_outcome(proc["id"], "Reviewed and reinstated by operator") is True
+        active = dl.query_verified_procedures("supplier_option_evaluation")
+        assert len(active) == 1 and active[0]["id"] == proc["id"]
+
+

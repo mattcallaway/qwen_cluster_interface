@@ -1,15 +1,19 @@
-"""Scoped Procedure & Outcome Learning Registry (DELIB-004, DELIB-011, DELIB-012).
+"""Scoped Procedure & Outcome Learning Registry (DELIB-004, DELIB-011, DELIB-012, DELIB-016 / L1).
 
-Manages `procedure_outcome_registry` with single-write deduplication per
-`(project_id, evidence_run_id, procedure_key, outcome_status, verification_digest)`,
-provenance tracking, non-revoked verified procedure retrieval, and revocation.
+Manages `procedure_outcome_registry` with durable logical `completion_identity` deduplication
+that survives single-outcome revocation, zero-step replays, restarts, and concurrent replay calls,
+while supporting crash-pending write recovery, strategy-level prohibition, explicit reinstatement,
+and execution-backed attribution metadata.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import hashlib
+import json
+import sqlite3
+from typing import Any, Dict, Iterable, List, Optional
 
 from app.database import db_transaction, get_db_connection
-from app.services.orchestration.common import new_id, now_iso
+from app.services.orchestration.common import jdump, jload, new_id, now_iso
 
 
 _VALID_OUTCOME_STATUSES = {"verified_success", "partial", "failed", "revoked"}
@@ -24,6 +28,60 @@ def _normalize_outcome_status(raw_status: str) -> str:
     return "failed"
 
 
+def compute_completion_identity(
+    *,
+    project_id: Optional[str],
+    evidence_run_id: Optional[str],
+    task_category: str,
+    procedure_key: str,
+    requirement_revision: int,
+    evidence_binding_digest: str = "",
+    input_revisions: Optional[Dict[str, Any]] = None,
+    verified_contracts: Optional[Iterable[Dict[str, Any]]] = None,
+) -> str:
+    """Compute a deterministic logical completion identity (`cid:<sha256>`) for a verified project completion.
+
+    Binds:
+      - `project_id`, `evidence_run_id`, `task_category`, `procedure_key`
+      - `requirement_revision`, `evidence_binding_digest`
+      - monotonic `input_revisions` (distinguishes `A -> B -> A` content return from a zero-step replay of `A`)
+      - verified contract revision, checkpoint reference, output artifact, and receipt signature tuples.
+    """
+    if not project_id:
+        return ""
+    norm_input_revs = {
+        str(k): int(v)
+        for k, v in sorted((input_revisions or {}).items(), key=lambda kv: str(kv[0]))
+        if v is not None
+    }
+    contract_tuples: List[Dict[str, Any]] = []
+    for tc in sorted(list(verified_contracts or []), key=lambda item: str(item.get("task_key") or "")):
+        rec = tc.get("verification_receipt") if isinstance(tc.get("verification_receipt"), dict) else {}
+        ckpts = list(tc.get("checkpoint_refs") or [])
+        arts = list(tc.get("output_artifact_ids") or [])
+        contract_tuples.append({
+            "task_key": str(tc.get("task_key") or ""),
+            "contract_revision": int(tc.get("contract_revision") or 1),
+            "bound_requirement_revision": int(tc.get("bound_requirement_revision") or requirement_revision),
+            "last_checkpoint_ref": str(ckpts[-1]) if ckpts else "",
+            "last_artifact_id": str(arts[-1]) if arts else "",
+            "receipt_signature": str(rec.get("signature") or ""),
+        })
+    payload = {
+        "schema": "qc.procedure_completion_identity.v1",
+        "project_id": str(project_id),
+        "evidence_run_id": str(evidence_run_id or ""),
+        "task_category": str(task_category),
+        "procedure_key": str(procedure_key),
+        "requirement_revision": int(requirement_revision),
+        "evidence_binding_digest": str(evidence_binding_digest or ""),
+        "input_revisions": norm_input_revs,
+        "verified_contracts": contract_tuples,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return "cid:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def record_procedure_outcome(
     *,
     task_category: str,
@@ -33,6 +91,11 @@ def record_procedure_outcome(
     project_id: Optional[str] = None,
     scope_type: str = "task_category",
     model_id: Optional[str] = None,
+    requested_model_id: Optional[str] = None,
+    producing_actor_kind: str = "unspecified",
+    attribution: Optional[Dict[str, Any]] = None,
+    strategy_signature: Optional[Dict[str, Any]] = None,
+    completion_identity: str = "",
     failure_pattern: str = "",
     evidence_run_id: Optional[str] = None,
     evidence_task_id: Optional[str] = None,
@@ -40,74 +103,186 @@ def record_procedure_outcome(
     latency_seconds: Optional[float] = None,
     tokens_used: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Record a verified procedure outcome or failure pattern with provenance in `procedure_outcome_registry`."""
+    """Record a verified procedure outcome or failure pattern with provenance in `procedure_outcome_registry`.
+
+    Enforces:
+    1. Strategy-level prohibition (`prohibited_strategy = 1 AND revoked = 1`) blocks future `verified_success`
+       emissions for `(task_category, procedure_key)` across all projects until reinstated.
+    2. Durable `completion_identity` deduplication checks across BOTH active (`revoked = 0`) and revoked
+       (`revoked = 1`) rows so zero-step replays never resurrect a revoked completion outcome.
+    3. `failed` outcomes preserve failure history without colliding with `verified_success` completion identities.
+    """
     outcome_status = _normalize_outcome_status(outcome_status)
+    eff_completion_id = str(completion_identity or "").strip() if outcome_status == "verified_success" else ""
     rec_id = new_id("proc")
     now = now_iso()
+    attr_json = jdump(attribution or {})
+    strat_json = jdump(strategy_signature or {})
+
     with db_transaction() as conn:
-        if project_id:
-            existing_proc = conn.execute(
-                """SELECT id FROM procedure_outcome_registry
-                    WHERE project_id = ?
-                      AND COALESCE(evidence_run_id, '') = COALESCE(?, '')
+        if outcome_status == "verified_success":
+            prohibited_row = conn.execute(
+                """SELECT id, revoked_reason FROM procedure_outcome_registry
+                    WHERE task_category = ?
                       AND procedure_key = ?
-                      AND outcome_status = ?
-                      AND COALESCE(verification_digest, '') = COALESCE(?, '')
-                      AND revoked = 0
+                      AND revoked = 1
+                      AND prohibited_strategy = 1
                     LIMIT 1""",
-                (project_id, evidence_run_id, procedure_key, outcome_status, verification_digest),
+                (task_category, procedure_key),
             ).fetchone()
+            if prohibited_row:
+                return {
+                    "id": str(prohibited_row["id"]),
+                    "task_category": task_category,
+                    "procedure_key": procedure_key,
+                    "outcome_status": "revoked",
+                    "deduplicated": True,
+                    "suppressed_by_prohibition": True,
+                }
+
+        if eff_completion_id:
+            existing_by_cid = conn.execute(
+                """SELECT id, outcome_status, revoked FROM procedure_outcome_registry
+                    WHERE completion_identity = ?
+                    LIMIT 1""",
+                (eff_completion_id,),
+            ).fetchone()
+            if existing_by_cid:
+                return {
+                    "id": str(existing_by_cid["id"]),
+                    "task_category": task_category,
+                    "procedure_key": procedure_key,
+                    "outcome_status": str(existing_by_cid["outcome_status"]),
+                    "revoked": bool(existing_by_cid["revoked"]),
+                    "completion_identity": eff_completion_id,
+                    "deduplicated": True,
+                    "suppressed_by_revocation": bool(existing_by_cid["revoked"]),
+                }
+        elif project_id:
+            if outcome_status == "verified_success":
+                existing_proc = conn.execute(
+                    """SELECT id, outcome_status, revoked FROM procedure_outcome_registry
+                        WHERE project_id = ?
+                          AND COALESCE(evidence_run_id, '') = COALESCE(?, '')
+                          AND procedure_key = ?
+                          AND outcome_status IN ('verified_success', 'revoked')
+                          AND COALESCE(verification_digest, '') = COALESCE(?, '')
+                        LIMIT 1""",
+                    (project_id, evidence_run_id, procedure_key, verification_digest),
+                ).fetchone()
+            else:
+                existing_proc = conn.execute(
+                    """SELECT id, outcome_status, revoked FROM procedure_outcome_registry
+                        WHERE project_id = ?
+                          AND COALESCE(evidence_run_id, '') = COALESCE(?, '')
+                          AND procedure_key = ?
+                          AND outcome_status = ?
+                          AND COALESCE(failure_pattern, '') = COALESCE(?, '')
+                          AND COALESCE(verification_digest, '') = COALESCE(?, '')
+                          AND revoked = 0
+                        LIMIT 1""",
+                    (project_id, evidence_run_id, procedure_key, outcome_status, failure_pattern, verification_digest),
+                ).fetchone()
             if existing_proc:
                 return {
                     "id": str(existing_proc["id"]),
                     "task_category": task_category,
                     "procedure_key": procedure_key,
-                    "outcome_status": outcome_status,
+                    "outcome_status": str(existing_proc["outcome_status"]),
+                    "revoked": bool(existing_proc["revoked"]),
                     "deduplicated": True,
+                    "suppressed_by_revocation": bool(existing_proc["revoked"]),
                 }
-        conn.execute(
-            """INSERT INTO procedure_outcome_registry (
-                id, scope_type, project_id, task_category, procedure_key, model_id,
-                outcome_status, procedure_summary, failure_pattern, evidence_run_id,
-                evidence_task_id, verification_digest, latency_seconds, tokens_used,
-                revoked, revoked_reason, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?)""",
-            (
-                rec_id,
-                scope_type,
-                project_id,
-                task_category,
-                procedure_key,
-                model_id,
-                outcome_status,
-                procedure_summary,
-                failure_pattern,
-                evidence_run_id,
-                evidence_task_id,
-                verification_digest,
-                latency_seconds,
-                tokens_used,
-                now,
-                now,
-            ),
-        )
+
+        try:
+            conn.execute(
+                """INSERT INTO procedure_outcome_registry (
+                    id, scope_type, project_id, task_category, procedure_key, model_id,
+                    requested_model_id, producing_actor_kind, attribution_json, strategy_signature_json,
+                    completion_identity, prohibited_strategy,
+                    outcome_status, procedure_summary, failure_pattern, evidence_run_id,
+                    evidence_task_id, verification_digest, latency_seconds, tokens_used,
+                    revoked, revoked_reason, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?)""",
+                (
+                    rec_id,
+                    scope_type,
+                    project_id,
+                    task_category,
+                    procedure_key,
+                    model_id,
+                    requested_model_id,
+                    str(producing_actor_kind or "unspecified"),
+                    attr_json,
+                    strat_json,
+                    eff_completion_id,
+                    outcome_status,
+                    procedure_summary,
+                    failure_pattern,
+                    evidence_run_id,
+                    evidence_task_id,
+                    verification_digest,
+                    latency_seconds,
+                    tokens_used,
+                    now,
+                    now,
+                ),
+            )
+        except sqlite3.IntegrityError:
+            if eff_completion_id:
+                winner = conn.execute(
+                    "SELECT id, outcome_status, revoked FROM procedure_outcome_registry WHERE completion_identity = ? LIMIT 1",
+                    (eff_completion_id,),
+                ).fetchone()
+                if winner:
+                    return {
+                        "id": str(winner["id"]),
+                        "task_category": task_category,
+                        "procedure_key": procedure_key,
+                        "outcome_status": str(winner["outcome_status"]),
+                        "revoked": bool(winner["revoked"]),
+                        "completion_identity": eff_completion_id,
+                        "deduplicated": True,
+                        "suppressed_by_revocation": bool(winner["revoked"]),
+                    }
+            raise
+
     return {
         "id": rec_id,
         "task_category": task_category,
         "procedure_key": procedure_key,
         "outcome_status": outcome_status,
+        "completion_identity": eff_completion_id,
     }
 
 
 def query_verified_procedures(task_category: str, include_revoked: bool = False) -> List[Dict[str, Any]]:
-    """Retrieve non-revoked verified procedures for a task category."""
+    """Retrieve non-revoked verified procedures for a task category (excluding prohibited strategies)."""
     conn = get_db_connection()
     try:
-        sql = "SELECT * FROM procedure_outcome_registry WHERE task_category = ?"
-        if not include_revoked:
-            sql += " AND revoked = 0 AND outcome_status = 'verified_success'"
-        sql += " ORDER BY created_at DESC LIMIT 10"
-        return [dict(r) for r in conn.execute(sql, (task_category,)).fetchall()]
+        if include_revoked:
+            sql = "SELECT * FROM procedure_outcome_registry WHERE task_category = ? ORDER BY created_at DESC LIMIT 20"
+            rows = conn.execute(sql, (task_category,)).fetchall()
+        else:
+            sql = """
+                SELECT p.*
+                  FROM procedure_outcome_registry p
+                 WHERE p.task_category = ?
+                   AND p.revoked = 0
+                   AND p.outcome_status = 'verified_success'
+                   AND NOT EXISTS (
+                       SELECT 1
+                         FROM procedure_outcome_registry b
+                        WHERE b.task_category = p.task_category
+                          AND b.procedure_key = p.procedure_key
+                          AND b.revoked = 1
+                          AND b.prohibited_strategy = 1
+                   )
+                 ORDER BY p.created_at DESC
+                 LIMIT 10
+            """
+            rows = conn.execute(sql, (task_category,)).fetchall()
+        return [dict(r) for r in rows]
     finally:
         conn.close()
 
@@ -130,11 +305,67 @@ def query_failure_patterns(task_category: str, limit: int = 5) -> List[Dict[str,
         conn.close()
 
 
-def revoke_procedure_outcome(procedure_id: str, reason: str) -> bool:
-    """Revoke a previously recorded procedure so it is never reused."""
+def revoke_procedure_outcome(
+    procedure_id: str,
+    reason: str,
+    *,
+    prohibit_strategy: bool = False,
+) -> bool:
+    """Revoke a previously recorded procedure so it is never reused (or resurrected on replay).
+
+    When `prohibit_strategy=True`, marks `(task_category, procedure_key)` as a prohibited strategy
+    so even separate projects cannot emit or retrieve active verified procedures for that strategy
+    until explicitly reinstated via `reinstate_procedure_outcome`.
+    """
     with db_transaction() as conn:
         cur = conn.execute(
-            "UPDATE procedure_outcome_registry SET revoked = 1, outcome_status = 'revoked', revoked_reason = ?, updated_at = ? WHERE id = ?",
-            (reason, now_iso(), procedure_id),
+            """UPDATE procedure_outcome_registry
+                  SET revoked = 1,
+                      prohibited_strategy = ?,
+                      outcome_status = 'revoked',
+                      revoked_reason = ?,
+                      updated_at = ?
+                WHERE id = ?""",
+            (1 if prohibit_strategy else 0, str(reason or "revoked"), now_iso(), procedure_id),
+        )
+        return cur.rowcount > 0
+
+
+def reinstate_procedure_outcome(
+    procedure_id: str,
+    reason: str,
+    *,
+    actor: str = "operator",
+) -> bool:
+    """Explicitly reinstate a previously revoked verified procedure outcome and clear any strategy prohibition."""
+    with db_transaction() as conn:
+        row = conn.execute(
+            "SELECT id, failure_pattern, attribution_json, revoked FROM procedure_outcome_registry WHERE id = ? LIMIT 1",
+            (procedure_id,),
+        ).fetchone()
+        if not row or not int(row["revoked"] or 0):
+            return False
+        restored_status = "failed" if str(row["failure_pattern"] or "").strip() else "verified_success"
+        attr = jload(row["attribution_json"], {})
+        if not isinstance(attr, dict):
+            attr = {}
+        history = list(attr.get("governance_events") or [])
+        history.append({
+            "event": "reinstated",
+            "actor": str(actor or "operator"),
+            "reason": str(reason or "reinstated"),
+            "at": now_iso(),
+        })
+        attr["governance_events"] = history
+        cur = conn.execute(
+            """UPDATE procedure_outcome_registry
+                  SET revoked = 0,
+                      prohibited_strategy = 0,
+                      outcome_status = ?,
+                      revoked_reason = '',
+                      attribution_json = ?,
+                      updated_at = ?
+                WHERE id = ?""",
+            (restored_status, jdump(attr), now_iso(), procedure_id),
         )
         return cur.rowcount > 0

@@ -383,11 +383,15 @@ def persist_deliberate_outcome_and_sync(
     repair_events: List[Dict[str, Any]],
     preferred_model: str,
     evidence_binding_digest: str,
+    input_revisions: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Persist durable cycle memory, record deduplicated verified procedure learning, and sync run state."""
     from app.services.orchestration import context_manager
     from app.services.orchestration.common import sync_run_state_with_working_memory
-    from app.services.orchestration.procedure_learning import record_procedure_outcome
+    from app.services.orchestration.procedure_learning import (
+        compute_completion_identity,
+        record_procedure_outcome,
+    )
 
     final_phase = outcome["final_cycle_phase"]
     verification_scope = outcome["verification_scope"]
@@ -417,13 +421,32 @@ def persist_deliberate_outcome_and_sync(
             next_action={"action": "delivered", "status": verification_scope},
         )
         if outcome["should_record_learning"]:
+            proc_key = f"{domain}:rev{revision_number}"
+            comp_id = compute_completion_identity(
+                project_id=project_id,
+                evidence_run_id=eff_run_id,
+                task_category=domain,
+                procedure_key=proc_key,
+                requirement_revision=revision_number,
+                evidence_binding_digest=evidence_binding_digest,
+                input_revisions=input_revisions,
+                verified_contracts=all_tcs,
+            )
+            strat_sig = {
+                "selected_tools": [str(tc.get("selected_tool") or "") for tc in all_tcs],
+                "verifier_ids": [str(tc.get("verifier_id") or "") for tc in all_tcs],
+                "contract_count": len(all_tcs),
+            }
             record_procedure_outcome(
                 task_category=domain,
-                procedure_key=f"{domain}:rev{revision_number}",
+                procedure_key=proc_key,
                 outcome_status="verified_success",
                 procedure_summary=f"Completed {len(all_tcs)} verified contracts in domain '{domain}'.",
                 project_id=project_id,
                 model_id=preferred_model,
+                requested_model_id=preferred_model,
+                strategy_signature=strat_sig,
+                completion_identity=comp_id,
                 evidence_run_id=eff_run_id,
                 verification_digest=evidence_binding_digest,
             )
