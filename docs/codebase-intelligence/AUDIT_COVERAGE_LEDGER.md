@@ -1,6 +1,6 @@
 # PERSISTENT AUDIT COVERAGE LEDGER
 
-> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## Coverage Depth Scale (Strictly Separated from Structural Indexing)
 
@@ -16,7 +16,7 @@
 | Target Kind | Total Targets | Logic Reviewed (`>= L3`) | Awaiting Logic Review (`< L3`) | Stale (`is_stale=1`) |
 |---|---:|---:|---:|---:|
 | `feature` | 18 | **18** | **0** | 0 |
-| `file` | 266 | **224** | **42** | 0 |
+| `file` | 280 | **238** | **42** | 50 |
 | `route` | 287 | **287** | **0** | 0 |
 
 ## 2. Top 35 Highest-Priority Unreviewed Production Files (Explainable Gap Ranking)

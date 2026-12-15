@@ -1,42 +1,42 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
 | Module File | Production Importer Files |
 |---|---:|
-| `app/database.py` | **69** |
+| `app/database.py` | **77** |
 | `app/config.py` | **40** |
-| `app/services/projects.py` | **30** |
-| `app/services/orchestration/common.py` | **27** |
+| `app/services/orchestration/common.py` | **37** |
+| `app/services/projects.py` | **29** |
 | `app/auth.py` | **24** |
+| `app/services/orchestration/intake.py` | **18** |
+| `app/services/orchestration/working_memory.py` | **17** |
+| `app/services/orchestration/context_manager.py` | **14** |
 | `app/services/artifacts/__init__.py` | **13** |
 | `app/services/deliverables.py` | **12** |
-| `app/services/tasks.py` | **12** |
+| `app/services/orchestration/telemetry.py` | **11** |
+| `app/services/orchestration/tool_catalogue.py` | **11** |
+| `app/services/tasks.py` | **11** |
 | `app/services/inference.py` | **10** |
-| `app/services/orchestration/engine.py` | **10** |
 | `app/services/orchestration/file_ingestion.py` | **10** |
-| `app/services/orchestration/intake.py` | **10** |
+| `app/services/orchestration/model_router.py` | **10** |
 | `app/services/knowledge.py` | **9** |
 | `app/services/knowledge_store.py` | **9** |
 | `app/services/observatory/storage.py` | **9** |
-| `app/services/orchestration/model_router.py` | **9** |
-| `app/services/orchestration/telemetry.py` | **9** |
+| `app/services/orchestration/engine.py` | **9** |
 | `app/services/orchestration/work_mode.py` | **9** |
-| `app/services/orchestration/working_memory.py` | **9** |
 | `app/services/research/retrieval.py` | **9** |
+| `app/services/orchestration/task_graph.py` | **8** |
 | `app/services/research/extraction.py` | **8** |
 | `app/services/research/policy.py` | **8** |
-| `app/services/worker.py` | **8** |
-| `tools/codebase_intelligence/schema.py` | **8** |
-| `app/services/network_security.py` | **7** |
 
 ## 2. Cross-Subsystem Import Matrix (Top 35 Directed Edges)
 
 | Source Subsystem | Target Subsystem | Import Statements |
 |---|---|---:|
-| `orchestration` | `core_control_server` | 36 |
+| `orchestration` | `core_control_server` | 48 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
 | `knowledge_memory` | `core_control_server` | 17 |
@@ -49,12 +49,12 @@
 | `orchestration` | `research` | 13 |
 | `standing_watch` | `orchestration` | 13 |
 | `studio_verifier` | `orchestration` | 13 |
-| `orchestration` | `projects_tasks_metrics` | 12 |
 | `studio_verifier` | `core_control_server` | 12 |
 | `audit_and_docs` | `codebase_intelligence` | 11 |
 | `studio_verifier` | `vps_agent` | 11 |
 | `inference_routing` | `core_control_server` | 10 |
 | `knowledge_memory` | `projects_tasks_metrics` | 10 |
+| `orchestration` | `projects_tasks_metrics` | 10 |
 | `audit_and_docs` | `orchestration` | 9 |
 | `orchestration` | `studio_verifier` | 9 |
 | `projects_tasks_metrics` | `core_control_server` | 9 |

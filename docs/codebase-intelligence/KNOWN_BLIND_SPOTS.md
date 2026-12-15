@@ -1,16 +1,16 @@
 # KNOWN BLIND SPOTS & EXTRACTION LIMITATIONS
 
-> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Non-Content-Indexed Repository Entries (Explicitly Accounted For)
 
 | Index Status | Count | Reason |
 |---|---:|---|
 | `skipped_binary` | 91 | Query full list via `query_index list-unindexed` |
-| `metadata_only` | 65 | Query full list via `query_index list-unindexed` |
-| `skipped_sensitive` | 11 | Query full list via `query_index list-unindexed` |
+| `metadata_only` | 23 | Query full list via `query_index list-unindexed` |
+| `skipped_sensitive` | 1 | Query full list via `query_index list-unindexed` |
 
-## 2. Unresolved Dynamic References & Dynamic SQL (`24` Sites)
+## 2. Unresolved Dynamic References & Dynamic SQL (`26` Sites)
 
 | Kind | Location | Expression | Limitation Reason |
 |---|---|---|---|
@@ -35,6 +35,8 @@
 | `dynamic_sql` | `app/services/secret_crypto.py:86` | `UPDATE {expr} SET {expr} = ? WHERE {expr} = ?` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `tests/test_migration_robustness_and_backup.py:45` | `SELECT * FROM {expr}` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `tests/test_observatory.py:80` | `SELECT count(*) FROM {expr}` | Dynamically constructed SQL query whose target table could not be resolved statically |
+| `getattr_reflection` | `app/database.py:26` | `getattr(self._real, name)` | Dynamic attribute lookup with non-literal attribute name |
+| `getattr_reflection` | `tests/test_deliberate_loop_characterization.py:102` | `getattr(dl, fn_name, None)` | Dynamic attribute lookup with non-literal attribute name |
 | `getattr_reflection` | `tests/test_linux_sandbox.py:171` | `getattr(host, operation)` | Dynamic attribute lookup with non-literal attribute name |
 | `getattr_reflection` | `vps_agent/__main__.py:42` | `getattr(logging, lvl_str, logging.INFO)` | Dynamic attribute lookup with non-literal attribute name |
 | `getattr_reflection` | `vps_agent/windows_job.py:40` | `getattr(k, name)` | Dynamic attribute lookup with non-literal attribute name |

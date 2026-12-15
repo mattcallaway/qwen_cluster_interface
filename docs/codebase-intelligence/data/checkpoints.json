@@ -1,35 +1,35 @@
 {
-  "commit_sha": "156cae5ac9cac36bb42f506c19ec963ecf46b494",
-  "branch": "repair/cis-wave5-post-remediation-2026-12-08",
-  "started_at": "2026-12-09T06:47:03.772639+00:00",
-  "updated_at": "2026-12-09T06:47:44.492245+00:00",
+  "commit_sha": "607018cca13b89aa855492146364a9af3dd0c5bf",
+  "branch": "refactor/deliberation-engine-2026-12-14",
+  "started_at": "2026-12-15T09:30:32.938869+00:00",
+  "updated_at": "2026-12-15T09:31:24.361356+00:00",
   "batches": {
     "batch_1": {
       "status": "completed",
       "metrics": {
-        "total_entries": 1153,
-        "tracked_files": 1077,
+        "total_entries": 1133,
+        "tracked_files": 1109,
         "untracked_files": 0,
-        "ignored_entries": 76,
-        "directories_cataloged": 33
+        "ignored_entries": 24,
+        "directories_cataloged": 28
       },
-      "updated_at": "2026-12-09T06:47:11.668554+00:00"
+      "updated_at": "2026-12-15T09:30:41.558091+00:00"
     },
     "batch_2": {
       "status": "completed",
       "metrics": {
-        "python_files_parsed": 411,
+        "python_files_parsed": 428,
         "python_parse_errors": 0,
-        "symbols_extracted": 5394,
-        "imports_extracted": 6582,
-        "ast_edges_extracted": 17378,
-        "unresolved_dynamic_refs": 15,
+        "symbols_extracted": 5505,
+        "imports_extracted": 6894,
+        "ast_edges_extracted": 17897,
+        "unresolved_dynamic_refs": 17,
         "js_template_files_scanned": 40,
         "js_symbols_extracted": 53,
         "js_call_edges_extracted": 220,
         "ui_interactions_extracted": 165
       },
-      "updated_at": "2026-12-09T06:47:26.824355+00:00"
+      "updated_at": "2026-12-15T09:30:56.718932+00:00"
     },
     "batch_3": {
       "status": "completed",
@@ -41,7 +41,7 @@
         "ui_controls_wired_to_routes": 139,
         "unresolved_route_decorators": 0
       },
-      "updated_at": "2026-12-09T06:47:27.508293+00:00"
+      "updated_at": "2026-12-15T09:30:57.430553+00:00"
     },
     "batch_4": {
       "status": "completed",
@@ -49,46 +49,46 @@
         "data_models_cataloged": 122,
         "sqlite_tables": 118,
         "filesystem_stores": 4,
-        "sql_data_access_sites": 2078,
+        "sql_data_access_sites": 2094,
         "unresolved_dynamic_sql": 9,
         "configurations_cataloged": 126,
         "env_vars": 78,
         "settings_fields": 16,
         "cli_args": 32,
-        "config_consumer_edges": 293,
-        "test_files_indexed": 161,
-        "test_cases_indexed": 1364,
+        "config_consumer_edges": 294,
+        "test_files_indexed": 164,
+        "test_cases_indexed": 1387,
         "tests_passed_last_run": 1235,
         "tests_failed_last_run": 69,
         "tests_skipped_last_run": 5,
         "routes_with_direct_tests": 138,
         "files_with_coverage_pct": 168
       },
-      "updated_at": "2026-12-09T06:47:37.135076+00:00"
+      "updated_at": "2026-12-15T09:31:07.293559+00:00"
     },
     "batch_5": {
       "status": "completed",
       "metrics": {
-        "concurrency_primitives_total": 366,
+        "concurrency_primitives_total": 374,
         "concurrency_asyncio_task": 79,
         "concurrency_background_thread": 11,
         "concurrency_cancellation_token": 4,
-        "concurrency_db_immediate_txn": 210,
+        "concurrency_db_immediate_txn": 218,
         "concurrency_subprocess_job": 24,
         "concurrency_thread_lock": 37,
         "concurrency_worker_lease": 1,
         "features_mapped": 18,
         "feature_implementation_edges": 471,
         "routes_linked_to_features": 287,
-        "tests_linked_to_features": 1235
+        "tests_linked_to_features": 1252
       },
-      "updated_at": "2026-12-09T06:47:42.170499+00:00"
+      "updated_at": "2026-12-15T09:31:12.765631+00:00"
     },
     "batch_6": {
       "status": "completed",
       "metrics": {
-        "git_commits_indexed": 156,
-        "tracked_files_with_git_history": 1077,
+        "git_commits_indexed": 165,
+        "tracked_files_with_git_history": 1109,
         "cochange_coupled_pairs": 98,
         "hidden_cochanges_without_direct_import": 62,
         "audit_findings_imported_total": 109,
@@ -97,23 +97,23 @@
         "verified_work_2026_11": 16,
         "remediation_2026_10": 18
       },
-      "updated_at": "2026-12-09T06:47:38.617205+00:00"
+      "updated_at": "2026-12-15T09:31:09.128927+00:00"
     },
     "batch_7": {
       "status": "completed",
       "metrics": {
-        "reachable": 2190,
-        "indirectly_reachable": 930,
-        "test_only": 2312,
+        "reachable": 2287,
+        "indirectly_reachable": 907,
+        "test_only": 2349,
         "potentially_orphaned": 15,
-        "coverage_records_total": 571,
+        "coverage_records_total": 585,
         "files_logic_reviewed_L3_plus": 224,
-        "files_awaiting_logic_review": 42,
+        "files_awaiting_logic_review": 56,
         "routes_tracked_for_auth_audit": 287,
         "features_tracked": 18,
-        "fts_documents": 6109
+        "fts_documents": 6220
       },
-      "updated_at": "2026-12-09T06:47:42.822745+00:00"
+      "updated_at": "2026-12-15T09:31:13.451668+00:00"
     },
     "batch_8": {
       "status": "completed",
@@ -121,7 +121,7 @@
         "markdown_atlases_generated": 19,
         "validation_checks_passed": "9/9"
       },
-      "updated_at": "2026-12-09T06:47:44.492245+00:00"
+      "updated_at": "2026-12-15T09:31:24.361356+00:00"
     }
   }
 }

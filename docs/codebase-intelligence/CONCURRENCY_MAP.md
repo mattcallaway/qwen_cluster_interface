@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.
@@ -9,7 +9,7 @@
 
 | Primitive Category | Count | Primary Contention / Lifecycle Risk |
 |---|---:|---|
-| `db_immediate_txn` | **210** | Query details via `query_index concurrency --kind db_immediate_txn` |
+| `db_immediate_txn` | **218** | Query details via `query_index concurrency --kind db_immediate_txn` |
 | `asyncio_task` | **79** | Query details via `query_index concurrency --kind asyncio_task` |
 | `thread_lock` | **37** | Query details via `query_index concurrency --kind thread_lock` |
 | `subprocess_job` | **24** | Query details via `query_index concurrency --kind subprocess_job` |
@@ -39,13 +39,13 @@
 | `vps_agent/bounded_process.py` | `vps_agent` | **8** | `thread_lock,subprocess_job,background_thread` |
 | `app/services/proposals.py` | `core_control_server` | **8** | `db_immediate_txn,asyncio_task` |
 | `app/routes/watches.py` | `standing_watch` | **8** | `asyncio_task` |
-| `app/services/orchestration/deliberate_loop.py` | `orchestration` | **7** | `db_immediate_txn` |
 | `app/routes/files.py` | `file_ingestion` | **7** | `asyncio_task` |
 | `vps_agent/executor.py` | `vps_agent` | **6** | `thread_lock,background_thread` |
 | `app/services/orchestration/planner.py` | `orchestration` | **6** | `db_immediate_txn` |
 | `app/services/metrics.py` | `projects_tasks_metrics` | **6** | `db_immediate_txn` |
 | `vps_agent/linux_sandbox.py` | `vps_agent` | **5** | `thread_lock,subprocess_job,background_thread` |
 | `app/services/orchestration/research_checkpoint.py` | `orchestration` | **5** | `db_immediate_txn` |
+| `app/services/orchestration/execution_handlers/repository_workflow.py` | `orchestration` | **5** | `db_immediate_txn` |
 
 ## 3. Background Threads, Worker Leases & Hardware Cancellation Sites
 

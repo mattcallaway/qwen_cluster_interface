@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -101,7 +101,7 @@
 | `env_var` | `QC_SESSION_EXPIRE_HOURS` | `app/config.py:30` | `72` | `optional` | 1 | 0 | Controls `verify_session_token` server-side token max-age (default 72h). |
 | `env_var` | `QC_STUDIO_ALLOWED_SANDBOX_HOSTS` | `app/services/orchestration/software_studio.py:817` | `` | `optional` | 1 | 3 | — |
 | `env_var` | `QC_TASK_TIMEOUT` | `vps_agent/config.py:43` | `600` | `optional` | 2 | 0 | — |
-| `env_var` | `QC_TEST_CONNECT_DELAY_MS` | `vps_agent/executor.py:203` | `0` | `optional` | 1 | 10 | — |
+| `env_var` | `QC_TEST_CONNECT_DELAY_MS` | `vps_agent/executor.py:203` | `0` | `optional` | 1 | 2 | — |
 | `env_var` | `QC_VERIFIER_HOLDOUT_ROOTS` | `app/services/orchestration/protected_repo_verifier.py:129` | `` | `optional` | 1 | 1 | — |
 | `env_var` | `QC_VERIFIER_OUTPUT_DIR` | `docs/verified-work/rehearsal/run_native_canary_json_io.py:41` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_VERIFIER_REHEARSAL_BATCH` | `docs/verified-work/rehearsal/run_laptop_verifier_tests.py:7` | `—` | `optional` | 3 | 0 | — |
@@ -123,7 +123,7 @@
 | `settings_field` | `settings.app_version` | `app/config.py:20` | `Field(default_factory=lambda: os.getenv('QC_APP_VERSION', __version__))` | `optional` | 3 | 2 | — |
 | `settings_field` | `settings.artifacts_dir` | `app/config.py:54` | `derived_from_data_dir:artifacts_dir` | `optional` | 4 | 1 | — |
 | `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 29 | 25 | — |
-| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 10 | 125 | — |
+| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 11 | 125 | — |
 | `settings_field` | `settings.environment` | `app/config.py:32` | `os.getenv('QC_ENV', 'development').lower()` | `optional` | 4 | 5 | — |
 | `settings_field` | `settings.evidence_dir` | `app/config.py:48` | `derived_from_data_dir:evidence_dir` | `optional` | 11 | 3 | — |
 | `settings_field` | `settings.host` | `app/config.py:21` | `os.getenv('QC_HOST', '127.0.0.1')` | `optional` | 4 | 2 | — |

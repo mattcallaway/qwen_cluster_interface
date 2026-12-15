@@ -1,13 +1,22 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `156cae5ac9ca` (`repair/cis-wave5-post-remediation-2026-12-08`) · Generated `2026-12-09T06:47:03.779772+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `156` Git commits across all `1077` tracked files.
+Indexes `165` Git commits across all `1109` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
 | Commit | Timestamp | Files | Tags | Subject |
 |---|---|---:|---|---|
+| `607018c` | `2026-12-15T01:30:15` | 14 | `orchestration` | Phase 7: finalize coordinator decomposition, worker prompt compaction, and validation docs |
+| `eb7357f` | `2026-12-15T00:15:03` | 9 | `feature_addition`, `orchestration`, `tests` | feat,perf(deliberation): integrate verified procedure reuse, validated model action selection, dynamic unfamil |
+| `2de42c1` | `2026-12-15T00:07:16` | 13 | `orchestration`, `refactor`, `tests` | refactor(deliberation): decompose deliberate_loop into focused modules with 394-line coordinator and full faca |
+| `45b20e9` | `2026-12-14T23:57:15` | 3 | `orchestration`, `tests` | fix(deliberation): token-bounded domain resolution, scoped contract rebinding, and proposal vs tool-invocation |
+| `1e83f99` | `2026-12-14T23:49:46` | 10 | `orchestration`, `tests` | fix(deliberation): strict partial-progress completion policy, exact Decimal memo verification, financial schem |
+| `e39cb79` | `2026-12-14T23:40:02` | 5 | `orchestration`, `route_surface`, `tests` | fix(deliberation): immutable domain-input revisions, epistemic eligibility partitioning, and research verifica |
+| `78fe782` | `2026-12-14T23:30:59` | 2 | `orchestration`, `refactor` | refactor(deliberation): apply behavior-preserving cleanup.patch and extract deliberate_benchmarks |
+| `248dffc` | `2026-12-14T23:29:00` | 13 | `tests` | docs,test(deliberation): establish Phase 0/1 baseline docs, unified issue register, and red/green characteriza |
+| `9f3baa4` | `2026-12-08T22:48:11` | 40 | — | chore(workspace,cis): archive 776 historical untracked files locally and refresh CIS index |
 | `156cae5` | `2026-12-08T22:40:45` | 35 | `orchestration`, `route_surface`, `tests`, `vps_worker_agent` | test(baseline): modernize 66 legacy pre-CIS tests and fix uncovered orchestration/research edges |
 | `0e4de8f` | `2026-12-08T20:58:03` | 33 | — | chore(cis): refresh codebase intelligence index after post-Wave-4 full-suite regression verification |
 | `7602cbc` | `2026-12-08T20:55:44` | 7 | `orchestration`, `tests` | fix(tests): eliminate all 11 post-Wave-4 full-suite regressions and ui_states DB lock leak |
@@ -29,15 +38,6 @@ Indexes `156` Git commits across all `1077` tracked files.
 | `ce111ac` | `2026-12-08T06:08:32` | 72 | `audit_or_remediation` | docs(audit): complete CIS-driven deep code audit (CIS-AUD-0001..0040) and update CIS coverage ledger |
 | `33e96f7` | `2026-12-08T04:39:43` | 67 | `feature_addition` | feat(cis): build persistent Codebase Intelligence System, SQLite/JSONL query engine, incremental indexer, and  |
 | `22e7f8f` | `2026-12-08T04:10:22` | 7 | `audit_or_remediation` | docs(audit): record Batch 1 repair verification results and remaining repair roadmap |
-| `72bd6c6` | `2026-12-08T03:34:57` | 3 | `audit_or_remediation`, `tests` | fix(ui): HTML-escape values interpolated into innerHTML in chat context preview and observatory; no inline JS  |
-| `d499e31` | `2026-12-08T03:33:27` | 2 | `audit_or_remediation`, `orchestration`, `tests` | fix(watch): parse feeds with defusedxml; DOCTYPE/entities rejected anywhere in the document (RT-D5 / AUD-0015) |
-| `92796b6` | `2026-12-08T03:32:25` | 3 | `audit_or_remediation`, `orchestration`, `route_surface`, `tests` | fix(files): /work/create reports upload failures and rolls back ingested files; scope FTS ranking to requested |
-| `a58fa40` | `2026-12-08T03:28:25` | 3 | `audit_or_remediation`, `tests` | fix(metrics): path-form evidence refs no longer raise NameError and are never treated as verified (RT-B1 / AUD |
-| `eb918b2` | `2026-12-08T03:28:24` | 4 | `audit_or_remediation`, `dependency_change`, `tests` | test: skip torch-dependent modules when ML stack is absent; register pytest markers (RT-F1 / AUD-0003) |
-| `da432b9` | `2026-12-08T03:24:24` | 57 | `audit_or_remediation` | docs(audit): add 2026-12-08 codebase health audit (35 findings, 29 repair tasks) |
-| `05ad988` | `2026-12-08T02:25:08` | 19 | `auth_or_security`, `dependency_change`, `feature_addition`, `orchestration`, `route_surface`, `schema_migration`, `tests` | feat(files): add multi-format file upload, structured reader, comparison & working-memory integration (Increme |
-| `f82f51b` | `2026-12-08T02:00:42` | 14 | `feature_addition`, `gpu_or_distributed_inference`, `orchestration`, `route_surface`, `tests` | feat(gpu-worker): add Phase 4 first-party CUDA qc_gpu_worker with 16-token Radix KV reuse, JSON-schema decodin |
-| `80fda93` | `2026-12-08T01:37:45` | 4 | `orchestration`, `tests` | fix(software-studio): resolve operator SSH key under LocalSystem and serialize concurrent qwen-laptop sandbox  |
 
 ## 2. Top 25 Highest-Churn Tracked Files
 
@@ -47,27 +47,27 @@ Indexes `156` Git commits across all `1077` tracked files.
 | `app/migrations.py` | `core_control_server` | **24** | `05ad988` |
 | `docs/verified-work/ACCEPTANCE_MATRIX.md` | `audit_and_docs` | **23** | `1d8a07f` |
 | `docs/verified-work/TECHMAP.md` | `audit_and_docs` | **22** | `85358c8` |
+| `app/services/orchestration/deliberate_loop.py` | `orchestration` | **20** | `607018c` |
 | `app/services/worker.py` | `worker_leases` | **18** | `7602cbc` |
 | `app/services/inference.py` | `inference_routing` | **17** | `6198390` |
 | `app/services/orchestration/engine.py` | `orchestration` | **17** | `156cae5` |
 | `app/main.py` | `core_control_server` | **16** | `05ad988` |
+| `app/routes/chat.py` | `inference_routing` | **16** | `e39cb79` |
 | `vps_agent/agent.py` | `vps_agent` | **16** | `156cae5` |
 | `vps_agent/executor.py` | `vps_agent` | **16** | `314cfae` |
-| `app/routes/chat.py` | `inference_routing` | **15** | `156cae5` |
 | `README.md` | `audit_and_docs` | **14** | `a74a35a` |
-| `app/services/orchestration/deliberate_loop.py` | `orchestration` | **13** | `156cae5` |
 | `TECHMAP.md` | `audit_and_docs` | **12** | `a74a35a` |
+| `app/services/orchestration/work_mode.py` | `work_mode` | **12** | `1e83f99` |
 | `app/templates/projects/detail.html` | `projects_tasks_metrics` | **12** | `37034f9` |
 | `app/routes/worker.py` | `worker_leases` | **11** | `8e15335` |
-| `app/services/orchestration/work_mode.py` | `work_mode` | **11** | `d68d7ba` |
 | `app/services/paged_kv/manager.py` | `paged_kv` | **11** | `f0f51b5` |
 | `app/templates/base.html` | `web_ui` | **11** | `37034f9` |
 | `docs/verified-work/INCREMENT_17_REPAIR_AND_EVALUATION_REPORT.md` | `audit_and_docs` | **11** | `0706804` |
 | `app/services/context_packet.py` | `knowledge_memory` | **10** | `7602cbc` |
 | `app/services/orchestration/planner.py` | `orchestration` | **10** | `37034f9` |
+| `app/services/orchestration/tool_catalogue.py` | `orchestration` | **10** | `1e83f99` |
+| `app/services/orchestration/working_memory.py` | `orchestration` | **10** | `eb7357f` |
 | `docs/verified-work/RELEASE_PR_INCREMENT17.md` | `audit_and_docs` | **10** | `0706804` |
-| `tests/test_migrations.py` | `tests` | **10** | `a593e59` |
-| `app/routes/knowledge.py` | `knowledge_memory` | **9** | `37034f9` |
 
 ## 3. Historical Co-Change Coupled File Pairs (Top 30)
 
@@ -77,31 +77,31 @@ Indexes `156` Git commits across all `1077` tracked files.
 |---|---|---:|---:|---|
 | `app/services/worker.py` | `vps_agent/agent.py` | **9** | 0.500 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `tests/test_migrations.py` | **9** | 0.409 | Yes |
+| `app/services/orchestration/compositional_dag.py` | `app/services/orchestration/work_mode.py` | **8** | 0.727 | Yes |
 | `app/routes/projects.py` | `app/templates/projects/detail.html` | **8** | 0.727 | **No (Hidden Coupling)** |
 | `app/main.py` | `app/templates/base.html` | **8** | 0.571 | **No (Hidden Coupling)** |
 | `tests/test_vps_agent.py` | `vps_agent/executor.py` | **8** | 0.533 | Yes |
 | `app/routes/worker.py` | `app/services/worker.py` | **8** | 0.500 | Yes |
 | `app/main.py` | `app/migrations.py` | **8** | 0.308 | **No (Hidden Coupling)** |
-| `app/migrations.py` | `app/services/orchestration/deliberate_loop.py` | **8** | 0.308 | **No (Hidden Coupling)** |
-| `app/services/orchestration/compositional_dag.py` | `app/services/orchestration/work_mode.py` | **7** | 0.700 | Yes |
+| `app/migrations.py` | `app/services/orchestration/deliberate_loop.py` | **8** | 0.242 | **No (Hidden Coupling)** |
 | `app/services/paged_kv/manager.py` | `app/services/paged_kv/store.py` | **7** | 0.636 | Yes |
 | `app/routes/worker.py` | `vps_agent/agent.py` | **7** | 0.500 | **No (Hidden Coupling)** |
 | `vps_agent/agent.py` | `vps_agent/executor.py` | **7** | 0.350 | Yes |
+| `app/services/orchestration/deliberate_loop.py` | `app/services/orchestration/tool_catalogue.py` | **7** | 0.333 | Yes |
 | `app/services/worker.py` | `vps_agent/executor.py` | **7** | 0.304 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/routes/projects.py` | **7** | 0.292 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/templates/base.html` | **7** | 0.280 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/templates/projects/detail.html` | **7** | 0.280 | **No (Hidden Coupling)** |
 | `app/services/paged_kv/hasher.py` | `app/services/paged_kv/manager.py` | **6** | 0.545 | Yes |
+| `app/services/orchestration/deliberate_loop.py` | `app/services/orchestration/working_memory.py` | **6** | 0.273 | Yes |
 | `app/migrations.py` | `vps_agent/executor.py` | **6** | 0.194 | **No (Hidden Coupling)** |
 | `app/services/orchestration/planner.py` | `app/services/orchestration/task_graph.py` | **5** | 0.714 | Yes |
 | `app/services/paged_kv/hasher.py` | `app/services/paged_kv/store.py` | **5** | 0.625 | **No (Hidden Coupling)** |
-| `app/services/orchestration/compositional_dag.py` | `app/templates/base.html` | **5** | 0.417 | **No (Hidden Coupling)** |
+| `app/services/orchestration/compositional_dag.py` | `app/templates/base.html` | **5** | 0.385 | **No (Hidden Coupling)** |
 | `app/services/orchestration/engine.py` | `app/services/orchestration/planner.py` | **5** | 0.385 | Yes |
 | `app/services/orchestration/engine.py` | `app/services/orchestration/task_graph.py` | **5** | 0.385 | Yes |
-| `app/services/orchestration/deliberate_loop.py` | `app/services/orchestration/tool_catalogue.py` | **5** | 0.357 | Yes |
-| `app/services/orchestration/work_mode.py` | `app/templates/base.html` | **5** | 0.333 | **No (Hidden Coupling)** |
 | `vps_agent/agent.py` | `vps_agent/config.py` | **5** | 0.333 | Yes |
-| `app/services/orchestration/deliberate_loop.py` | `app/services/orchestration/working_memory.py` | **5** | 0.333 | Yes |
+| `app/services/orchestration/work_mode.py` | `app/templates/base.html` | **5** | 0.312 | **No (Hidden Coupling)** |
 | `app/services/inference.py` | `app/services/paged_kv/manager.py` | **5** | 0.263 | **No (Hidden Coupling)** |
+| `app/services/orchestration/compositional_dag.py` | `app/services/orchestration/deliberate_loop.py` | **5** | 0.227 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `app/services/orchestration/context_manager.py` | **5** | 0.227 | **No (Hidden Coupling)** |
-| `app/migrations.py` | `vps_agent/agent.py` | **5** | 0.172 | **No (Hidden Coupling)** |
