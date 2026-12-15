@@ -66,20 +66,163 @@ def finalize_tool_selection_stats(
     return tool_selection_stats
 
 
-def select_next_runnable_contract(
+def score_eligible_contract(
+    tc: Dict[str, Any],
+    all_contracts: List[Dict[str, Any]],
+    domain_inputs: Optional[Dict[str, Any]] = None,
+) -> int:
+    """Deterministic evidence-readiness & DAG fan-out score for choosing among multiple runnable contracts."""
+    score = 0
+    inputs = domain_inputs or {}
+    raw_args = tc.get("validated_arguments") if isinstance(tc.get("validated_arguments"), dict) else {}
+    tool_id = str(tc.get("selected_tool") or "")
+
+    # 1. Evidence readiness bonus/penalty
+    if tool_id in ("resolve_quote_revisions", "compare_options_against_constraints"):
+        score += 10 if (raw_args.get("quotes") or raw_args.get("options") or inputs.get("quotes")) else -10
+    elif tool_id == "decimal_calculate_and_reconcile":
+        score += 10 if isinstance(raw_args.get("payload") or raw_args.get("ledger") or inputs.get("financial_ledger"), dict) else -10
+    elif tool_id == "analyze_structured_dataset":
+        score += 10 if isinstance(raw_args.get("rows") or inputs.get("dataset_rows"), list) else -10
+    elif tool_id == "verify_web_application_behavior":
+        has_html = bool(raw_args.get("html_content") or (inputs.get("web_app_bundle") or {}).get("html_content"))
+        score += 10 if has_html else -10
+    elif tool_id in ("inspect_repository_workspace", "apply_and_verify_repository_patch"):
+        score += 10 if (raw_args.get("workspace_path") or inputs.get("workspace_path")) else -10
+
+    # 2. Downstream fan-out bonus (unblock dependent contracts first)
+    tkey = tc.get("task_key")
+    dependents = sum(1 for other in all_contracts if tkey in (other.get("depends_on_task_keys") or []))
+    score += 2 * dependents
+
+    # 3. Prior failed attempts penalty when parallel runnable branches exist
+    attempts = int(tc.get("attempts_used") or tc.get("attempt_count") or 0)
+    score -= 3 * attempts
+    return score
+
+
+def list_eligible_runnable_contracts(
     all_list: List[Dict[str, Any]],
-) -> Tuple[Optional[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
-    """Select the first runnable (`pending`, `ready`, `stale`) task contract whose upstream dependencies are `verified`."""
+    domain_inputs: Optional[Dict[str, Any]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Return all runnable (`pending`, `ready`, `stale`) contracts with verified dependencies, ordered by readiness score."""
     contracts = {tc["task_key"]: tc for tc in all_list}
-    for tc in all_list:
+    eligible: List[Tuple[int, int, Dict[str, Any]]] = []
+    for idx, tc in enumerate(all_list):
         if tc["status"] in ("pending", "ready", "stale"):
             deps_ok = all(
                 contracts.get(dep, {}).get("status") == "verified"
                 for dep in (tc.get("depends_on_task_keys") or [])
             )
             if deps_ok:
-                return tc, contracts
+                sc = score_eligible_contract(tc, all_list, domain_inputs=domain_inputs)
+                eligible.append((sc, -idx, tc))
+    eligible.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in eligible], contracts
+
+
+def select_next_runnable_contract(
+    all_list: List[Dict[str, Any]],
+    *,
+    domain_inputs: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Select the highest-readiness runnable task contract whose upstream dependencies are `verified`."""
+    eligible, contracts = list_eligible_runnable_contracts(all_list, domain_inputs=domain_inputs)
+    if eligible:
+        return eligible[0], contracts
     return None, contracts
+
+
+def propose_validated_dynamic_contracts(
+    project_id: str,
+    *,
+    raw_plan_json: str,
+    run_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Validate and register a model-proposed dynamic contract DAG for unfamiliar or combined tasks (DELIB-012).
+
+    Enforces:
+    1. Valid JSON object/array with 1..8 bounded task contracts.
+    2. Every `selected_tool` exists in `GLOBAL_TOOL_CATALOGUE`.
+    3. Every `verifier_id` exists in `REGISTERED_CONTROLLER_VERIFIERS`.
+    4. Acyclic `depends_on_task_keys` graph (`task_graph.detect_cycle`).
+    5. Zero authority-escalation keys (`FORBIDDEN_PROPOSAL_AUTHORITY_KEYS`).
+    """
+    import json
+    import re
+    from app.services.orchestration import task_graph
+    from app.services.orchestration.action_validation import FORBIDDEN_PROPOSAL_AUTHORITY_KEYS
+    from app.services.orchestration.repair_policy import strip_private_chain_of_thought
+    from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
+
+    cleaned = strip_private_chain_of_thought(raw_plan_json)
+    fence_m = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.I)
+    if fence_m:
+        cleaned = fence_m.group(1).strip()
+
+    try:
+        parsed = json.loads(cleaned)
+    except ValueError as exc:
+        return {"valid": False, "error_class": "malformed_dynamic_plan_json", "reason": str(exc)}
+
+    nodes = parsed.get("contracts") if isinstance(parsed, dict) else parsed
+    if not isinstance(nodes, list) or not (1 <= len(nodes) <= 8):
+        return {
+            "valid": False,
+            "error_class": "invalid_dynamic_plan_shape",
+            "reason": "Dynamic contract plan must contain 1 to 8 contract objects.",
+        }
+
+    sanitized_specs: List[Dict[str, Any]] = []
+    deps_map: Dict[str, List[str]] = {}
+    for idx, item in enumerate(nodes):
+        if not isinstance(item, dict):
+            return {"valid": False, "error_class": "invalid_contract_item", "reason": f"Entry {idx} is not an object."}
+        forbidden = sorted(set(item.keys()) & FORBIDDEN_PROPOSAL_AUTHORITY_KEYS)
+        if forbidden:
+            return {
+                "valid": False,
+                "error_class": "authority_escalation_rejected",
+                "reason": f"Dynamic contract contains forbidden authority keys: {forbidden}",
+            }
+        tkey = str(item.get("task_key") or "").strip()
+        if not task_graph.KEY_RE.match(tkey) or tkey in deps_map:
+            return {"valid": False, "error_class": "invalid_or_duplicate_task_key", "reason": f"Invalid task_key '{tkey}'."}
+        tool_id = str(item.get("selected_tool") or "").strip()
+        if tool_catalogue.GLOBAL_TOOL_CATALOGUE.get_tool(tool_id) is None:
+            return {"valid": False, "error_class": "unregistered_tool", "reason": f"Unregistered tool '{tool_id}'."}
+        ver_id = str(item.get("verifier_id") or "").strip()
+        if ver_id not in REGISTERED_CONTROLLER_VERIFIERS:
+            return {"valid": False, "error_class": "unregistered_verifier", "reason": f"Unregistered verifier '{ver_id}'."}
+        deps = [str(d).strip() for d in (item.get("depends_on_task_keys") or []) if str(d).strip()]
+        deps_map[tkey] = deps
+        val_args = dict(item.get("validated_arguments") or {})
+        val_args["action_origin"] = "model_proposal"
+        sanitized_specs.append({
+            "task_key": tkey,
+            "purpose": str(item.get("purpose") or tkey)[:400],
+            "expected_output": str(item.get("expected_output") or f"{tkey}.json")[:140],
+            "depends_on_task_keys": deps,
+            "selected_tool": tool_id,
+            "validated_arguments": val_args,
+            "verifier_id": ver_id,
+            "action_origin": "model_proposal",
+        })
+
+    for tkey, deps in deps_map.items():
+        for dep in deps:
+            if dep not in deps_map:
+                return {"valid": False, "error_class": "unknown_dependency", "reason": f"'{tkey}' depends on unknown '{dep}'."}
+    cycle = task_graph.detect_cycle(deps_map)
+    if cycle:
+        return {"valid": False, "error_class": "cyclic_contract_dag", "reason": f"Cycle detected: {cycle}"}
+
+    registered = ensure_deliberate_task_contracts(
+        project_id,
+        run_id=run_id,
+        explicit_contracts=sanitized_specs,
+    )
+    return {"valid": True, "contracts": registered}
 
 
 def _register_domain_stage_contracts(

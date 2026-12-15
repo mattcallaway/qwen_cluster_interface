@@ -15,6 +15,7 @@ from app.services.orchestration.common import jdump, now_iso
 from app.services.orchestration.completion_policy import evaluate_recommendation_memo_grounding
 from app.services.orchestration.evidence_context import load_active_domain_inputs
 from app.services.orchestration.execution_handlers import ExecutionStepContext
+from app.services.orchestration.procedure_learning import record_procedure_outcome
 from app.services.orchestration.repair_policy import (
     build_sanitized_repair_feedback,
     strip_private_chain_of_thought,
@@ -352,6 +353,19 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 run_id=ctx.run_id,
                 task_key=ctx.tkey,
                 qualifiers={"repair_plan": r_plan, "lease_id": lease_used},
+            )
+
+        if not ai_memo and ctx.repair_events:
+            last_rep_s = ctx.repair_events[-1]
+            record_procedure_outcome(
+                task_category="supplier_option_evaluation",
+                procedure_key=f"supplier_option_evaluation:failed:rev{ctx.ledger.revision_number}",
+                outcome_status="repair_exhausted",
+                procedure_summary="Exhausted live supplier memo synthesis attempts.",
+                failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
+                project_id=ctx.project_id,
+                model_id=ctx.preferred_model,
+                evidence_run_id=ctx.run_id,
             )
 
     if not ai_memo and not ctx.use_live_worker:

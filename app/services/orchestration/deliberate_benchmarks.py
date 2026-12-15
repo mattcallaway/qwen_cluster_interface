@@ -91,7 +91,17 @@ def evaluate_next_action_appropriateness(
         elif not state_context.get("constraints_evaluated"):
             expected_actions = ["compare_options_against_constraints"]
         else:
-            expected_actions = ["worker_model_inference"]
+            expected_actions = ["worker_model_inference", "create_or_revise_artifact"]
+    elif state_context.get("domain") == "structured_data_analysis":
+        expected_actions = ["analyze_structured_dataset"]
+    elif state_context.get("domain") == "financial_reconciliation":
+        expected_actions = ["decimal_calculate_and_reconcile"]
+    elif state_context.get("domain") == "research_synthesis":
+        expected_actions = ["search_and_retrieve_sources"]
+    elif state_context.get("domain") == "web_app_verification":
+        expected_actions = ["verify_web_application_behavior"]
+    elif isinstance(state_context.get("expected_contract_tools"), list):
+        expected_actions = [str(t) for t in state_context["expected_contract_tools"] if str(t)]
 
     if not expected_actions:
         appropriateness: Any = "unmeasured"

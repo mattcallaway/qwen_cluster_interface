@@ -17,13 +17,17 @@ def ensure_budget(conn, run_id: str) -> None:
 
 
 def get_budget(run_id: str) -> Dict[str, Any]:
-    with db_transaction() as c:
-        ensure_budget(c, run_id)
     conn = get_db_connection()
     try:
-        return dict(conn.execute("SELECT * FROM resource_budgets WHERE run_id = ?", (run_id,)).fetchone())
+        row = conn.execute("SELECT * FROM resource_budgets WHERE run_id = ?", (run_id,)).fetchone()
+        if row is not None:
+            return dict(row)
     finally:
         conn.close()
+    with db_transaction() as c:
+        ensure_budget(c, run_id)
+        created = c.execute("SELECT * FROM resource_budgets WHERE run_id = ?", (run_id,)).fetchone()
+        return dict(created)
 
 
 def set_limits(run_id: str, limits: Dict[str, Any]) -> Dict[str, Any]:

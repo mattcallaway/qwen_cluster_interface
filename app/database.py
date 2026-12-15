@@ -1,6 +1,7 @@
 import sqlite3
 import json
 import logging
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,14 +10,89 @@ from app.config import settings
 
 logger = logging.getLogger("qwen_collective.db")
 
-def get_db_connection(timeout: float = 30.0) -> sqlite3.Connection:
-    """Return a configured SQLite connection with row factories and foreign keys enabled."""
-    conn = sqlite3.connect(settings.db_path, timeout=timeout)
+_WAL_INITIALIZED_PATHS: set[str] = set()
+_SESSION_TLS = threading.local()
+
+
+class _ScopedConnectionProxy:
+    """Thin proxy over a scoped `sqlite3.Connection` whose `.close()` releases borrow state without closing OS handles."""
+
+    def __init__(self, real_conn: sqlite3.Connection, release_cb) -> None:
+        self._real = real_conn
+        self._release_cb = release_cb
+        self._released = False
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def close(self) -> None:
+        if not self._released:
+            self._released = True
+            self._release_cb()
+
+
+def _open_raw_connection(db_target: str, timeout: float = 30.0) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_target, timeout=timeout)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode = WAL;")
+    if db_target not in _WAL_INITIALIZED_PATHS:
+        conn.execute("PRAGMA journal_mode = WAL;")
+        if db_target != ":memory:":
+            _WAL_INITIALIZED_PATHS.add(db_target)
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA busy_timeout = 30000;")
     return conn
+
+
+@contextmanager
+def db_session_scope(timeout: float = 30.0) -> Iterator[None]:
+    """Reuse a single thread-local SQLite connection across sequential coordinator operations (DELIB-014).
+
+    Nested calls while the scoped connection is already borrowed or `in_transaction` transparently open
+    an independent connection, and the underlying OS handle is always closed on scope exit.
+    """
+    db_target = str(settings.db_path)
+    existing = getattr(_SESSION_TLS, "scope", None)
+    if existing is not None and existing["db_target"] == db_target:
+        yield
+        return
+
+    real_conn = _open_raw_connection(db_target, timeout=timeout)
+    state = {"db_target": db_target, "conn": real_conn, "borrowed": False}
+    _SESSION_TLS.scope = state
+    try:
+        yield
+    finally:
+        _SESSION_TLS.scope = existing
+        try:
+            if real_conn.in_transaction:
+                real_conn.rollback()
+        except Exception:
+            pass
+        real_conn.close()
+
+
+def get_db_connection(timeout: float = 30.0) -> sqlite3.Connection:
+    """Return a configured SQLite connection with row factories and foreign keys enabled."""
+    db_target = str(settings.db_path)
+    scope = getattr(_SESSION_TLS, "scope", None)
+    if (
+        scope is not None
+        and scope["db_target"] == db_target
+        and not scope["borrowed"]
+        and not scope["conn"].in_transaction
+    ):
+        scope["borrowed"] = True
+
+        def _release() -> None:
+            try:
+                if scope["conn"].in_transaction:
+                    scope["conn"].rollback()
+            finally:
+                scope["borrowed"] = False
+
+        return _ScopedConnectionProxy(scope["conn"], _release)  # type: ignore[return-value]
+
+    return _open_raw_connection(db_target, timeout=timeout)
 
 
 @contextmanager

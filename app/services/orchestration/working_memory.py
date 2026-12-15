@@ -384,9 +384,20 @@ class WorkingSetCache:
         *,
         reproducible: bool = True,
         pinned: bool = False,
+        live_revision_check_fn: Optional[Callable[[], int]] = None,
     ) -> Dict[str, Any]:
         """Return cached payload if its revision matches live DB revision; otherwise refresh before use."""
         key = (project_id, record_type, record_id)
+        if live_revision_check_fn is not None:
+            with self._lock:
+                existing_fast = self._entries.get(key)
+            if existing_fast is not None:
+                fast_rev = int(live_revision_check_fn())
+                with self._lock:
+                    existing_now = self._entries.get(key)
+                    if existing_now is not None and existing_now.revision == fast_rev:
+                        existing_now.last_accessed = time.monotonic()
+                        return dict(existing_now.payload)
         live_rev, live_payload = live_revision_fn()
         with self._lock:
             existing = self._entries.get(key)
@@ -1251,6 +1262,17 @@ def assemble_scoped_work_packet(
     """
     ws_cache = cache or GLOBAL_WORKING_SET_CACHE
 
+    def _check_live_ledger_rev() -> int:
+        c = get_db_connection()
+        try:
+            r = c.execute(
+                "SELECT COALESCE(MAX(revision_number), 1) AS rev FROM project_requirement_revisions WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+            return int(r["rev"] or 1)
+        finally:
+            c.close()
+
     def _load_live_ledger() -> Tuple[int, Dict[str, Any]]:
         led = intake_mod.load_durable_requirement_ledger(project_id)
         return led.revision_number, {
@@ -1260,9 +1282,16 @@ def assemble_scoped_work_packet(
         }
 
     ledger_dict = ws_cache.get_fresh(
-        project_id, "requirement_ledger", "active", _load_live_ledger, reproducible=True, pinned=True,
+        project_id,
+        "requirement_ledger",
+        "active",
+        _load_live_ledger,
+        reproducible=True,
+        pinned=True,
+        live_revision_check_fn=_check_live_ledger_rev,
     )
-    contract = get_task_contract(project_id, task_key)
+    all_contracts = {tc["task_key"]: tc for tc in list_task_contracts(project_id)}
+    contract = all_contracts.get(task_key)
     if not contract:
         raise WorkingMemoryError(f"Task contract '{task_key}' not found in project '{project_id}'.")
 
@@ -1297,7 +1326,6 @@ def assemble_scoped_work_packet(
     remaining_for_evidence = usable_prompt_chars - len(pinned_json)
 
     # Gather upstream dependency outputs and relevant epistemic observations within remaining budget
-    all_contracts = {tc["task_key"]: tc for tc in list_task_contracts(project_id)}
     upstream_outputs: List[Dict[str, Any]] = []
     for dep_key in contract["depends_on_task_keys"]:
         dep_tc = all_contracts.get(dep_key)

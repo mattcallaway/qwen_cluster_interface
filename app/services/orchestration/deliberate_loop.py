@@ -20,10 +20,11 @@ Focused responsibilities are factored into dedicated modules:
 from __future__ import annotations
 
 import copy
+import json
 import logging
 from typing import Any, Callable, Dict, List, Optional
 
-from app.database import db_transaction
+from app.database import db_session_scope, db_transaction, get_db_connection
 from app.services.orchestration import (
     context_manager,
     intake as intake_mod,
@@ -86,7 +87,10 @@ from app.services.orchestration.repair_policy import (
 from app.services.orchestration.task_selection import (
     ensure_deliberate_task_contracts,
     finalize_tool_selection_stats,
+    list_eligible_runnable_contracts,
     make_empty_tool_selection_stats,
+    propose_validated_dynamic_contracts,
+    score_eligible_contract,
     select_next_runnable_contract,
 )
 from app.services.orchestration.verifiers import (
@@ -167,8 +171,48 @@ def advance_deliberate_project(
     worker_poll_step: Optional[Callable[[str, str], None]] = None,
     simulate_first_attempt_defect: bool = False,
     injected_first_attempt_candidate: Optional[str] = None,
+    enable_adaptive_planning: bool = False,
+    enable_model_action_selection: bool = False,
 ) -> Dict[str, Any]:
     """Central coordinator for durable project deliberation across any persisted `project_task_contracts` DAG."""
+    with db_session_scope():
+        return _advance_deliberate_project_scoped(
+            project_id,
+            run_id=run_id,
+            actor=actor,
+            max_steps=max_steps,
+            use_live_worker=use_live_worker,
+            preferred_model=preferred_model,
+            quotes_data=quotes_data,
+            workspace_path=workspace_path,
+            holdout_test_dir=holdout_test_dir,
+            as_of_date=as_of_date,
+            worker_poll_step=worker_poll_step,
+            simulate_first_attempt_defect=simulate_first_attempt_defect,
+            injected_first_attempt_candidate=injected_first_attempt_candidate,
+            enable_adaptive_planning=enable_adaptive_planning,
+            enable_model_action_selection=enable_model_action_selection,
+        )
+
+
+def _advance_deliberate_project_scoped(
+    project_id: str,
+    *,
+    run_id: Optional[str] = None,
+    actor: str = "operator",
+    max_steps: int = 5,
+    use_live_worker: bool = True,
+    preferred_model: str = "qwen2.5:3b",
+    quotes_data: Optional[List[Dict[str, Any]]] = None,
+    workspace_path: Optional[str] = None,
+    holdout_test_dir: Optional[str] = None,
+    as_of_date: str = "2026-11-04",
+    worker_poll_step: Optional[Callable[[str, str], None]] = None,
+    simulate_first_attempt_defect: bool = False,
+    injected_first_attempt_candidate: Optional[str] = None,
+    enable_adaptive_planning: bool = False,
+    enable_model_action_selection: bool = False,
+) -> Dict[str, Any]:
     from app.services.orchestration import working_memory as wm
 
     empty_stats = make_empty_tool_selection_stats()
@@ -221,6 +265,39 @@ def advance_deliberate_project(
     domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
     existing_contracts = wm.list_task_contracts(project_id)
 
+    if domain == "awaiting_clarification" and not existing_contracts and enable_adaptive_planning and use_live_worker:
+        allowed_tools = [t["tool_id"] for t in tool_catalogue.GLOBAL_TOOL_CATALOGUE.list_tools()]
+        allowed_verifiers = sorted(k for k in REGISTERED_CONTROLLER_VERIFIERS.keys() if not k.startswith("verifier:work_"))
+        plan_prompt = context_manager.build_inference_prompt(
+            instruction=(
+                "Propose a bounded JSON array of 1 to 4 task contracts (`task_key`, `purpose`, `expected_output`, "
+                "`depends_on_task_keys`, `selected_tool`, `validated_arguments`, `verifier_id`) to satisfy the user's objective "
+                "using ONLY the registered tools and verifiers in `<evidence_data>`."
+            ),
+            inputs={"registered_tools": allowed_tools, "registered_verifiers": allowed_verifiers},
+            user_constraints=[it.statement for it in ledger.items if it.status == "active"],
+        )
+        inf_plan = execute_native_worker_inference(
+            project_id=project_id,
+            run_id=eff_run_id,
+            orch_task_id=None,
+            purpose="planning",
+            prompt=plan_prompt,
+            role="planning",
+            preferred_model=preferred_model,
+            max_tokens=512,
+            worker_poll_step=worker_poll_step,
+        )
+        if inf_plan.get("status") == "completed" and inf_plan.get("response"):
+            dyn_res = propose_validated_dynamic_contracts(
+                project_id,
+                raw_plan_json=str(inf_plan["response"]),
+                run_id=eff_run_id,
+            )
+            if dyn_res.get("valid"):
+                existing_contracts = dyn_res["contracts"]
+                domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
+
     if domain == "awaiting_clarification" and not existing_contracts:
         gap_msg: Optional[str] = "Request domain or concrete task deliverables are underspecified; please clarify your target workflow or attach structured source inputs."
     elif ("supplier_option_evaluation" in (component_domains or [domain])) and not domain_inputs["quotes"]:
@@ -255,10 +332,23 @@ def advance_deliberate_project(
 
     ensure_deliberate_task_contracts(project_id, run_id=eff_run_id)
 
+    # Retrieve non-revoked verified procedures for provenance & model-preference guidance (DELIB-012)
+    reused_procedures: List[Dict[str, Any]] = []
+    seen_proc_ids: set[str] = set()
+    for p_dom in dict.fromkeys([domain, *(component_domains or [])]):
+        for proc in query_verified_procedures(p_dom):
+            pid_str = str(proc["id"])
+            if pid_str not in seen_proc_ids:
+                seen_proc_ids.add(pid_str)
+                reused_procedures.append(proc)
+    reused_procedure_ids = [str(p["id"]) for p in reused_procedures]
+
     steps_executed: List[Dict[str, Any]] = []
     native_leases: List[str] = []
     repair_events: List[Dict[str, Any]] = []
     decision_summaries: List[str] = []
+    if reused_procedure_ids:
+        decision_summaries.append(f"[procedure_reuse | domain={domain}] Reused verified procedure(s): {', '.join(reused_procedure_ids[:3])}")
     tool_selection_stats: Dict[str, Any] = copy.deepcopy(empty_stats)
     previous_action_signatures: Dict[str, int] = {}
     prior_mem_state = context_manager.get_project_memory_state(project_id) or {}
@@ -267,7 +357,7 @@ def advance_deliberate_project(
             sig_k = str(fa["action_signature"])
             previous_action_signatures[sig_k] = max(previous_action_signatures.get(sig_k, 0), int(fa.get("attempt_count") or 1))
 
-    for _ in range(max(1, int(max_steps))):
+    for step_idx in range(max(1, int(max_steps))):
         if wm.is_project_dispatch_stopped(project_id):
             break
 
@@ -294,10 +384,77 @@ def advance_deliberate_project(
                 })
                 break
 
-        ledger = intake_mod.load_durable_requirement_ledger(project_id)
-        next_tc, contracts = select_next_runnable_contract(wm.list_task_contracts(project_id))
+        if step_idx > 0:
+            c_rev = get_db_connection()
+            try:
+                live_rev_row = c_rev.execute(
+                    "SELECT COALESCE(MAX(revision_number), 1) AS rev FROM project_requirement_revisions WHERE project_id = ?",
+                    (project_id,),
+                ).fetchone()
+                live_rev = int(live_rev_row["rev"] or 1)
+            finally:
+                c_rev.close()
+            if live_rev != int(ledger.revision_number):
+                ledger = intake_mod.load_durable_requirement_ledger(project_id)
+
+        eligible_tcs, contracts = list_eligible_runnable_contracts(
+            wm.list_task_contracts(project_id),
+            domain_inputs=domain_inputs,
+        )
+        next_tc = eligible_tcs[0] if eligible_tcs else None
         if not next_tc:
             break
+
+        model_selected_override: Optional[Dict[str, Any]] = None
+        if enable_model_action_selection and use_live_worker and eligible_tcs:
+            cand_summaries = [
+                {"task_key": c["task_key"], "selected_tool": c["selected_tool"], "purpose": c["purpose"]}
+                for c in eligible_tcs
+            ]
+            sel_prompt = context_manager.build_inference_prompt(
+                instruction=(
+                    "Select the best next runnable task contract from `eligible_contracts` in `<evidence_data>` and "
+                    "emit ONLY a JSON object `{\"task_key\": ..., \"selected_tool\": ..., \"arguments\": {}, \"decision_summary\": ...}`."
+                ),
+                inputs={"eligible_contracts": cand_summaries},
+                user_constraints=[it.statement for it in ledger.items if it.status == "active"],
+            )
+            inf_sel = execute_native_worker_inference(
+                project_id=project_id,
+                run_id=eff_run_id,
+                orch_task_id=None,
+                purpose="planning",
+                prompt=sel_prompt,
+                role="planning",
+                preferred_model=preferred_model,
+                max_tokens=256,
+                worker_poll_step=worker_poll_step,
+            )
+            if inf_sel.get("lease_id"):
+                native_leases.append(inf_sel["lease_id"])
+            if inf_sel.get("status") == "completed" and inf_sel.get("response"):
+                # Identify target contract if model named one of the eligible task_keys
+                cand_tc = next_tc
+                try:
+                    raw_clean = strip_private_chain_of_thought(str(inf_sel["response"]))
+                    for ec in eligible_tcs:
+                        if f'"{ec["task_key"]}"' in raw_clean:
+                            cand_tc = ec
+                            break
+                except Exception:
+                    pass
+                parsed_prop = parse_and_validate_model_action_proposal(
+                    str(inf_sel["response"]),
+                    project_id=project_id,
+                    contract=cand_tc,
+                    gen_tokens=inf_sel.get("gen_tokens"),
+                    num_predict=256,
+                    current_requirement_revision=ledger.revision_number,
+                    all_contracts_by_key=contracts,
+                )
+                if parsed_prop.get("valid"):
+                    next_tc = cand_tc
+                    model_selected_override = parsed_prop
 
         tkey = next_tc["task_key"]
         if int(next_tc["bound_requirement_revision"]) != int(ledger.revision_number) or next_tc["status"] == "stale":
@@ -329,6 +486,10 @@ def advance_deliberate_project(
         raw_val_args = dict(next_tc.get("validated_arguments") or {})
         action_origin = str(raw_val_args.pop("action_origin", "template") or "template")
         raw_val_args.pop("rebind_scope", None)
+        if model_selected_override is not None:
+            action_origin = "model_proposal"
+            if model_selected_override.get("validated_arguments"):
+                raw_val_args.update(model_selected_override["validated_arguments"])
         if action_origin not in tool_selection_stats["action_origin_counts"]:
             action_origin = "template"
         tool_selection_stats["action_origin_counts"][action_origin] += 1
@@ -336,10 +497,13 @@ def advance_deliberate_project(
             raw_val_args["project_id"] = project_id
 
         proposed_action = {
-            "selected_tool": next_tc.get("selected_tool"),
+            "selected_tool": (model_selected_override or {}).get("selected_tool") or next_tc.get("selected_tool"),
             "arguments": raw_val_args,
             "action_origin": action_origin,
-            "decision_summary": f"Execute contract '{tkey}' via tool '{next_tc.get('selected_tool')}' (origin={action_origin}) under revision {ledger.revision_number}.",
+            "decision_summary": (
+                (model_selected_override or {}).get("decision_summary")
+                or f"Execute contract '{tkey}' via tool '{next_tc.get('selected_tool')}' (origin={action_origin}) under revision {ledger.revision_number}."
+            ),
         }
         tool_selection_stats["total_proposals"] += 1
         val_gate = validate_proposed_action(
@@ -348,6 +512,7 @@ def advance_deliberate_project(
             proposed_action,
             current_requirement_revision=ledger.revision_number,
             all_contracts_by_key=contracts,
+            dispatch_already_checked=True,
         )
         if not val_gate["valid"]:
             tool_selection_stats["rejected_proposals"] += 1
@@ -448,6 +613,24 @@ def advance_deliberate_project(
             worker_inference_fn=execute_native_worker_inference,
         )
         directive = dispatch_verified_contract_step(step_ctx)
+        if action_origin == "model_proposal" and steps_executed:
+            last_step = steps_executed[-1]
+            if last_step.get("task_key") == tkey:
+                app_eval = evaluate_next_action_appropriateness(
+                    {
+                        "domain": domain,
+                        "expected_contract_tools": [str(ec.get("selected_tool")) for ec in eligible_tcs],
+                    },
+                    {
+                        "selected_tool": val_gate["selected_tool"],
+                        "arguments": raw_val_args,
+                        "action_origin": "model_proposal",
+                        "execution_outcome": last_step.get("execution_outcome", "succeeded"),
+                        "task_outcome": last_step.get("task_outcome", last_step.get("status", "verified")),
+                    },
+                )
+                if isinstance(app_eval.get("action_appropriateness"), bool):
+                    last_step["action_appropriateness"] = app_eval["action_appropriateness"]
         domain_inputs = step_ctx.domain_inputs
         if directive == "retry_cycle":
             continue
@@ -542,6 +725,7 @@ def advance_deliberate_project(
         "steps_executed": steps_executed,
         "native_worker_lease_ids": native_leases,
         "repair_events": repair_events,
+        "reused_procedure_ids": reused_procedure_ids,
         "decision_summaries": decision_summaries,
         "tool_selection_stats": tool_selection_stats,
         "integration_check": integ,

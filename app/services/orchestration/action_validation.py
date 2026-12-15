@@ -137,11 +137,12 @@ def validate_proposed_action(
     *,
     current_requirement_revision: Optional[int] = None,
     all_contracts_by_key: Optional[Dict[str, Dict[str, Any]]] = None,
+    dispatch_already_checked: bool = False,
 ) -> Dict[str, Any]:
     """Trusted controller validation gate for any model-proposed or coordinator-proposed action."""
     from app.services.orchestration import working_memory as wm
 
-    if wm.is_project_dispatch_stopped(project_id):
+    if not dispatch_already_checked and wm.is_project_dispatch_stopped(project_id):
         return {
             "valid": False,
             "error_class": "dispatch_stopped",
