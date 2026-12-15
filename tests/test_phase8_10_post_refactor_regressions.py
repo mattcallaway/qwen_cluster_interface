@@ -547,6 +547,11 @@ class TestM1SemanticMemoGroundingAndContradictions:
                 "and SUP-C ($490.00) was disqualified due to missing ISO-27001.",
                 True,
             ),
+            # False overage claim on feasible competing supplier ($680 < $1,000 ceiling, so "exceeded budget by $250" is false!)
+            (
+                "We recommend SUP-A (Revision 2) at $550.00, while SUP-B exceeded the maximum budget of $1,000.00 by $250.00.",
+                False,
+            ),
         ],
     )
     def test_probe_m1_and_paraphrase_matrix(self, text: str, expected: bool) -> None:

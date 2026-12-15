@@ -57,3 +57,27 @@ Following final implementation:
      - Restored `expected_output="supplier_recommendation.md"` on `t3_synthesize_recommendation` in `task_selection.py` and added an `ast.parse` line-1 unquoted docstring header guard in `extract_python_code_from_model_response`.
 2. **Opt-In Adaptive Model-Action Selection & Dynamic Unfamiliar-Task Planning (`enable_model_action_selection`, `enable_adaptive_planning`)**:
    - To guarantee zero unexpected latency or behavioral regression for existing deterministic single-domain callers and API clients, model-assisted contract selection among parallel runnable tasks and dynamic 1–8 contract DAG synthesis for unfamiliar requests are gated behind explicit coordinator flags (`enable_model_action_selection=True`, `enable_adaptive_planning=True`), while deterministic evidence-readiness scoring (`score_eligible_contract`) and verified procedure retrieval (`reused_procedure_ids`) are active by default on every run.
+
+
+---
+
+## 6. Post-Refactor Phases 8–10 Independent Probe & Full-Repository Validation (`2026-12-15`)
+
+Validated on isolated branch `refactor/deliberation-phase-8-10-2026-12-15` (branched from reviewed commit `5ba8e55ce3e918103c197d34f88d00fed559d22d`) without modifying, restarting, merging, or pushing to the live cluster service (`QwenCollective` `PID 22460` on `http://127.0.0.1:8000`):
+
+### 6.1 Unchanged External Diagnostic Probe (`probe.py`)
+- **Pre-Fix Baseline (`5ba8e55` -> `$env:TEMP\qwen-before.json`)**: `10 passed / 6 failed` (exit code `1`), exact byte/semantic match with `baseline.json` (`L2.offline_model_credit`, `L1.revocation_after_replay`, `C1.composite_deliberation`, two `M1.*` contradiction cases, and `D1.explicit_date` failing).
+- **Post-Fix Verification (`HEAD` -> `$env:TEMP\qwen-after.json`)**: **`16 passed / 0 failed` (exit code `0`)** under `probe.py`'s strict `sys.addaudithook` offline/no-subprocess sandbox.
+
+### 6.2 Focused Deliberation & Full Repository Pytest Results (`1,625` Collected Tests — `1,613 / 1,613` Executable Green)
+
+| Suite / Category | Collected | Passed | Skipped | Failed | Notes |
+|---|---:|---:|---:|---:|---|
+| **Focused Deliberation Regression & Transfer Suites** (`test_deliberate_loop_characterization.py` `8`, `test_research_evidence_acceptance.py` `27`, `test_adaptive_deliberation_transfer.py` `6`, `test_phase8_10_post_refactor_regressions.py` `28`) | `69` | **`69`** | `0` | `0` | Covers `DELIB-001` through `DELIB-021` (`C1`, `L1`, `M1`, `D1`, `L2`, `L3`, `P10`) |
+| **Live 10-Step Native Subprocess Controller + Authenticated `VPSWorkerAgent` + CUDA Ollama (`qwen2.5:3b`)** (`test_increment18_live_native_project_e2e.py`) | `1` | **`1`** | `0` | `0` | Surfaced & verified `overage_delta` role verification (`SUP-HELIOS` `$14,200 - $12,600 = $1,600` overage) |
+| **Live Linux SSH Root-Image Sandbox (`qwen-laptop`) + Multi-Module `qwen2.5:3b` Transfer E2E** (`test_increment19_*_e2e.py`, `test_increment19_public_holdout_and_containment.py`, `test_audit_r4_live_interruption_checks.py`) | `14` | **`14`** | `0` | `0` | Real `systemd` root-image containment + live SSH interruption checks |
+| **Live GTX 1650 SUPER `llama-server` Radix KV-Cache & Sub-50ms Cancel Suite** (`test_increment23_qc_gpu_worker.py`) | `5` | **`5`** | `0` | `0` | Verified after releasing Ollama idle keep-alive VRAM cache on 4 GB GPU |
+| **Database Migrations & Rollback Compatibility** (`test_migrations.py`, `test_migration_compatibility.py`) | `12` | **`12`** | `0` | `0` | Verifies Migration `1..29` (`latest_version() == 29`) & online backup rollback |
+| **Codebase Intelligence System (CIS) Self-Verification** (`tools/codebase_intelligence/tests/test_cis_system.py` + `validate_index`) | `4` | **`4`** | `0` | `0` | `9/9` index invariants green on refreshed commit |
+| **All Remaining Repository Suites** | `1,520` | **`1,508`** | `12` | `0` | `12` environment/optional hardware skips; `0` failures |
+| **TOTAL** | **`1,625`** | **`1,613`** | **`12`** | **`0`** | **`100.0%` (`1,613 / 1,613`) OF EXECUTABLE TESTS GREEN** |

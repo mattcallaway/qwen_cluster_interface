@@ -33,3 +33,16 @@ We audited `app/services/orchestration/` for hardcoded benchmark answers, fixtur
 2. **Honest Metric Accounting Preserved & Strengthened**:
    - `model_tool_selection_accuracy` already honestly reports `"not_evaluated"` when `action_origin != "model_proposal"` (`test_increment19_review_remediation.py:116`). We will preserve this strict separation and fix `L3087–3090` where `t1_inspect_and_reproduce` double-counted `total_proposals` for an internal second tool call (`DELIB-010`).
    - Benchmark execution (`run_action_selection_benchmark` in `deliberate_benchmarks.py`) never writes to live project tables or credits production `tool_selection_stats`.
+
+---
+
+## 3. Phase 8–10 Post-Refactor Capability Reassessment (`HEAD`)
+
+Following independent post-refactor review against `5ba8e55ce3e918103c197d34f88d00fed559d22d` (`Antigravity_Qwen_Handoff.md`), we resolved three remaining intelligence-integrity gaps and verified mid-project replanning on live local hardware:
+
+1. **Execution-Backed Model Attribution (`DELIB-019` / `L2`, Tier 1)**:
+   - Eliminated false `preferred_model` (`qwen2.5:3b`) credit on deterministic and fallback runs (`model_id` is now `NULL` unless an authenticated `worker_task_leases` + `worker_executions` record produced an accepted verified contract output), and isolated pre-Migration-29 rows as `producing_actor_kind = 'legacy_unverified'`.
+2. **Four-Stage Procedural Learning Lifecycle (`DELIB-020` / `L3`, Tier 1)**:
+   - Separated `retrieved`, `eligible`, `applied`, and `outcome_verified` in `procedure_learning_telemetry`. Connected eligible verified procedures and failure patterns to `model_pre_escalation` (`select_model_for_role`), `token_budget_pre_escalation`, `parallel_contract_ordering` (`score_eligible_contract`), `dynamic_planning_guidance`, and `attempt1_failure_avoidance_guard`.
+3. **Bounded Mid-Project Adaptive Replanning (`DELIB-021` / `P10`, Tier 2 Opt-In by Design)**:
+   - Added `attempt_adaptive_mid_project_replan` + `validate_and_apply_mid_project_replan` (active when `enable_adaptive_planning=True`, keeping production defaults `False`), preserving already-`verified` contracts immutably without re-execution while superseding blocked unverified tasks with controller-validated registered-tool subgraphs. Full empirical tables and the `STANDARD` / `ADAPTIVE` / `DEEP WORK` mode architecture are recorded in [13_EXECUTION_MODES_AND_PHASE_10_REPORT.md](13_EXECUTION_MODES_AND_PHASE_10_REPORT.md).

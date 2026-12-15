@@ -237,9 +237,9 @@
     "proposed_correction": "Derive per-contract acceptance obligations from verifier_id, output_summary, and authoritative verification receipts; aggregate across all project contracts in any order or naming scheme; surface open_obligations; and resolve upstream contracts by DAG ancestry + verifier_id.",
     "regression_risk": "Must preserve existing legitimate non-repository and full protected-holdout completion semantics.",
     "acceptance_criteria": "Standalone, composite, reversed-order, and renamed-key workflows produce equivalent protected-acceptance judgments; missing/empty/failed/stale receipts withhold protected acceptance and learning.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "probe.py (C1.repository_bugfix, C1.composite_deliberation) + TestC1CompositeAndContractObligations (3/3 PASS)",
+    "status": "resolved",
+    "commit": "76cbed7"
   },
   {
     "issue_id": "DELIB-016",
@@ -255,9 +255,9 @@
     "proposed_correction": "Add Migration 29 completion_identity + prohibited_strategy + partial unique index; bind completion_identity to project, run, category, procedure_key, revisions, evidence digest, and contract checkpoint receipts; suppress re-emission across active AND revoked rows while preserving crash-recovery pending writes, failure history, strategy prohibition, and explicit reinstatement.",
     "regression_risk": "Must still allow genuinely new revisions, A->B->A content returns, different projects, and crash-interrupted pending learning writes.",
     "acceptance_criteria": "Zero duplicate or resurrected rows across replay, revocation, restart, and concurrent advance; new revisions, A->B->A, and explicit reinstatement work cleanly.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "probe.py (L1.revocation_after_replay) + TestL1DurableCompletionIdentityAndRevocation (3/3 PASS) + test_migrations.py",
+    "status": "resolved",
+    "commit": "c80eb22"
   },
   {
     "issue_id": "DELIB-017",
@@ -273,9 +273,9 @@
     "proposed_correction": "Implement sentence/clause semantic entity-and-role attribution with coreference subject tracking distinguishing budget/ceiling, unit/component/delta amounts, competing supplier quotes, and winner total cost; validate both header and body; block without success receipt or learning when repair exhausts.",
     "regression_risk": "Must continue accepting valid multi-supplier comparisons with budgets, thousands separators, and live qwen2.5:3b prose.",
     "acceptance_criteria": "All 6 probe M1 cases plus unseen paraphrases, reversed attribution, cross-sentence contradictions, correct-header/false-body, and live/simulated repair pass 100%.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "probe.py (6/6 M1.*) + TestM1SemanticMemoGroundingAndContradictions (13/13 PASS) + live qwen2.5:3b hallucination rejection",
+    "status": "resolved",
+    "commit": "991237e"
   },
   {
     "issue_id": "DELIB-018",
@@ -291,9 +291,9 @@
     "proposed_correction": "Use as_of_date: Optional[str] = None throughout; validate ISO-8601 calendar dates; preserve pinned date when omitted; treat every explicit valid date (including '2026-11-04' and A->B->A) as a revisioned domain input; filter future effective_date > as_of_date quotes in resolve_quote_revisions; record date provenance in supplier artifacts.",
     "regression_risk": "Must preserve initial '2026-11-04' default when a new project omits as_of_date.",
     "acceptance_criteria": "Omitted, explicit, repeated, invalid, changed, and A->B->A dates work across restarts, selectively invalidate dependent tasks, can change the winning quote, and record provenance in final artifacts.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "probe.py (D1.explicit_date) + TestD1ExplicitEffectiveDateSemantics (2/2 PASS)",
+    "status": "resolved",
+    "commit": "2832b04"
   },
   {
     "issue_id": "DELIB-019",
@@ -309,9 +309,9 @@
     "proposed_correction": "Derive model_id strictly from authenticated completed worker leases and inference execution records tied to accepted verified outputs (None when deterministic or timeout fallback); store requested_model_id, producing_actor_kind, and structured attribution_json distinguishing failed attempts, model substitutions, multi-model contributors, and legacy_unknown rows.",
     "regression_risk": "Must preserve existing query_verified_procedures compatibility while excluding deterministic/unverified rows from model-credit metrics.",
     "acceptance_criteria": "Offline/deterministic runs record model_id=None; worker substitution, repair escalation, multi-contributor runs, and legacy rows report truthful attribution.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "probe.py (L2.offline_model_credit) + TestL2ExecutionBackedModelAttribution (2/2 PASS)",
+    "status": "resolved",
+    "commit": "ff97be5"
   },
   {
     "issue_id": "DELIB-020",
@@ -327,9 +327,9 @@
     "proposed_correction": "Persist actionable strategy & failure-avoidance metadata; filter retrieved -> eligible (excluding revoked, prohibited, incompatible tools/verifiers/models); apply eligible procedures to model/token selection, contract readiness ranking, dynamic planning, and Attempt-1 prompts; emit 4-stage procedure_learning_telemetry; and execute clean-DB matched unfamiliar-task experiments (learning ON vs OFF).",
     "regression_risk": "Keep reused_procedure_ids compatible while documenting exact semantics in procedure_learning_telemetry.",
     "acceptance_criteria": "Distinct retrieved/eligible/applied/outcome_verified telemetry verified; incompatible/revoked records excluded; controlled clean-DB comparative experiments executed and reported honestly.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "TestL3ProceduralApplicationAndComparativeTrials (2/2 PASS) + live Ollama CUDA comparative trials",
+    "status": "resolved",
+    "commit": "fa48ea7"
   },
   {
     "issue_id": "DELIB-021",
@@ -345,8 +345,8 @@
     "proposed_correction": "Keep production defaults unchanged (False); trace all chat and Work Mode paths; implement opt-in bounded mid-project adaptive replanning preserving verified unaffected tasks, invalidating affected descendants, enforcing all validation/budget/loop/cancellation gates, and falling back deterministically on model failure/invalid proposals; conduct controlled Default-vs-Adaptive experiment; author STANDARD / ADAPTIVE / DEEP WORK mode design.",
     "regression_risk": "Zero change to default production path (enable_adaptive_planning=False, enable_model_action_selection=False).",
     "acceptance_criteria": "Controlled mid-project replanning experiment demonstrates course change while preserving verified work and deterministic fallbacks; evidence-backed 3-mode architecture documented.",
-    "verification": "Pending",
-    "status": "open",
-    "commit": "pending"
+    "verification": "TestPhase10ControlledMidProjectReplanning (2/2 PASS) + live qwen2.5:3b mid-project replanning trial",
+    "status": "resolved",
+    "commit": "1931559"
   }
 ]

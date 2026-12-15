@@ -138,8 +138,19 @@ def _classify_monetary_role(clause: str, span: Dict[str, Any]) -> str:
         re.IGNORECASE,
     ):
         return "component_or_delta"
+    # 1b. Budget-overage delta role (`exceeded the budget by $1,600.00`, `over by $400.00`, `overage of $400.00`)
+    if parens and re.search(r"\b(?:over\s+by|overage)\b", parens, re.IGNORECASE):
+        return "overage_delta"
     if re.search(
-        r"\b(?:unit\s+price|unit\s+cost|per[- ]unit\s+rate|shipping\s+cost|setup\s+fee|discount|savings?|cheaper\s+by|more\s+expensive\s+by|difference\s+of)\s*(?:of|is|was|:|=)?\s*$",
+        r"\b(?:over(?:\s+(?:the\s+)?(?:max(?:imum)?\s+)?budget)?\s+by|overage\s+of|exceed(?:s|ed|ing)?[^,;]{0,40}?\bby)\s*$",
+        before,
+        re.IGNORECASE,
+    ):
+        return "overage_delta"
+
+    # 1c. Other relative delta / component role
+    if re.search(
+        r"\b(?:unit\s+price|unit\s+cost|per[- ]unit\s+rate|shipping\s+cost|setup\s+fee|discount|savings?|cheaper\s+by|more\s+expensive\s+by|higher\s+by|lower\s+by|difference\s+of)\s*(?:of|is|was|:|=)?\s*$",
         before,
         re.IGNORECASE,
     ):
@@ -217,6 +228,27 @@ def _analyze_section_semantic_grounding(
                         budget_contradictions.append(f"budget_claim={val}!=max_budget={max_budget_dec}")
                     continue
                 if role == "component_or_delta":
+                    continue
+                if role == "overage_delta":
+                    # Bind overage delta (`exceeded budget by $D`) to governing supplier and verify `$D == total - max_budget` when both are known
+                    ov_sup: Optional[str] = None
+                    if len(sup_occs) == 1:
+                        ov_sup = str(sup_occs[0]["id"])
+                    elif len(sup_occs) > 1:
+                        best_d = 10**9
+                        for occ in sup_occs:
+                            d_val = (int(sp["start"]) - int(occ["end"])) if int(occ["end"]) <= int(sp["start"]) else ((int(occ["start"]) - int(sp["end"])) + 4)
+                            if d_val < best_d:
+                                best_d = d_val
+                                ov_sup = str(occ["id"])
+                    else:
+                        ov_sup = active_subject
+                    if ov_sup and max_budget_dec is not None and ov_sup in all_option_costs_dec:
+                        true_overage = all_option_costs_dec[ov_sup] - max_budget_dec
+                        if true_overage <= Decimal("0") or val != true_overage:
+                            competing_contradictions.append(
+                                f"{ov_sup}:overage_claim={val}!=true_overage={true_overage}"
+                            )
                     continue
 
                 # Role == supplier_total_or_quote -> bind to governing supplier entity
