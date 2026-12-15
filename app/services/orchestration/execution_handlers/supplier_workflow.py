@@ -257,12 +257,16 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
         for opt in cmp_res.get("evaluated_options", [])
         if opt.get("option_id") is not None and opt.get("total_cost") is not None
     }
+    raw_max_budget = (ctx.active_constraints or {}).get("max_budget")
+    if raw_max_budget is None:
+        raw_max_budget = (cmp_res.get("constraints_applied") or {}).get("max_budget")
     authoritative_comparison = {
         "expected_supplier": expected_sup,
         "expected_total_cost": expected_cost,
         "expected_revision": expected_rev,
         "disqualified_ids": disqualified_ids,
         "all_option_costs": all_option_costs,
+        "max_budget": str(raw_max_budget) if raw_max_budget is not None else None,
     }
 
     def _check_memo_text(memo_text: str) -> List[Dict[str, Any]]:
@@ -372,18 +376,46 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 qualifiers={"repair_plan": r_plan, "lease_id": lease_used},
             )
 
-        if not ai_memo and ctx.repair_events:
-            last_rep_s = ctx.repair_events[-1]
-            record_procedure_outcome(
-                task_category="supplier_option_evaluation",
-                procedure_key=f"supplier_option_evaluation:failed:rev{ctx.ledger.revision_number}",
-                outcome_status="failed",
-                procedure_summary="Exhausted live supplier memo synthesis attempts.",
-                failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
-                project_id=ctx.project_id,
-                model_id=ctx.preferred_model,
-                evidence_run_id=ctx.run_id,
+        if not ai_memo:
+            if ctx.repair_events:
+                last_rep_s = ctx.repair_events[-1]
+                record_procedure_outcome(
+                    task_category="supplier_option_evaluation",
+                    procedure_key=f"supplier_option_evaluation:failed:rev{ctx.ledger.revision_number}",
+                    outcome_status="failed",
+                    procedure_summary="Exhausted live supplier memo synthesis attempts.",
+                    failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
+                    project_id=ctx.project_id,
+                    model_id=ctx.preferred_model,
+                    evidence_run_id=ctx.run_id,
+                )
+            blocker_msg = "Supplier recommendation memo failed grounding verification or worker unavailable"
+            with db_transaction() as c:
+                c.execute(
+                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                    (json.dumps([blocker_msg]), now_iso(), ctx.project_id, ctx.tkey),
+                )
+            context_manager.save_project_memory_state(
+                ctx.project_id,
+                run_id=ctx.run_id,
+                current_cycle_phase="blocked",
+                escalation_step=7,
+                failed_approaches=ctx.repair_events,
+                next_action={"action": "memo_verification_blocked", "task_key": ctx.tkey, "reason": blocker_msg},
             )
+            ctx.steps_executed.append({
+                "task_key": ctx.tkey,
+                "status": "blocked",
+                "lease_id": lease_used,
+                "producing_actor": producing_actor,
+                "selected_tool": ctx.val_gate["selected_tool"],
+                "action_origin": ctx.action_origin,
+                "proposal_validity": True,
+                "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+                "execution_outcome": "failed",
+                "task_outcome": "blocked",
+            })
+            return "halt"
 
     if not ai_memo and not ctx.use_live_worker:
         ai_memo = (

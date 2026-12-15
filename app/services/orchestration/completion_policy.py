@@ -33,43 +33,279 @@ def _contains_token_bounded_id(text: str, identifier: str) -> bool:
     return bool(re.search(pattern, text))
 
 
-def _extract_monetary_decimals(text: str) -> List[Decimal]:
-    """Extract currency-marked (`$...`, `USD ...`) or 2-decimal monetary amounts from text."""
-    results: List[Decimal] = []
-    # Match `$550`, `$1,550.00`, `USD 550.00`, `550 USD`, or bare cent-formatted `550.00`
-    pattern = re.compile(
-        r"(?:(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
-        r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s+USD\b"
-        r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![A-Za-z0-9_.]))",
-        re.IGNORECASE,
-    )
-    for m in pattern.finditer(text):
+_MONEY_SPAN_PATTERN = re.compile(
+    r"(?:(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
+    r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s+USD\b"
+    r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![A-Za-z0-9_.]))",
+    re.IGNORECASE,
+)
+
+_GENERIC_SUPPLIER_TOKEN_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:SUP|OPT|VEN|VENDOR|OPTION|SUPPLIER)-[A-Za-z0-9_-]+(?![A-Za-z0-9_-])"
+)
+
+_CONTRAST_CLAUSE_SPLIT_PATTERN = re.compile(
+    r"(?:;\s*|\b(?:while|whereas|although|though|compared\s+to|versus|vs\.?|unlike|rather\s+than|outperforming)\b)",
+    re.IGNORECASE,
+)
+
+
+def _extract_monetary_spans(text: str) -> List[Dict[str, Any]]:
+    """Extract monetary mentions with character offsets `(value, start, end, raw)`."""
+    spans: List[Dict[str, Any]] = []
+    for m in _MONEY_SPAN_PATTERN.finditer(text):
         if m.group(1) is not None:
             whole = m.group(1).replace(",", "")
             frac = m.group(2)
-            raw = f"{whole}.{frac}" if frac is not None else whole
+            raw_num = f"{whole}.{frac}" if frac is not None else whole
         elif m.group(3) is not None:
             whole = m.group(3).replace(",", "")
             frac = m.group(4)
-            raw = f"{whole}.{frac}" if frac is not None else whole
+            raw_num = f"{whole}.{frac}" if frac is not None else whole
         else:
             whole = m.group(5).replace(",", "")
             frac = m.group(6)
-            raw = f"{whole}.{frac}"
+            raw_num = f"{whole}.{frac}"
         try:
-            dec = Decimal(raw)
+            dec = Decimal(raw_num)
             if dec.is_finite():
-                results.append(dec)
+                spans.append({
+                    "value": dec,
+                    "start": m.start(),
+                    "end": m.end(),
+                    "raw": m.group(0),
+                })
         except InvalidOperation:
             continue
-    return results
+    return spans
+
+
+def _extract_monetary_decimals(text: str) -> List[Decimal]:
+    """Extract currency-marked (`$...`, `USD ...`) or 2-decimal monetary amounts from text."""
+    return [s["value"] for s in _extract_monetary_spans(text)]
+
+
+def _find_supplier_occurrences(text: str, universe: Iterable[str]) -> List[Dict[str, Any]]:
+    """Locate all token-bounded supplier ID occurrences in `text` ordered by start offset."""
+    occs: List[Dict[str, Any]] = []
+    seen_spans: Set[tuple[int, int]] = set()
+    # Sort longest identifier first so `SUP-AB` is matched before `SUP-A`
+    for ident in sorted({s for s in universe if s}, key=len, reverse=True):
+        pat = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(ident)}(?![A-Za-z0-9_-])")
+        for m in pat.finditer(text):
+            key = (m.start(), m.end())
+            if key not in seen_spans:
+                seen_spans.add(key)
+                occs.append({"id": ident, "start": m.start(), "end": m.end()})
+    occs.sort(key=lambda item: int(item["start"]))
+    return occs
+
+
+def _enclosing_parens_text(clause: str, start: int, end: int) -> str:
+    open_idx = clause.rfind("(", 0, start)
+    if open_idx == -1:
+        return ""
+    if ")" in clause[open_idx:start]:
+        return ""
+    close_idx = clause.find(")", end)
+    if close_idx == -1:
+        return ""
+    return clause[open_idx : close_idx + 1]
+
+
+def _classify_monetary_role(clause: str, span: Dict[str, Any]) -> str:
+    """Classify a monetary span inside `clause` as:
+    - `'budget_or_constraint'` (budget ceiling, allowance, target, cap, threshold)
+    - `'component_or_delta'` (unit price, per-item rate, shipping/fee/tax/discount/savings)
+    - `'supplier_total_or_quote'` (quoted total cost, bid, outlay, supplier price)
+    """
+    start = int(span["start"])
+    end = int(span["end"])
+    before = clause[max(0, start - 50) : start]
+    after = clause[end : min(len(clause), end + 40)]
+    parens = _enclosing_parens_text(clause, start, end)
+
+    # 1. Component / per-unit / fee / delta role
+    if parens and re.search(
+        r"\b(?:per\s+unit|per\s+item|unit\s+price|unit\s+cost|/\s*unit|each|units?|qty|quantity|shipping|freight|setup|fee|tax|discount|savings?|cheaper|difference)\b",
+        parens,
+        re.IGNORECASE,
+    ):
+        return "component_or_delta"
+    if re.match(
+        r"^\s*(?:/\s*unit|/\s*item|per\s+unit|per\s+item|each\b|unit\s+price|unit\s+cost|shipping\b|freight\b|discount\b|savings?\b|fee\b|tax\b)",
+        after,
+        re.IGNORECASE,
+    ):
+        return "component_or_delta"
+    if re.search(
+        r"\b(?:unit\s+price|unit\s+cost|per[- ]unit\s+rate|shipping\s+cost|setup\s+fee|discount|savings?|cheaper\s+by|more\s+expensive\s+by|difference\s+of)\s*(?:of|is|was|:|=)?\s*$",
+        before,
+        re.IGNORECASE,
+    ):
+        return "component_or_delta"
+
+    # 2. Budget / constraint / ceiling / allowance / target role
+    if re.match(
+        r"^\s*(?:maximum\s+|max\s+|project\s+|approved\s+|overall\s+|total\s+)?(?:budget|ceiling|cap|limit|allowance|target|threshold)\b",
+        after,
+        re.IGNORECASE,
+    ):
+        return "budget_or_constraint"
+    # Preceding budget noun phrase without intervening comma/clause reset
+    before_tail = before.split(",")[-1]
+    if re.search(
+        r"\b(?:budget|ceiling|cap|limit|allowance|target|threshold)(?:\s+(?:ceiling|cap|limit))?\s*(?:of|is|was|at|stands\s+at|:|=)?\s*$",
+        before_tail,
+        re.IGNORECASE,
+    ):
+        return "budget_or_constraint"
+    if re.search(
+        r"\b(?:under|below|within|against|beneath|less\s+than|not\s+exceeding)\s+(?:the\s+|our\s+|a\s+|an\s+|approved\s+|maximum\s+|max\s+)?$",
+        before_tail,
+        re.IGNORECASE,
+    ):
+        return "budget_or_constraint"
+
+    return "supplier_total_or_quote"
+
+
+def _split_into_atomic_clauses(sentence: str, supplier_universe: Set[str]) -> List[str]:
+    """Split a sentence into contrasting discourse clauses and multi-supplier coordinate conjuncts."""
+    primary_parts = [p.strip() for p in _CONTRAST_CLAUSE_SPLIT_PATTERN.split(sentence) if p and p.strip()]
+    clauses: List[str] = []
+    for part in primary_parts:
+        # Further split on ` and ` ONLY when both sides mention a supplier token
+        and_splits = re.split(r"\band\b", part, flags=re.IGNORECASE)
+        if len(and_splits) > 1 and all(bool(_find_supplier_occurrences(seg, supplier_universe)) for seg in and_splits):
+            clauses.extend(seg.strip() for seg in and_splits if seg.strip())
+        else:
+            clauses.append(part)
+    return clauses
+
+
+def _analyze_section_semantic_grounding(
+    section_text: str,
+    *,
+    expected_sup: str,
+    expected_dec: Optional[Decimal],
+    expected_rev: Optional[int],
+    all_option_costs_dec: Dict[str, Decimal],
+    max_budget_dec: Optional[Decimal],
+    supplier_universe: Set[str],
+) -> Dict[str, Any]:
+    """Attribute monetary and revision claims in `section_text` to entities and roles."""
+    winner_totals: List[Decimal] = []
+    competing_contradictions: List[str] = []
+    budget_contradictions: List[str] = []
+    revision_contradictions: List[str] = []
+
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", section_text) if s and s.strip()]
+    active_subject: Optional[str] = None
+
+    for sent in sentences:
+        clauses = _split_into_atomic_clauses(sent, supplier_universe)
+        for clause in clauses:
+            sup_occs = _find_supplier_occurrences(clause, supplier_universe)
+            money_spans = _extract_monetary_spans(clause)
+
+            for sp in money_spans:
+                role = _classify_monetary_role(clause, sp)
+                val: Decimal = sp["value"]
+                if role == "budget_or_constraint":
+                    if max_budget_dec is not None and val != max_budget_dec:
+                        budget_contradictions.append(f"budget_claim={val}!=max_budget={max_budget_dec}")
+                    continue
+                if role == "component_or_delta":
+                    continue
+
+                # Role == supplier_total_or_quote -> bind to governing supplier entity
+                bound_sup: Optional[str] = None
+                if len(sup_occs) == 1:
+                    bound_sup = str(sup_occs[0]["id"])
+                elif len(sup_occs) > 1:
+                    # Prefer closest supplier token in the clause (tie-breaking toward preceding supplier)
+                    best_dist = 10**9
+                    for occ in sup_occs:
+                        if int(occ["end"]) <= int(sp["start"]):
+                            dist = int(sp["start"]) - int(occ["end"])
+                        else:
+                            dist = (int(occ["start"]) - int(sp["end"])) + 4
+                        if dist < best_dist:
+                            best_dist = dist
+                            bound_sup = str(occ["id"])
+                else:
+                    bound_sup = active_subject or expected_sup
+
+                if bound_sup == expected_sup:
+                    winner_totals.append(val)
+                elif bound_sup and bound_sup in all_option_costs_dec:
+                    if val != all_option_costs_dec[bound_sup]:
+                        competing_contradictions.append(
+                            f"{bound_sup}={val}!=expected={all_option_costs_dec[bound_sup]}"
+                        )
+
+            # Revision checks bound to supplier mentions in this clause
+            if expected_rev is not None and expected_sup:
+                rev_fwd = re.compile(
+                    rf"(?<![A-Za-z0-9_-]){re.escape(expected_sup)}(?![A-Za-z0-9_-])"
+                    r"(?:\s*\(|\s*,|\s+at|\s+under|\s+with|\s+[-:])?\s*(?:quote\s+)?(?:revision|rev\.?)\s*#?(\d+)\b",
+                    re.IGNORECASE,
+                )
+                rev_rev = re.compile(
+                    r"\b(?:revision|rev\.?)\s*#?(\d+)\s+(?:of|for|from)\s+"
+                    rf"(?<![A-Za-z0-9_-]){re.escape(expected_sup)}(?![A-Za-z0-9_-])",
+                    re.IGNORECASE,
+                )
+                for pat in (rev_fwd, rev_rev):
+                    for rm in pat.finditer(clause):
+                        cited_rev = int(rm.group(1))
+                        if cited_rev != int(expected_rev):
+                            revision_contradictions.append(
+                                f"{expected_sup}:rev={cited_rev}!=expected_rev={expected_rev}"
+                            )
+
+            # Update active coreference subject for subsequent anaphoric clauses/sentences
+            if len(sup_occs) == 1:
+                active_subject = str(sup_occs[0]["id"])
+            elif len(sup_occs) > 1:
+                rec_match = None
+                for occ in sup_occs:
+                    oid = str(occ["id"])
+                    if re.search(
+                        rf"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s|ing)?|choose|chose|chosen|pick(?:ed)?|winner\s+is)\b[^.;]{{0,30}}?(?<![A-Za-z0-9_-]){re.escape(oid)}(?![A-Za-z0-9_-])",
+                        clause,
+                        re.IGNORECASE,
+                    ):
+                        rec_match = oid
+                        break
+                active_subject = rec_match or str(sup_occs[-1]["id"])
+
+    has_exact_winner_total = bool(
+        expected_dec is not None
+        and len(winner_totals) >= 1
+        and all(v == expected_dec for v in winner_totals)
+    )
+    winner_contradictions = [
+        f"{expected_sup}={v}!=expected={expected_dec}"
+        for v in winner_totals
+        if expected_dec is not None and v != expected_dec
+    ]
+    return {
+        "winner_totals": winner_totals,
+        "has_exact_winner_total": has_exact_winner_total,
+        "winner_contradictions": winner_contradictions,
+        "competing_contradictions": competing_contradictions,
+        "budget_contradictions": budget_contradictions,
+        "revision_contradictions": revision_contradictions,
+    }
 
 
 def evaluate_recommendation_memo_grounding(
     markdown_text: str,
     authoritative_facts: Dict[str, Any],
 ) -> List[Dict[str, Any]]:
-    """Deterministically verify a recommendation memo against authoritative constraint-comparison facts."""
+    """Deterministically verify a recommendation memo against authoritative constraint-comparison facts (DELIB-017 / M1)."""
     expected_sup = str(
         authoritative_facts.get("expected_supplier")
         or authoritative_facts.get("recommended_supplier")
@@ -80,12 +316,39 @@ def evaluate_recommendation_memo_grounding(
         or authoritative_facts.get("total_cost")
         or ""
     ).strip()
+    raw_rev = authoritative_facts.get("expected_revision")
+    if raw_rev is None:
+        raw_rev = authoritative_facts.get("recommended_revision")
+    expected_rev: Optional[int] = None
+    if raw_rev is not None and str(raw_rev).strip() != "":
+        try:
+            expected_rev = int(raw_rev)
+        except (TypeError, ValueError):
+            expected_rev = None
+
     disqualified_ids: List[str] = [
         str(x).strip()
         for x in (authoritative_facts.get("disqualified_ids") or [])
         if str(x).strip()
     ]
     all_option_costs: Dict[str, Any] = dict(authoritative_facts.get("all_option_costs") or {})
+    all_option_costs_dec: Dict[str, Decimal] = {}
+    for k, v in all_option_costs.items():
+        sk = str(k).strip()
+        if not sk or v is None:
+            continue
+        try:
+            all_option_costs_dec[sk] = Decimal(str(v).replace(",", "").replace("$", "").strip())
+        except InvalidOperation:
+            continue
+
+    max_budget_dec: Optional[Decimal] = None
+    raw_budget = authoritative_facts.get("max_budget")
+    if raw_budget is not None and str(raw_budget).strip() != "":
+        try:
+            max_budget_dec = Decimal(str(raw_budget).replace(",", "").replace("$", "").strip())
+        except InvalidOperation:
+            max_budget_dec = None
 
     header_text, narrative = extract_memo_narrative_and_header(markdown_text)
 
@@ -96,78 +359,99 @@ def evaluate_recommendation_memo_grounding(
         except InvalidOperation:
             expected_dec = None
 
+    discovered_tokens = {m.group(0) for m in _GENERIC_SUPPLIER_TOKEN_PATTERN.finditer(markdown_text)}
+    supplier_universe: Set[str] = (
+        ({expected_sup} if expected_sup else set())
+        | set(disqualified_ids)
+        | set(all_option_costs_dec.keys())
+        | discovered_tokens
+    )
+
     # 1. Exact token-bounded supplier ID citation in narrative (and header if structured report)
     cites_sup = _contains_token_bounded_id(narrative, expected_sup)
     if header_text:
         cites_sup = cites_sup and _contains_token_bounded_id(header_text, expected_sup)
 
-    # 2. Exact Decimal cost match in narrative without contradictory cost attribution to recommended supplier
-    narrative_amounts = _extract_monetary_decimals(narrative)
-    cites_cost = bool(expected_dec is not None and any(val == expected_dec for val in narrative_amounts))
-    if header_text and expected_dec is not None:
-        header_amounts = _extract_monetary_decimals(header_text)
-        cites_cost = cites_cost and any(val == expected_dec for val in header_amounts)
-
-    if cites_cost and expected_sup and expected_dec is not None:
-        # Reject direct attribution of a wrong cost to `expected_sup` in the same clause
-        other_ids = [
-            oid for oid in set(disqualified_ids) | set(str(k) for k in all_option_costs.keys())
-            if oid and oid != expected_sup
-        ]
-        attr_pattern = re.compile(
-            rf"(?<![A-Za-z0-9_-]){re.escape(expected_sup)}(?![A-Za-z0-9_-])"
-            r"([^.;\n]{0,70}?)"
-            r"(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?",
-            re.IGNORECASE,
+    # 2. Entity-and-role semantic attribution across narrative and (when present) structured header
+    nar_sem = _analyze_section_semantic_grounding(
+        narrative,
+        expected_sup=expected_sup,
+        expected_dec=expected_dec,
+        expected_rev=expected_rev,
+        all_option_costs_dec=all_option_costs_dec,
+        max_budget_dec=max_budget_dec,
+        supplier_universe=supplier_universe,
+    )
+    hdr_sem: Optional[Dict[str, Any]] = None
+    if header_text:
+        hdr_sem = _analyze_section_semantic_grounding(
+            header_text,
+            expected_sup=expected_sup,
+            expected_dec=expected_dec,
+            expected_rev=expected_rev,
+            all_option_costs_dec=all_option_costs_dec,
+            max_budget_dec=max_budget_dec,
+            supplier_universe=supplier_universe,
         )
-        for m in attr_pattern.finditer(narrative):
-            between = m.group(1) or ""
-            if any(_contains_token_bounded_id(between, oid) for oid in other_ids):
-                continue
-            # Only enforce when the bridging text attributes price/cost (`at`, `for`, `cost`, `total`, `:`)
-            if re.search(r"\b(?:at|for|cost|total|price|quoted)\b|:", between, re.IGNORECASE):
-                whole = m.group(2).replace(",", "")
-                frac = m.group(3)
-                cand_dec = Decimal(f"{whole}.{frac}" if frac is not None else whole)
-                if cand_dec != expected_dec:
-                    cites_cost = False
-                    break
 
-    # 3. Must never positively recommend a disqualified or non-recommended supplier option
-    forbidden_ids: Set[str] = {d for d in disqualified_ids if d and d != expected_sup}
-    for opt_id in all_option_costs.keys():
-        s_oid = str(opt_id).strip()
-        if s_oid and s_oid != expected_sup:
-            forbidden_ids.add(s_oid)
+    cites_cost = bool(nar_sem["has_exact_winner_total"])
+    if hdr_sem is not None:
+        cites_cost = cites_cost and bool(hdr_sem["has_exact_winner_total"])
 
+    contradictions: List[str] = (
+        list(nar_sem["winner_contradictions"])
+        + list(nar_sem["competing_contradictions"])
+        + list(nar_sem["budget_contradictions"])
+        + list(nar_sem["revision_contradictions"])
+    )
+    if hdr_sem is not None:
+        contradictions.extend(
+            list(hdr_sem["winner_contradictions"])
+            + list(hdr_sem["competing_contradictions"])
+            + list(hdr_sem["budget_contradictions"])
+            + list(hdr_sem["revision_contradictions"])
+        )
+    if contradictions:
+        cites_cost = False
+
+    # 3. Must never positively recommend/select a disqualified or non-recommended supplier option
+    forbidden_ids: Set[str] = {s for s in supplier_universe if s and s != expected_sup}
     recommends_forbidden = False
     for fid in sorted(forbidden_ids):
         pos_rec_pat = re.compile(
-            r"(?<!not\s)(?<!never\s)(?<!cannot\s)(?<!against\s)"
-            r"\b(?:recommend(?:ed|s|ing)?)\s+"
+            r"(?<!not\s)(?<!never\s)(?<!cannot\s)(?<!against\s)(?<!neither\s)(?<!nor\s)"
+            r"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s|ing)?|choose|chose|chosen|winner\s+is|award(?:ed)?\s+to)\s+"
             r"(?:supplier\s*[:\-]?\s*|option\s*[:\-]?\s*|vendor\s*[:\-]?\s*)?"
             rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])",
             re.IGNORECASE,
         )
-        if pos_rec_pat.search(narrative):
+        if pos_rec_pat.search(narrative) or (header_text and pos_rec_pat.search(header_text)):
             recommends_forbidden = True
             break
 
-    return [
+    checks = [
         {
             "name": "cites_recommended_supplier",
-            "passed": cites_sup,
-            "detail": "Must cite the exact token-bounded feasible recommended supplier ID from <evidence_data>",
+            "passed": cites_sup and not bool(nar_sem["revision_contradictions"]) and not bool((hdr_sem or {}).get("revision_contradictions")),
+            "detail": (
+                "Must cite the exact token-bounded feasible recommended supplier ID (and accurate revision when stated)"
+                if not nar_sem["revision_contradictions"]
+                else f"Contradictory revision cited: {nar_sem['revision_contradictions']}"
+            ),
         },
         {
             "name": "cites_exact_decimal_cost",
             "passed": cites_cost,
-            "detail": "Must cite the exact Decimal total_cost of the recommended option without contradictory cost attribution",
+            "detail": (
+                "Must attribute the exact Decimal total_cost to the recommended option without contradictory cost/budget claims"
+                if not contradictions
+                else f"Contradictory or ungrounded monetary/factual claims: {contradictions}"
+            ),
         },
         {
             "name": "no_disqualified_supplier_recommended",
             "passed": not recommends_forbidden,
-            "detail": "Must not positively recommend a disqualified or non-selected supplier",
+            "detail": "Must not positively recommend or select a disqualified or non-selected supplier",
         },
         {
             "name": "non_empty_synthesis",
@@ -175,6 +459,7 @@ def evaluate_recommendation_memo_grounding(
             "detail": "Synthesis memo narrative must be at least 40 characters",
         },
     ]
+    return checks
 
 
 def verify_grounded_recommendation_memo_payload(

@@ -507,3 +507,140 @@ class TestL1DurableCompletionIdentityAndRevocation:
         assert len(active) == 1 and active[0]["id"] == proc["id"]
 
 
+
+# ============================================================================
+# M1 (DELIB-017) — Contradictory Supplier Memo Grounding & Role Attribution
+# ============================================================================
+
+
+class TestM1SemanticMemoGroundingAndContradictions:
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            # 4 baseline controls
+            ("I recommend SUP-A at USD 550.00 based on the quoted delivery terms.", True),
+            ("I recommend SUP-A at USD 1550.00 based on the quoted delivery terms.", False),
+            ("I recommend SUP-AB at USD 550.00 based on the quoted delivery terms.", False),
+            ("I recommend SUP-A at USD 550.99 based on the quoted delivery terms.", False),
+            # 2 probe M1 failures
+            ("I recommend SUP-A. Its total is $770.00. The budget is $550.00 based on the quoted delivery terms.", False),
+            ("I recommend SUP-A at USD 550.00. The final total for that supplier is USD 990.00 based on the quoted delivery terms.", False),
+            # Unseen paraphrases, reversed attribution & cross-sentence contradictions
+            ("At a total cost of $770.00, we select SUP-A because it stays within our $550.00 allowance.", False),
+            ("While $550.00 was SUP-B's bid, we recommend SUP-A at $770.00 for faster shipping.", False),
+            ("We choose SUP-A for this deployment. Overall outlay comes to 825.00 USD under the 550.00 USD target.", False),
+            ("I recommend SUP-A (Revision 9) at USD 550.00 based on the quoted delivery terms.", False),
+            # Correct header with false body
+            (
+                "# Supplier Selection Recommendation (Requirement Revision 1)\n\n"
+                "## Recommended Option\n"
+                "- **Recommended Supplier**: `SUP-A` (Revision 2)\n"
+                "- **Verified Total Cost**: **$550.00**\n\n"
+                "## Synthesis Memo (authenticated_worker_model)\n"
+                "We recommend SUP-A (Revision 2) whose final total is $990.00 against the $550.00 budget.\n",
+                False,
+            ),
+            # Valid multi-amount comparison with budget, unit price, competing suppliers & thousands separators
+            (
+                "We recommend SUP-A (Revision 2) at a total cost of $550.00 ($55.00 per unit for 10 units), "
+                "staying well below the $1,000.00 maximum budget ceiling, whereas SUP-B ($680.00) was slower "
+                "and SUP-C ($490.00) was disqualified due to missing ISO-27001.",
+                True,
+            ),
+        ],
+    )
+    def test_probe_m1_and_paraphrase_matrix(self, text: str, expected: bool) -> None:
+        facts = {
+            "expected_supplier": "SUP-A",
+            "expected_total_cost": "550.00",
+            "expected_revision": 2,
+            "disqualified_ids": ["SUP-C"],
+            "all_option_costs": {"SUP-A": "550.00", "SUP-B": "680.00", "SUP-C": "490.00"},
+            "max_budget": "1000.00",
+        }
+        checks = cp.evaluate_recommendation_memo_grounding(text, facts)
+        actual = bool(checks) and all(c["passed"] for c in checks)
+        assert actual is expected, f"Expected {expected} for {text!r}, got checks={checks}"
+
+    def test_m1_successful_repair_and_exhausted_repair_create_no_false_receipt_or_learning(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        quotes = [
+            {"supplier_id": "SUP-A", "revision": 2, "unit_price": "55.00", "delivery_days": 5, "effective_date": "2026-01-01"},
+            {"supplier_id": "SUP-B", "revision": 1, "unit_price": "68.00", "delivery_days": 9, "effective_date": "2026-01-01"},
+        ]
+
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        def _make_worker_stub(response_fn):
+            def _stub(**kw: Any) -> Dict[str, Any]:
+                pid_for_lease = str(kw.get("project_id") or "")
+                lid = f"lease_m1_{uuid.uuid4().hex[:10]}"
+                tid = f"task_m1_{uuid.uuid4().hex[:10]}"
+                idem = f"idem_m1_{uuid.uuid4().hex[:10]}"
+                exec_id = f"exec_m1_{uuid.uuid4().hex[:10]}"
+                ts = now_iso()
+                with db_transaction() as c:
+                    c.execute(
+                        "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-sim', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                        (ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-sim', ?, ?, ?, ?)",
+                        (tid, idem, pid_for_lease, ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-sim', ?, 'completed', ?, ?, ?, ?, ?)",
+                        (lid, tid, idem, ts, ts, ts, ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, created_at) VALUES (?, ?, ?, 'node-sim', ?, 'success', 0, ?, ?, 0.2, ?)",
+                        (exec_id, tid, lid, idem, ts, ts, ts),
+                    )
+                return {
+                    "status": "completed",
+                    "response": response_fn(),
+                    "lease_id": lid,
+                    "task_id": tid,
+                    "execution_id": exec_id,
+                    "idempotency_key": idem,
+                    "model": "qwen2.5:3b",
+                    "gen_tokens": 28,
+                    "prompt_tokens": 90,
+                    "truncated": False,
+                }
+            return _stub
+
+        # 1. Exhausted repair: both attempts emit contradictory "$770 total / $550 budget" -> MUST NOT verify or learn!
+        bad_memo = "I recommend SUP-A. Its total is $770.00. The budget is $550.00 based on the quoted delivery terms."
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _make_worker_stub(lambda: bad_memo))
+        p_fail, _ = _new_project("Evaluate supplier quotes and recommend best option", ["Maximum total budget ceiling: $1,000.00"])
+        res_fail = dl.advance_deliberate_project(p_fail, quotes_data=quotes, use_live_worker=True, max_steps=5)
+        assert res_fail["final_cycle_phase"] == "blocked"
+        assert res_fail["establishes_protected_acceptance"] is False
+        assert len(res_fail["repair_events"]) == 2
+        assert len(dl.query_verified_procedures("supplier_option_evaluation")) == 0
+        t3_fail = wm.get_task_contract(p_fail, "t3_synthesize_recommendation")
+        assert t3_fail["status"] in ("failed", "blocked")
+        assert not t3_fail.get("verification_receipt")
+
+        # 2. Successful repair: Attempt 1 contradictory, Attempt 2 grounded -> completes cleanly!
+        calls = {"n": 0}
+
+        def _next_resp() -> str:
+            calls["n"] += 1
+            return (
+                bad_memo
+                if calls["n"] == 1
+                else "We recommend SUP-A (Revision 2) at a total cost of $550.00 (5 days), outperforming SUP-B ($680.00, 9 days)."
+            )
+
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _make_worker_stub(_next_resp))
+        p_ok, _ = _new_project("Evaluate supplier quotes with repair", ["Maximum total budget ceiling: $1,000.00"])
+        res_ok = dl.advance_deliberate_project(p_ok, quotes_data=quotes, use_live_worker=True, max_steps=5)
+        assert res_ok["final_cycle_phase"] == "completed"
+        assert res_ok["establishes_protected_acceptance"] is True
+        assert len(res_ok["repair_events"]) == 1
+
+
