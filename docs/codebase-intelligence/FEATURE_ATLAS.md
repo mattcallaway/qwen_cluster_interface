@@ -1,6 +1,6 @@
 # FEATURE & USER WORKFLOW ATLAS
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index trace-feature <feature_id>`.
 

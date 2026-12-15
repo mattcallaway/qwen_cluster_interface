@@ -1,13 +1,15 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `165` Git commits across all `1109` tracked files.
+Indexes `167` Git commits across all `1109` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
 | Commit | Timestamp | Files | Tags | Subject |
 |---|---|---:|---|---|
+| `ca48858` | `2026-12-15T01:51:42` | 7 | `orchestration`, `tests` | fix(deliberation): normalize procedure failure outcome_status, restore supplier_recommendation.md filename, an |
+| `49738ae` | `2026-12-15T01:31:42` | 40 | — | Phase 7: refresh Codebase Intelligence System (CIS) atlases, JSONL index, and L5 coverage ledger |
 | `607018c` | `2026-12-15T01:30:15` | 14 | `orchestration` | Phase 7: finalize coordinator decomposition, worker prompt compaction, and validation docs |
 | `eb7357f` | `2026-12-15T00:15:03` | 9 | `feature_addition`, `orchestration`, `tests` | feat,perf(deliberation): integrate verified procedure reuse, validated model action selection, dynamic unfamil |
 | `2de42c1` | `2026-12-15T00:07:16` | 13 | `orchestration`, `refactor`, `tests` | refactor(deliberation): decompose deliberate_loop into focused modules with 394-line coordinator and full faca |
@@ -36,8 +38,6 @@ Indexes `165` Git commits across all `1109` tracked files.
 | `2235a1c` | `2026-12-08T12:53:09` | 13 | `audit_or_remediation`, `auth_or_security`, `route_surface`, `tests` | fix(wave1-1b): enforce worker-token RBAC, SSR artifact authz, XSS/path/scope guards (CIS-RT-A2, CIS-RT-A4) |
 | `a89f8b1` | `2026-12-08T12:37:15` | 8 | `audit_or_remediation`, `orchestration`, `tests` | fix(wave1-a): resolve CIS-AUD-0001 SSH secret leak, CIS-AUD-0005/0024 WAL restore corruption, CIS-AUD-0008 por |
 | `ce111ac` | `2026-12-08T06:08:32` | 72 | `audit_or_remediation` | docs(audit): complete CIS-driven deep code audit (CIS-AUD-0001..0040) and update CIS coverage ledger |
-| `33e96f7` | `2026-12-08T04:39:43` | 67 | `feature_addition` | feat(cis): build persistent Codebase Intelligence System, SQLite/JSONL query engine, incremental indexer, and  |
-| `22e7f8f` | `2026-12-08T04:10:22` | 7 | `audit_or_remediation` | docs(audit): record Batch 1 repair verification results and remaining repair roadmap |
 
 ## 2. Top 25 Highest-Churn Tracked Files
 

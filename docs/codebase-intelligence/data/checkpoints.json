@@ -1,8 +1,8 @@
 {
-  "commit_sha": "607018cca13b89aa855492146364a9af3dd0c5bf",
+  "commit_sha": "ca48858afffa091418252af180a274188ee51373",
   "branch": "refactor/deliberation-engine-2026-12-14",
-  "started_at": "2026-12-15T09:30:32.938869+00:00",
-  "updated_at": "2026-12-15T09:31:24.361356+00:00",
+  "started_at": "2026-12-15T09:51:43.099779+00:00",
+  "updated_at": "2026-12-15T09:52:26.471724+00:00",
   "batches": {
     "batch_1": {
       "status": "completed",
@@ -13,23 +13,23 @@
         "ignored_entries": 24,
         "directories_cataloged": 28
       },
-      "updated_at": "2026-12-15T09:30:41.558091+00:00"
+      "updated_at": "2026-12-15T09:51:44.333025+00:00"
     },
     "batch_2": {
       "status": "completed",
       "metrics": {
         "python_files_parsed": 428,
         "python_parse_errors": 0,
-        "symbols_extracted": 5505,
-        "imports_extracted": 6894,
-        "ast_edges_extracted": 17897,
+        "symbols_extracted": 5508,
+        "imports_extracted": 6896,
+        "ast_edges_extracted": 17902,
         "unresolved_dynamic_refs": 17,
         "js_template_files_scanned": 40,
         "js_symbols_extracted": 53,
         "js_call_edges_extracted": 220,
         "ui_interactions_extracted": 165
       },
-      "updated_at": "2026-12-15T09:30:56.718932+00:00"
+      "updated_at": "2026-12-15T09:51:58.878895+00:00"
     },
     "batch_3": {
       "status": "completed",
@@ -41,7 +41,7 @@
         "ui_controls_wired_to_routes": 139,
         "unresolved_route_decorators": 0
       },
-      "updated_at": "2026-12-15T09:30:57.430553+00:00"
+      "updated_at": "2026-12-15T09:51:59.645310+00:00"
     },
     "batch_4": {
       "status": "completed",
@@ -57,14 +57,14 @@
         "cli_args": 32,
         "config_consumer_edges": 294,
         "test_files_indexed": 164,
-        "test_cases_indexed": 1387,
+        "test_cases_indexed": 1388,
         "tests_passed_last_run": 1235,
         "tests_failed_last_run": 69,
         "tests_skipped_last_run": 5,
         "routes_with_direct_tests": 138,
         "files_with_coverage_pct": 168
       },
-      "updated_at": "2026-12-15T09:31:07.293559+00:00"
+      "updated_at": "2026-12-15T09:52:09.653212+00:00"
     },
     "batch_5": {
       "status": "completed",
@@ -82,38 +82,38 @@
         "routes_linked_to_features": 287,
         "tests_linked_to_features": 1252
       },
-      "updated_at": "2026-12-15T09:31:12.765631+00:00"
+      "updated_at": "2026-12-15T09:52:14.975502+00:00"
     },
     "batch_6": {
       "status": "completed",
       "metrics": {
-        "git_commits_indexed": 165,
+        "git_commits_indexed": 167,
         "tracked_files_with_git_history": 1109,
-        "cochange_coupled_pairs": 98,
-        "hidden_cochanges_without_direct_import": 62,
+        "cochange_coupled_pairs": 103,
+        "hidden_cochanges_without_direct_import": 64,
         "audit_findings_imported_total": 109,
         "code_audit_2026_12": 35,
         "cis_deep_audit_2026_12": 40,
         "verified_work_2026_11": 16,
         "remediation_2026_10": 18
       },
-      "updated_at": "2026-12-15T09:31:09.128927+00:00"
+      "updated_at": "2026-12-15T09:52:11.340589+00:00"
     },
     "batch_7": {
       "status": "completed",
       "metrics": {
-        "reachable": 2287,
-        "indirectly_reachable": 907,
-        "test_only": 2349,
+        "reachable": 2288,
+        "indirectly_reachable": 908,
+        "test_only": 2350,
         "potentially_orphaned": 15,
         "coverage_records_total": 585,
         "files_logic_reviewed_L3_plus": 224,
         "files_awaiting_logic_review": 56,
         "routes_tracked_for_auth_audit": 287,
         "features_tracked": 18,
-        "fts_documents": 6220
+        "fts_documents": 6223
       },
-      "updated_at": "2026-12-15T09:31:13.451668+00:00"
+      "updated_at": "2026-12-15T09:52:15.737553+00:00"
     },
     "batch_8": {
       "status": "completed",
@@ -121,7 +121,7 @@
         "markdown_atlases_generated": 19,
         "validation_checks_passed": "9/9"
       },
-      "updated_at": "2026-12-15T09:31:24.361356+00:00"
+      "updated_at": "2026-12-15T09:52:26.471724+00:00"
     }
   }
 }

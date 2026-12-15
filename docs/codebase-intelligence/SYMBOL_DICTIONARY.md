@@ -1,17 +1,17 @@
 # SYMBOL DICTIONARY
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Full machine-readable catalog (`5,558` records): `docs/codebase-intelligence/data/symbols.jsonl`.
+Full machine-readable catalog (`5,561` records): `docs/codebase-intelligence/data/symbols.jsonl`.
 Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index symbol <name>`.
 
 ## 1. Symbol Counts by Kind
 
 | Symbol Kind | Count |
 |---|---:|
-| `function` | 3,095 |
+| `function` | 3,097 |
 | `method` | 717 |
-| `constant` | 635 |
+| `constant` | 636 |
 | `module` | 428 |
 | `class` | 271 |
 | `async_function` | 211 |
@@ -24,9 +24,9 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 
 | Reachability Classification | Symbol Count | Meaning |
 |---|---:|---|
-| `test_only` | 2,349 | Conservative static graph reachability from production vs test roots |
-| `reachable` | 2,287 | Conservative static graph reachability from production vs test roots |
-| `indirectly_reachable` | 907 | Conservative static graph reachability from production vs test roots |
+| `test_only` | 2,350 | Conservative static graph reachability from production vs test roots |
+| `reachable` | 2,288 | Conservative static graph reachability from production vs test roots |
+| `indirectly_reachable` | 908 | Conservative static graph reachability from production vs test roots |
 | `potentially_orphaned` | 15 | Conservative static graph reachability from production vs test roots |
 
 ## 3. Top 30 Production Cyclomatic Complexity Hotspots
@@ -40,7 +40,7 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `app.services.orchestration.intake.RequirementLedger` | `class` | `app/services/orchestration/intake.py:123-570` | 448 | **159** | `reachable` |
 | `app.services.orchestration.tool_catalogue.ToolCatalogue` | `class` | `app/services/orchestration/tool_catalogue.py:1201-1888` | 688 | **151** | `reachable` |
 | `app.services.orchestration.evaluator.evaluate_report` | `function` | `app/services/orchestration/evaluator.py:301-644` | 344 | **127** | `reachable` |
-| `app.services.orchestration.execution_handlers.repository_workflow.handle_repository_step` | `function` | `app/services/orchestration/execution_handlers/repository_workflow.py:32-631` | 600 | **114** | `reachable` |
+| `app.services.orchestration.execution_handlers.repository_workflow.handle_repository_step` | `function` | `app/services/orchestration/execution_handlers/repository_workflow.py:32-630` | 599 | **114** | `reachable` |
 | `app.services.orchestration.tool_catalogue.ToolCatalogue.execute_tool` | `method` | `app/services/orchestration/tool_catalogue.py:1475-1888` | 414 | **112** | `reachable` |
 | `app.services.research.claim_contracts.ClaimDocumentReview` | `class` | `app/services/research/claim_contracts.py:38-214` | 177 | **112** | `reachable` |
 | `qc_gpu_worker.daemon.LlamaCppEngineSupervisor` | `class` | `qc_gpu_worker/daemon.py:115-607` | 493 | **111** | `reachable` |

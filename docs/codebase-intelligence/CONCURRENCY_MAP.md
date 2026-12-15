@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.

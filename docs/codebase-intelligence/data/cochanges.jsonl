@@ -41,6 +41,7 @@
 {"file_a": "app/routes/worker.py", "file_b": "tests/test_vps_agent.py", "cochange_commits": 4, "jaccard": 0.308, "has_import_edge": 0}
 {"file_a": "app/services/inference.py", "file_b": "app/services/paged_kv/hasher.py", "cochange_commits": 4, "jaccard": 0.267, "has_import_edge": 0}
 {"file_a": "app/services/orchestration/engine.py", "file_b": "app/services/orchestration/model_router.py", "cochange_commits": 4, "jaccard": 0.286, "has_import_edge": 1}
+{"file_a": "app/services/orchestration/execution_handlers/supplier_workflow.py", "file_b": "app/services/orchestration/task_selection.py", "cochange_commits": 4, "jaccard": 1.0, "has_import_edge": 0}
 {"file_a": "app/services/orchestration/protected_repo_verifier.py", "file_b": "app/services/orchestration/working_memory.py", "cochange_commits": 4, "jaccard": 0.333, "has_import_edge": 0}
 {"file_a": "app/services/orchestration/work_mode.py", "file_b": "app/templates/work/detail.html", "cochange_commits": 4, "jaccard": 0.364, "has_import_edge": 0}
 {"file_a": "app/services/paged_kv/manager.py", "file_b": "app/services/paged_kv/page_table.py", "cochange_commits": 4, "jaccard": 0.364, "has_import_edge": 1}
@@ -74,9 +75,13 @@
 {"file_a": "app/services/orchestration/approval_manager.py", "file_b": "app/services/orchestration/task_graph.py", "cochange_commits": 3, "jaccard": 0.429, "has_import_edge": 1}
 {"file_a": "app/services/orchestration/compositional_dag.py", "file_b": "app/services/orchestration/standing_watch.py", "cochange_commits": 3, "jaccard": 0.3, "has_import_edge": 0}
 {"file_a": "app/services/orchestration/compositional_dag.py", "file_b": "app/templates/work/detail.html", "cochange_commits": 3, "jaccard": 0.333, "has_import_edge": 0}
-{"file_a": "app/services/orchestration/execution_handlers/supplier_workflow.py", "file_b": "app/services/orchestration/task_selection.py", "cochange_commits": 3, "jaccard": 1.0, "has_import_edge": 0}
+{"file_a": "app/services/orchestration/execution_handlers/repository_workflow.py", "file_b": "app/services/orchestration/execution_handlers/supplier_workflow.py", "cochange_commits": 3, "jaccard": 0.75, "has_import_edge": 0}
+{"file_a": "app/services/orchestration/execution_handlers/repository_workflow.py", "file_b": "app/services/orchestration/repair_policy.py", "cochange_commits": 3, "jaccard": 1.0, "has_import_edge": 1}
+{"file_a": "app/services/orchestration/execution_handlers/repository_workflow.py", "file_b": "app/services/orchestration/task_selection.py", "cochange_commits": 3, "jaccard": 0.75, "has_import_edge": 0}
+{"file_a": "app/services/orchestration/execution_handlers/supplier_workflow.py", "file_b": "app/services/orchestration/repair_policy.py", "cochange_commits": 3, "jaccard": 0.75, "has_import_edge": 1}
 {"file_a": "app/services/orchestration/model_router.py", "file_b": "app/services/orchestration/planner.py", "cochange_commits": 3, "jaccard": 0.333, "has_import_edge": 1}
 {"file_a": "app/services/orchestration/model_router.py", "file_b": "app/services/orchestration/task_graph.py", "cochange_commits": 3, "jaccard": 0.333, "has_import_edge": 1}
+{"file_a": "app/services/orchestration/repair_policy.py", "file_b": "app/services/orchestration/task_selection.py", "cochange_commits": 3, "jaccard": 0.75, "has_import_edge": 1}
 {"file_a": "app/services/orchestration/tool_catalogue.py", "file_b": "tests/test_increment19_general_coordinator_transfer_e2e.py", "cochange_commits": 3, "jaccard": 0.333, "has_import_edge": 0}
 {"file_a": "app/services/orchestration/work_mode.py", "file_b": "tests/test_cis_wave1_repairs.py", "cochange_commits": 3, "jaccard": 0.25, "has_import_edge": 1}
 {"file_a": "app/services/orchestration/working_memory.py", "file_b": "tests/test_increment19_general_coordinator_transfer_e2e.py", "cochange_commits": 3, "jaccard": 0.333, "has_import_edge": 1}

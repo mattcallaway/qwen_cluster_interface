@@ -1,6 +1,6 @@
 # INDEX VALIDATION & COMPLETENESS REPORT
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 - **Overall Validation Status:** **PASS** (`9/9` checks passed)
 
@@ -15,7 +15,7 @@
 | `graph_and_line_range_integrity` | **PASS** | `{"invalid_line_ranges": 0, "dangling_symbol_edges": 0, "dangling_route_edges": 0}` |
 | `audit_coverage_no_false_promotion` | **PASS** | `{"falsely_promoted_count": 0}` |
 | `query_engine_smoke_suite` | **PASS** | `{"queries_tested": 10, "failed_queries": []}` |
-| `jsonl_sqlite_roundtrip_parity` | **PASS** | `{"tables_verified": 18, "hydrated_fts_rows": 6220, "mismatches": {}}` |
+| `jsonl_sqlite_roundtrip_parity` | **PASS** | `{"tables_verified": 18, "hydrated_fts_rows": 6223, "mismatches": {}}` |
 | `incremental_add_modify_rename_delete_and_stale_review` | **PASS** | `{"details": {"added": ["app/beta.py", "cis_data/audit_coverage.jsonl", "cis_data/audit_findings.jsonl", "cis_data/call_edges.jsonl", "cis_data/cochang` |
 
 ## 2. Reproducibility Commands

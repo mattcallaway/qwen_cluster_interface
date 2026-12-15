@@ -1,13 +1,13 @@
 # TEST & VERIFICATION ATLAS
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Test Outcomes (Linked from Latest Post-Batch-1 JUnit Run `72bd6c6`)
 
 | Last Verified Result | Test Functions |
 |---|---:|
 | `passed` | 1,235 |
-| `unverified_static` | 78 |
+| `unverified_static` | 79 |
 | `failed` | 69 |
 | `skipped` | 5 |
 

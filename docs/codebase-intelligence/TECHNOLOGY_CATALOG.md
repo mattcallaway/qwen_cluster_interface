@@ -1,19 +1,19 @@
 # TECHNOLOGY CATALOG
 
-> Indexed Commit `607018cca13b` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:30:32.957585+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Languages & File Formats by Git State
 
 | Language / Format | Git State | File Count | Total Lines |
 |---|---|---:|---:|
-| `python` | `tracked` | 431 | 161,458 |
-| `markdown` | `tracked` | 287 | 42,118 |
-| `json` | `tracked` | 151 | 103,079 |
+| `python` | `tracked` | 431 | 161,507 |
+| `markdown` | `tracked` | 287 | 42,116 |
+| `json` | `tracked` | 151 | 103,080 |
 | `binary_image` | `tracked` | 91 | 0 |
 | `text` | `tracked` | 57 | 26,609 |
 | `html_jinja2` | `tracked` | 37 | 9,851 |
 | `ignored_path` | `ignored` | 24 | 0 |
-| `jsonl` | `tracked` | 19 | 44,139 |
+| `jsonl` | `tracked` | 19 | 45,230 |
 | `batch` | `tracked` | 6 | 147 |
 | `powershell` | `tracked` | 5 | 480 |
 | `javascript` | `tracked` | 4 | 501 |
