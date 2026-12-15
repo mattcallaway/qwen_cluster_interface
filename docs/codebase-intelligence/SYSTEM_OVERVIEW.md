@@ -1,6 +1,6 @@
 # SYSTEM OVERVIEW — Qwen Collective
 
-> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `8718483dc3a2` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-15T23:39:16.725697+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## What Qwen Collective Is
 

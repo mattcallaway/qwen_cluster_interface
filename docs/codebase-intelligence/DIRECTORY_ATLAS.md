@@ -1,13 +1,13 @@
 # DIRECTORY ATLAS
 
-> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `8718483dc3a2` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-15T23:39:16.725697+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Directory Inventory & Ownership
 
 | Directory | Subsystem | Category | Tracked | Untracked | Ignored | Purpose & Ownership Notes |
 |---|---|---|---:|---:|---:|---|
 | `docs/remediation` | `audit_and_docs` | `active_first_party` | 215 | 0 | 0 | 2026-10 9-Stage Remediation traceability (`F-01..F-18`), checkpoints, and evidence *(Historical remediation corpus)* |
-| `tests` | `tests` | `active_first_party` | 164 | 0 | 2 | Pytest suite (unit, route, milestone, stage remediation, increment E2E, and audit regression tests) *(First-party verification suite (156 tracked files))* |
+| `tests` | `tests` | `active_first_party` | 165 | 0 | 2 | Pytest suite (unit, route, milestone, stage remediation, increment E2E, and audit regression tests) *(First-party verification suite (156 tracked files))* |
 | `docs/verified-work` | `audit_and_docs` | `active_first_party` | 158 | 0 | 0 | 2026-11 Verified-Work audit register (`AUD-01..AUD-12`), release manifests, and Increment 16-19 reports *(Historical verified-work audit corpus)* |
 | `<root>` | `audit_and_docs` | `active_first_party` | 113 | 0 | 2 | Root documentation, requirements manifests, pytest config, and untracked historical deliverables *(Mixed: 105+ tracked architecture/audit Markdown specs + core config manifests + untracked Oct 2026 deliverables)* |
 | `docs/code-audit` | `audit_and_docs` | `active_first_party` | 92 | 0 | 0 | 2026-12-08 comprehensive codebase audit (`AUD-0001..0040`, `29` `RT-*` tasks, `REPAIR_STATUS.md`, raw tool outputs) *(Authoritative recent audit baseline)* |
@@ -18,8 +18,8 @@
 | `app/services/research` | `research` | `active_first_party` | 26 | 0 | 1 | Autonomous Web Research pipeline, search, crawling, source verification, native retrieval, epistemic memory *(First-party research subsystem)* |
 | `tools/codebase_intelligence` | `codebase_intelligence` | `active_first_party` | 25 | 0 | 4 | Persistent Codebase Intelligence System extractors, analyzers, query CLI, incremental updater, and validator *(First-party developer & AI navigation tooling)* |
 | `app/services` | `core_control_server` | `active_first_party` | 24 | 0 | 1 | Core domain services (knowledge, metrics, worker leases, tasks, inference router, hardware probes, upload security) *(First-party business logic)* |
+| `docs` | `audit_and_docs` | `active_first_party` | 21 | 0 | 0 | Engineering documentation, verified-work audit records, 9-stage remediation evidence, 2026-12 code audit, and CIS atlases *(Documentation & audit ledgers)* |
 | `app/routes` | `core_control_server` | `active_first_party` | 20 | 0 | 1 | FastAPI APIRouter modules (19 routers covering UI pages, JSON APIs, and worker protocol) *(First-party HTTP surface)* |
-| `docs` | `audit_and_docs` | `active_first_party` | 20 | 0 | 0 | Engineering documentation, verified-work audit records, 9-stage remediation evidence, 2026-12 code audit, and CIS atlases *(Documentation & audit ledgers)* |
 | `vps_agent` | `vps_agent` | `active_first_party` | 17 | 0 | 1 | Pull-based remote VPS/Laptop worker agent daemon, sandboxed executors, capabilities, and SQLite offline buffer *(First-party worker daemon (`python -m vps_agent`))* |
 | `scripts` | `scripts_ops` | `active_first_party` | 15 | 0 | 1 | Build, database compaction, operational maintenance, and untracked diagnostic scripts *(Mixed tracked maintenance utilities + untracked ad-hoc diagnostic scripts)* |
 | `app/services/paged_kv` | `paged_kv` | `active_first_party` | 8 | 0 | 1 | Paged KV cache allocator, Radix prefix tree, quantization, and eviction policy *(First-party KV memory management)* |
@@ -41,4 +41,4 @@
 |---|---|---:|
 | `ignored` | `generated_outputs` | 23 |
 | `ignored` | `sensitive_or_local_only` | 1 |
-| `tracked` | `tracked_first_party` | 1109 |
+| `tracked` | `tracked_first_party` | 1111 |

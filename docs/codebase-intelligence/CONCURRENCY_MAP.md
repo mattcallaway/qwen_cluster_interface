@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `8718483dc3a2` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-15T23:39:16.725697+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.
@@ -9,7 +9,7 @@
 
 | Primitive Category | Count | Primary Contention / Lifecycle Risk |
 |---|---:|---|
-| `db_immediate_txn` | **218** | Query details via `query_index concurrency --kind db_immediate_txn` |
+| `db_immediate_txn` | **221** | Query details via `query_index concurrency --kind db_immediate_txn` |
 | `asyncio_task` | **79** | Query details via `query_index concurrency --kind asyncio_task` |
 | `thread_lock` | **37** | Query details via `query_index concurrency --kind thread_lock` |
 | `subprocess_job` | **24** | Query details via `query_index concurrency --kind subprocess_job` |
