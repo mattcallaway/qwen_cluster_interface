@@ -277,7 +277,12 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         pub_failure_excerpt = pub_run_before.get("output_excerpt") or ""
         constraint_texts = [c.text for c in ctx.ledger.get_items_by_category(intake_mod.RequirementKind.CONSTRAINT)]
         obj_texts = [o.text for o in ctx.ledger.get_items_by_category(intake_mod.RequirementKind.OBJECTIVE)]
-        prior_procs = query_verified_procedures("repository_bugfix")
+        pg_repo = ctx.procedural_guidance if isinstance(ctx.procedural_guidance, dict) else {}
+        prior_procs = (
+            list(pg_repo.get("eligible_procedures") or [])
+            if pg_repo.get("enabled") is not None
+            else query_verified_procedures("repository_bugfix")
+        )
 
         patch_res: Optional[Dict[str, Any]] = None
         lease_used: Optional[str] = None
@@ -314,12 +319,22 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                 else:
                     if attempt == 1:
                         compact_fail = compact_test_failure_excerpt(pub_failure_excerpt)
+                        inst_patch = (
+                            f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
+                            "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
+                            "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
+                        )
+                        avoid_repo = list(pg_repo.get("avoidance_checks") or [])
+                        if pg_repo.get("enabled") and avoid_repo:
+                            inst_patch += f"\nPRIOR VERIFICATION GUARD: Avoid repeating prior failed checks: {', '.join(avoid_repo)}."
+                            pg_repo.setdefault("applied_events", []).append({
+                                "hook": "attempt1_failure_avoidance_guard",
+                                "task_key": ctx.tkey,
+                                "source_ids": list(pg_repo.get("avoidance_source_ids") or []),
+                                "avoidance_checks": avoid_repo,
+                            })
                         prompt_patch = context_manager.build_inference_prompt(
-                            instruction=(
-                                f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
-                                "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
-                                "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
-                            ),
+                            instruction=inst_patch,
                             inputs={
                                 "target_file_source": target_source,
                                 "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE:\n{compact_fail}",
@@ -349,6 +364,17 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                     })
                     attempt_model = ctx.preferred_model
                     adaptive_base_tokens = min(900, max(360, int(len(target_source) // 3) + 180))
+                    if attempt == 1 and pg_repo.get("enabled") and pg_repo.get("has_truncation_failures"):
+                        boosted_toks = min(1200, adaptive_base_tokens + 180)
+                        if boosted_toks > adaptive_base_tokens:
+                            pg_repo.setdefault("applied_events", []).append({
+                                "hook": "token_budget_pre_escalation",
+                                "task_key": ctx.tkey,
+                                "source_ids": list(pg_repo.get("truncation_source_ids") or []),
+                                "before_max_tokens": adaptive_base_tokens,
+                                "after_max_tokens": boosted_toks,
+                            })
+                            adaptive_base_tokens = boosted_toks
                     attempt_tokens = adaptive_base_tokens
                     if attempt > 1:
                         if ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation":

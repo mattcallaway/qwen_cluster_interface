@@ -70,6 +70,7 @@ def score_eligible_contract(
     tc: Dict[str, Any],
     all_contracts: List[Dict[str, Any]],
     domain_inputs: Optional[Dict[str, Any]] = None,
+    verified_tool_order: Optional[List[str]] = None,
 ) -> int:
     """Deterministic evidence-readiness & DAG fan-out score for choosing among multiple runnable contracts."""
     score = 0
@@ -98,12 +99,18 @@ def score_eligible_contract(
     # 3. Prior failed attempts penalty when parallel runnable branches exist
     attempts = int(tc.get("attempts_used") or tc.get("attempt_count") or 0)
     score -= 3 * attempts
+
+    # 4. Optional tie-break preference from eligible verified procedure tool sequence (DELIB-020 / L3)
+    if verified_tool_order and tool_id in verified_tool_order:
+        idx_bonus = max(1, len(verified_tool_order) - verified_tool_order.index(tool_id))
+        score += idx_bonus
     return score
 
 
 def list_eligible_runnable_contracts(
     all_list: List[Dict[str, Any]],
     domain_inputs: Optional[Dict[str, Any]] = None,
+    verified_tool_order: Optional[List[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
     """Return all runnable (`pending`, `ready`, `stale`) contracts with verified dependencies, ordered by readiness score."""
     contracts = {tc["task_key"]: tc for tc in all_list}
@@ -115,7 +122,12 @@ def list_eligible_runnable_contracts(
                 for dep in (tc.get("depends_on_task_keys") or [])
             )
             if deps_ok:
-                sc = score_eligible_contract(tc, all_list, domain_inputs=domain_inputs)
+                sc = score_eligible_contract(
+                    tc,
+                    all_list,
+                    domain_inputs=domain_inputs,
+                    verified_tool_order=verified_tool_order,
+                )
                 eligible.append((sc, -idx, tc))
     eligible.sort(key=lambda item: (item[0], item[1]), reverse=True)
     return [item[2] for item in eligible], contracts
@@ -233,6 +245,7 @@ def attempt_adaptive_dynamic_planning(
     preferred_model: str,
     worker_poll_step: Optional[Any],
     worker_inference_fn: Any,
+    procedural_guidance: Optional[Dict[str, Any]] = None,
 ) -> Optional[List[Dict[str, Any]]]:
     """Propose and validate a bounded dynamic contract DAG via worker inference when domain is unfamiliar."""
     from app.services.orchestration import context_manager
@@ -240,13 +253,33 @@ def attempt_adaptive_dynamic_planning(
 
     allowed_tools = [t["tool_id"] for t in tool_catalogue.GLOBAL_TOOL_CATALOGUE.list_tools()]
     allowed_verifiers = sorted(k for k in REGISTERED_CONTROLLER_VERIFIERS.keys() if not k.startswith("verifier:work_"))
+    plan_inputs: Dict[str, Any] = {
+        "registered_tools": allowed_tools,
+        "registered_verifiers": allowed_verifiers,
+    }
+    if isinstance(procedural_guidance, dict) and procedural_guidance.get("enabled"):
+        strat_ex = procedural_guidance.get("verified_strategy_examples") or []
+        avoid_chks = procedural_guidance.get("avoidance_checks") or []
+        if strat_ex or avoid_chks:
+            plan_inputs["verified_strategy_examples"] = strat_ex
+            plan_inputs["prior_failure_checks_to_avoid"] = avoid_chks
+            src_ids = [
+                str(ex["source_procedure_id"])
+                for ex in strat_ex
+                if ex.get("source_procedure_id")
+            ] + list(procedural_guidance.get("avoidance_source_ids") or [])
+            procedural_guidance.setdefault("applied_events", []).append({
+                "hook": "dynamic_planning_guidance",
+                "source_ids": list(dict.fromkeys(src_ids)),
+                "detail": f"Injected {len(strat_ex)} verified strategy examples and {len(avoid_chks)} avoidance checks into dynamic planner.",
+            })
     plan_prompt = context_manager.build_inference_prompt(
         instruction=(
             "Propose a bounded JSON array of 1 to 4 task contracts (`task_key`, `purpose`, `expected_output`, "
             "`depends_on_task_keys`, `selected_tool`, `validated_arguments`, `verifier_id`) to satisfy the user's objective "
             "using ONLY the registered tools and verifiers in `<evidence_data>`."
         ),
-        inputs={"registered_tools": allowed_tools, "registered_verifiers": allowed_verifiers},
+        inputs=plan_inputs,
         user_constraints=[it.statement for it in ledger.items if it.status == "active"],
     )
     inf_plan = worker_inference_fn(

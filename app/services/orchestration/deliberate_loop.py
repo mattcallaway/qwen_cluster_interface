@@ -74,6 +74,7 @@ from app.services.orchestration.execution_handlers import (
 )
 from app.services.orchestration.procedure_learning import (
     compute_completion_identity,
+    evaluate_procedural_experience_for_execution,
     query_failure_patterns,
     query_verified_procedures,
     record_procedure_outcome,
@@ -179,6 +180,7 @@ def advance_deliberate_project(
     injected_first_attempt_candidate: Optional[str] = None,
     enable_adaptive_planning: bool = False,
     enable_model_action_selection: bool = False,
+    enable_procedure_learning: bool = True,
 ) -> Dict[str, Any]:
     """Central coordinator for durable project deliberation across any persisted `project_task_contracts` DAG."""
     with db_session_scope():
@@ -198,6 +200,7 @@ def advance_deliberate_project(
             injected_first_attempt_candidate=injected_first_attempt_candidate,
             enable_adaptive_planning=enable_adaptive_planning,
             enable_model_action_selection=enable_model_action_selection,
+            enable_procedure_learning=enable_procedure_learning,
         )
 
 
@@ -218,6 +221,7 @@ def _advance_deliberate_project_scoped(
     injected_first_attempt_candidate: Optional[str] = None,
     enable_adaptive_planning: bool = False,
     enable_model_action_selection: bool = False,
+    enable_procedure_learning: bool = True,
 ) -> Dict[str, Any]:
     from app.services.orchestration import working_memory as wm
 
@@ -271,6 +275,25 @@ def _advance_deliberate_project_scoped(
     domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
     existing_contracts = wm.list_task_contracts(project_id)
 
+    initial_categories = [
+        c
+        for c in dict.fromkeys([domain, *(component_domains or [])])
+        if c and c != "awaiting_clarification"
+    ]
+    if domain == "awaiting_clarification" and enable_adaptive_planning:
+        initial_categories = [
+            "composite_deliberation",
+            "supplier_option_evaluation",
+            "financial_reconciliation",
+            "structured_data_analysis",
+            "repository_bugfix",
+            "evidence_grounded_research",
+        ]
+    proc_guidance = evaluate_procedural_experience_for_execution(
+        candidate_categories=initial_categories,
+        enable_procedure_learning=enable_procedure_learning,
+    )
+
     if domain == "awaiting_clarification" and not existing_contracts and enable_adaptive_planning and use_live_worker:
         dyn_contracts = attempt_adaptive_dynamic_planning(
             project_id,
@@ -279,6 +302,7 @@ def _advance_deliberate_project_scoped(
             preferred_model=preferred_model,
             worker_poll_step=worker_poll_step,
             worker_inference_fn=execute_native_worker_inference,
+            procedural_guidance=proc_guidance,
         )
         if dyn_contracts:
             existing_contracts = dyn_contracts
@@ -318,16 +342,41 @@ def _advance_deliberate_project_scoped(
 
     ensure_deliberate_task_contracts(project_id, run_id=eff_run_id)
 
-    # Retrieve non-revoked verified procedures for provenance & model-preference guidance (DELIB-012)
-    reused_procedures: List[Dict[str, Any]] = []
-    seen_proc_ids: set[str] = set()
-    for p_dom in dict.fromkeys([domain, *(component_domains or [])]):
-        for proc in query_verified_procedures(p_dom):
-            pid_str = str(proc["id"])
-            if pid_str not in seen_proc_ids:
-                seen_proc_ids.add(pid_str)
-                reused_procedures.append(proc)
-    reused_procedure_ids = [str(p["id"]) for p in reused_procedures]
+    # 4-stage procedural learning evaluation (`retrieved -> eligible -> applied -> outcome_verified`, DELIB-020 / L3)
+    active_categories = [c for c in dict.fromkeys([domain, *(component_domains or [])]) if c]
+    prior_applied = list(proc_guidance.get("applied_events") or [])
+    proc_guidance = evaluate_procedural_experience_for_execution(
+        candidate_categories=active_categories,
+        enable_procedure_learning=enable_procedure_learning,
+    )
+    if prior_applied:
+        proc_guidance["applied_events"] = prior_applied + list(proc_guidance.get("applied_events") or [])
+    reused_procedure_ids = list(proc_guidance.get("eligible_procedure_ids") or [])
+
+    effective_preferred_model = preferred_model
+    if enable_procedure_learning and use_live_worker and preferred_model and "1.5b" in preferred_model:
+        failed_mids = list(proc_guidance.get("failed_models") or [])
+        verif_mid = proc_guidance.get("eligible_verified_model")
+        if preferred_model in failed_mids or (verif_mid and "3b" in str(verif_mid)):
+            role_sel = select_model_for_role(
+                "complex_reasoning",
+                verified_procedure_model=str(verif_mid or "qwen2.5:3b"),
+            )
+            chosen_up = str(role_sel.get("selected_model") or "")
+            if chosen_up and chosen_up != preferred_model:
+                src_ids: List[str] = []
+                if preferred_model in (proc_guidance.get("failed_model_source_ids") or {}):
+                    src_ids.append(str(proc_guidance["failed_model_source_ids"][preferred_model]))
+                if proc_guidance.get("eligible_verified_model_source_id"):
+                    src_ids.append(str(proc_guidance["eligible_verified_model_source_id"]))
+                proc_guidance.setdefault("applied_events", []).append({
+                    "hook": "model_pre_escalation",
+                    "source_ids": list(dict.fromkeys(src_ids)),
+                    "before_model": preferred_model,
+                    "after_model": chosen_up,
+                    "rationale": role_sel.get("rationale", ""),
+                })
+                effective_preferred_model = chosen_up
 
     steps_executed: List[Dict[str, Any]] = []
     native_leases: List[str] = []
@@ -383,10 +432,27 @@ def _advance_deliberate_project_scoped(
             if live_rev != int(ledger.revision_number):
                 ledger = intake_mod.load_durable_requirement_ledger(project_id)
 
+        current_tcs_snapshot = wm.list_task_contracts(project_id)
+        verified_tool_ord = list(proc_guidance.get("verified_tool_order") or []) if enable_procedure_learning else None
         eligible_tcs, contracts = list_eligible_runnable_contracts(
-            wm.list_task_contracts(project_id),
+            current_tcs_snapshot,
             domain_inputs=domain_inputs,
+            verified_tool_order=verified_tool_ord,
         )
+        if verified_tool_ord and len(eligible_tcs) >= 2:
+            baseline_tcs, _ = list_eligible_runnable_contracts(
+                current_tcs_snapshot,
+                domain_inputs=domain_inputs,
+                verified_tool_order=None,
+            )
+            if baseline_tcs and eligible_tcs[0]["task_key"] != baseline_tcs[0]["task_key"]:
+                src_ord_id = proc_guidance.get("verified_tool_order_source_id")
+                proc_guidance.setdefault("applied_events", []).append({
+                    "hook": "parallel_contract_ordering",
+                    "source_ids": [str(src_ord_id)] if src_ord_id else [],
+                    "before_task_key": baseline_tcs[0]["task_key"],
+                    "after_task_key": eligible_tcs[0]["task_key"],
+                })
         next_tc = eligible_tcs[0] if eligible_tcs else None
         if not next_tc:
             break
@@ -399,7 +465,7 @@ def _advance_deliberate_project_scoped(
                 eligible_tcs=eligible_tcs,
                 contracts=contracts,
                 ledger=ledger,
-                preferred_model=preferred_model,
+                preferred_model=effective_preferred_model,
                 worker_poll_step=worker_poll_step,
                 worker_inference_fn=execute_native_worker_inference,
                 native_leases=native_leases,
@@ -551,7 +617,7 @@ def _advance_deliberate_project_scoped(
             active_constraints=extract_constraints_from_ledger(ledger),
             domain_inputs=domain_inputs,
             use_live_worker=use_live_worker,
-            preferred_model=preferred_model,
+            preferred_model=effective_preferred_model,
             worker_poll_step=worker_poll_step,
             simulate_first_attempt_defect=simulate_first_attempt_defect,
             injected_first_attempt_candidate=injected_first_attempt_candidate,
@@ -560,6 +626,7 @@ def _advance_deliberate_project_scoped(
             repair_events=repair_events,
             tool_selection_stats=tool_selection_stats,
             worker_inference_fn=execute_native_worker_inference,
+            procedural_guidance=proc_guidance,
         )
         directive = dispatch_verified_contract_step(step_ctx)
         if action_origin == "model_proposal" and steps_executed:
@@ -604,19 +671,53 @@ def _advance_deliberate_project_scoped(
     verification_scope = outcome["verification_scope"]
     establishes_protected_acceptance = outcome["establishes_protected_acceptance"]
 
-    persist_deliberate_outcome_and_sync(
-        project_id,
-        eff_run_id=eff_run_id,
-        domain=domain,
-        revision_number=ledger.revision_number,
-        outcome=outcome,
-        all_tcs=all_tcs,
-        repair_events=repair_events,
-        preferred_model=preferred_model,
-        evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
-        input_revisions=domain_inputs.get("input_revisions") or {},
-    )
+    if enable_procedure_learning:
+        persist_deliberate_outcome_and_sync(
+            project_id,
+            eff_run_id=eff_run_id,
+            domain=domain,
+            revision_number=ledger.revision_number,
+            outcome=outcome,
+            all_tcs=all_tcs,
+            repair_events=repair_events,
+            preferred_model=preferred_model,
+            evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
+            input_revisions=domain_inputs.get("input_revisions") or {},
+        )
+    else:
+        no_learn_outcome = {**outcome, "should_record_learning": False}
+        persist_deliberate_outcome_and_sync(
+            project_id,
+            eff_run_id=eff_run_id,
+            domain=domain,
+            revision_number=ledger.revision_number,
+            outcome=no_learn_outcome,
+            all_tcs=all_tcs,
+            repair_events=repair_events,
+            preferred_model=preferred_model,
+            evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
+            input_revisions=domain_inputs.get("input_revisions") or {},
+        )
     finalize_tool_selection_stats(tool_selection_stats, steps_executed)
+
+    applied_events = list(proc_guidance.get("applied_events") or [])
+    applied_source_ids: List[str] = []
+    for ev in applied_events:
+        for sid in (ev.get("source_ids") or []):
+            if sid and sid not in applied_source_ids:
+                applied_source_ids.append(str(sid))
+
+    procedure_learning_telemetry = {
+        "enabled": bool(enable_procedure_learning),
+        "retrieved_procedure_ids": list(proc_guidance.get("retrieved_procedure_ids") or []),
+        "retrieved_failure_ids": list(proc_guidance.get("retrieved_failure_ids") or []),
+        "eligible_procedure_ids": list(proc_guidance.get("eligible_procedure_ids") or []),
+        "eligible_failure_ids": list(proc_guidance.get("eligible_failure_ids") or []),
+        "ineligible_reasons": dict(proc_guidance.get("ineligible_reasons") or {}),
+        "applied_source_ids": applied_source_ids,
+        "applied_events": applied_events,
+        "outcome_verified": bool(establishes_protected_acceptance and len(applied_events) > 0),
+    }
 
     return {
         "project_id": project_id,
@@ -631,6 +732,7 @@ def _advance_deliberate_project_scoped(
         "native_worker_lease_ids": native_leases,
         "repair_events": repair_events,
         "reused_procedure_ids": reused_procedure_ids,
+        "procedure_learning_telemetry": procedure_learning_telemetry,
         "decision_summaries": decision_summaries,
         "tool_selection_stats": tool_selection_stats,
         "integration_check": integ,

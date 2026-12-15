@@ -542,6 +542,186 @@ def summarize_verified_model_attribution(task_category: Optional[str] = None) ->
     }
 
 
+def evaluate_procedural_experience_for_execution(
+    *,
+    candidate_categories: Iterable[str],
+    enable_procedure_learning: bool = True,
+    available_models: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Evaluate 4-stage procedural learning state (`retrieved -> eligible -> applied -> outcome_verified`) (DELIB-020 / L3).
+
+    Separates:
+    - `retrieved_procedure_ids` / `retrieved_failure_ids`: raw candidate rows in target categories.
+    - `eligible_procedure_ids` / `eligible_failure_ids`: non-revoked, non-prohibited rows whose recorded
+      tools and verifiers remain registered in the current runtime.
+    - `applied_events` / `applied_source_ids`: populated ONLY when an eligible record concretely alters a
+      coordinator or execution-handler decision (model pre-escalation, token pre-escalation, parallel
+      contract ordering, dynamic planning hints, or Attempt-1 failure-avoidance guard).
+    """
+    from app.services.orchestration import tool_catalogue
+    from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
+
+    cats = [str(c).strip() for c in dict.fromkeys(candidate_categories) if str(c).strip()]
+    if not enable_procedure_learning or not cats:
+        return {
+            "enabled": bool(enable_procedure_learning),
+            "categories_queried": cats,
+            "retrieved_procedure_ids": [],
+            "retrieved_failure_ids": [],
+            "eligible_procedures": [],
+            "eligible_procedure_ids": [],
+            "eligible_failures": [],
+            "eligible_failure_ids": [],
+            "ineligible_reasons": {},
+            "eligible_verified_model": None,
+            "eligible_verified_model_source_id": None,
+            "verified_tool_order": [],
+            "verified_tool_order_source_id": None,
+            "verified_strategy_examples": [],
+            "failed_models": [],
+            "failed_model_source_ids": {},
+            "has_truncation_failures": False,
+            "truncation_source_ids": [],
+            "avoidance_checks": [],
+            "avoidance_source_ids": [],
+            "applied_events": [],
+        }
+
+    retrieved_procs: List[Dict[str, Any]] = []
+    seen_proc_ids: set[str] = set()
+    retrieved_fails: List[Dict[str, Any]] = []
+    seen_fail_ids: set[str] = set()
+
+    for cat in cats:
+        # Include revoked rows in raw scan so `ineligible_reasons` accounts honestly for filtered candidates
+        for row in query_verified_procedures(cat, include_revoked=True):
+            rid = str(row["id"])
+            if str(row.get("failure_pattern") or "").strip() and str(row.get("outcome_status") or "") == "failed":
+                continue
+            if rid not in seen_proc_ids:
+                seen_proc_ids.add(rid)
+                retrieved_procs.append(row)
+        for frow in query_failure_patterns(cat, limit=8):
+            fid = str(frow["id"])
+            if fid not in seen_fail_ids:
+                seen_fail_ids.add(fid)
+                retrieved_fails.append(frow)
+
+    # Active strategy prohibitions across queried categories
+    active_active_ids_by_cat: Dict[str, set[str]] = {
+        cat: {str(r["id"]) for r in query_verified_procedures(cat, include_revoked=False)}
+        for cat in cats
+    }
+
+    eligible_procs: List[Dict[str, Any]] = []
+    ineligible_reasons: Dict[str, str] = {}
+    eligible_verified_model: Optional[str] = None
+    eligible_verified_model_source_id: Optional[str] = None
+    verified_tool_order: List[str] = []
+    verified_tool_order_source_id: Optional[str] = None
+    verified_strategy_examples: List[Dict[str, Any]] = []
+
+    for proc in retrieved_procs:
+        pid = str(proc["id"])
+        pcat = str(proc.get("task_category") or "")
+        if int(proc.get("revoked") or 0) == 1 or str(proc.get("outcome_status") or "") != "verified_success":
+            ineligible_reasons[pid] = "revoked_or_non_verified_status"
+            continue
+        if pid not in active_active_ids_by_cat.get(pcat, set()):
+            ineligible_reasons[pid] = "prohibited_strategy"
+            continue
+
+        strat = jload(proc.get("strategy_signature_json"), {})
+        if not isinstance(strat, dict):
+            strat = {}
+        tools = [str(t) for t in (strat.get("selected_tools") or []) if str(t).strip()]
+        verifs = [str(v) for v in (strat.get("verifier_ids") or []) if str(v).strip()]
+        bad_tools = [t for t in tools if tool_catalogue.GLOBAL_TOOL_CATALOGUE.get_tool(t) is None]
+        if bad_tools:
+            ineligible_reasons[pid] = f"unregistered_tool:{','.join(bad_tools)}"
+            continue
+        bad_verifs = [v for v in verifs if v not in REGISTERED_CONTROLLER_VERIFIERS]
+        if bad_verifs:
+            ineligible_reasons[pid] = f"unregistered_verifier:{','.join(bad_verifs)}"
+            continue
+
+        actor_kind = str(proc.get("producing_actor_kind") or "legacy_unverified")
+        mid = str(proc.get("model_id") or "").strip() or None
+        if mid and actor_kind not in ("legacy_unverified", "unspecified", "deterministic_tool", "deterministic_fallback"):
+            if available_models is not None and mid not in available_models:
+                # Procedure remains eligible for tool/strategy structure, while its model is noted unavailable
+                pass
+            elif eligible_verified_model is None:
+                eligible_verified_model = mid
+                eligible_verified_model_source_id = pid
+
+        if tools and not verified_tool_order:
+            verified_tool_order = tools
+            verified_tool_order_source_id = pid
+        if tools and verifs and len(verified_strategy_examples) < 3:
+            verified_strategy_examples.append({
+                "source_procedure_id": pid,
+                "task_category": pcat,
+                "selected_tools": tools,
+                "verifier_ids": verifs,
+            })
+
+        eligible_procs.append(proc)
+
+    failed_models: List[str] = []
+    failed_model_source_ids: Dict[str, str] = {}
+    has_truncation_failures = False
+    truncation_source_ids: List[str] = []
+    avoidance_checks: List[str] = []
+    avoidance_source_ids: List[str] = []
+
+    for frow in retrieved_fails:
+        fid = str(frow["id"])
+        f_mid = str(frow.get("model_id") or "").strip()
+        f_kind = str(frow.get("producing_actor_kind") or "")
+        if f_mid and f_kind not in ("legacy_unverified", "deterministic_tool"):
+            if f_mid not in failed_models:
+                failed_models.append(f_mid)
+                failed_model_source_ids[f_mid] = fid
+        fpat = str(frow.get("failure_pattern") or "")
+        if "truncat" in fpat.lower():
+            has_truncation_failures = True
+            if fid not in truncation_source_ids:
+                truncation_source_ids.append(fid)
+        if ":" in fpat:
+            _, raw_checks = fpat.split(":", 1)
+            for chk in raw_checks.split(","):
+                c_clean = chk.strip()
+                if c_clean and c_clean not in avoidance_checks:
+                    avoidance_checks.append(c_clean)
+                    if fid not in avoidance_source_ids:
+                        avoidance_source_ids.append(fid)
+
+    return {
+        "enabled": True,
+        "categories_queried": cats,
+        "retrieved_procedure_ids": [str(r["id"]) for r in retrieved_procs],
+        "retrieved_failure_ids": [str(r["id"]) for r in retrieved_fails],
+        "eligible_procedures": eligible_procs,
+        "eligible_procedure_ids": [str(r["id"]) for r in eligible_procs],
+        "eligible_failures": retrieved_fails,
+        "eligible_failure_ids": [str(r["id"]) for r in retrieved_fails],
+        "ineligible_reasons": ineligible_reasons,
+        "eligible_verified_model": eligible_verified_model,
+        "eligible_verified_model_source_id": eligible_verified_model_source_id,
+        "verified_tool_order": verified_tool_order,
+        "verified_tool_order_source_id": verified_tool_order_source_id,
+        "verified_strategy_examples": verified_strategy_examples,
+        "failed_models": failed_models,
+        "failed_model_source_ids": failed_model_source_ids,
+        "has_truncation_failures": has_truncation_failures,
+        "truncation_source_ids": truncation_source_ids,
+        "avoidance_checks": avoidance_checks[:6],
+        "avoidance_source_ids": avoidance_source_ids,
+        "applied_events": [],
+    }
+
+
 def reinstate_procedure_outcome(
     procedure_id: str,
     reason: str,

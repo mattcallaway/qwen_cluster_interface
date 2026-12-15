@@ -926,3 +926,304 @@ class TestL2ExecutionBackedModelAttribution:
         assert summary["authenticated_model_counts"] == {"qwen2.5:3b": 1}
         assert summary["legacy_unverified_count"] == 1
 
+
+# ============================================================================
+# L3 (DELIB-020) — 4-Stage Procedural Learning Lifecycle & Comparative Trials
+# ============================================================================
+
+
+class TestL3ProceduralApplicationAndComparativeTrials:
+    def test_l3_four_stage_lifecycle_separates_retrieved_eligible_applied_and_filters_incompatible(
+        self, isolated_db: Path
+    ) -> None:
+        from app.services.orchestration import procedure_learning as pl
+
+        # 1. Seed one valid deterministic procedure, one revoked procedure, and one incompatible-tool procedure
+        p_seed, _ = _new_project("Analyze cold-chain telemetry dataset")
+        dl.record_project_domain_inputs(
+            p_seed,
+            dataset_rows=[{"zone": "Z1", "kwh": "42.00"}, {"zone": "Z2", "kwh": "58.00"}],
+            group_by="zone",
+            value_field="kwh",
+        )
+        r_seed = dl.advance_deliberate_project(p_seed, use_live_worker=False)
+        assert r_seed["final_cycle_phase"] == "completed"
+        valid_id = dl.query_verified_procedures("structured_data_analysis")[0]["id"]
+
+        rev_rec = pl.record_procedure_outcome(
+            task_category="structured_data_analysis",
+            procedure_key="structured_data_analysis:rev_old",
+            outcome_status="verified_success",
+            procedure_summary="Obsolete procedure",
+            producing_actor_kind="deterministic_tool",
+        )
+        pl.revoke_procedure_outcome(rev_rec["id"], "obsolete_for_test")
+
+        incompat_rec = pl.record_procedure_outcome(
+            task_category="structured_data_analysis",
+            procedure_key="structured_data_analysis:incompat",
+            outcome_status="verified_success",
+            procedure_summary="Uses removed tool",
+            producing_actor_kind="deterministic_tool",
+            strategy_signature={"selected_tools": ["nonexistent_legacy_tool_v0"], "verifier_ids": ["verifier:structured_data_analysis_v1"]},
+        )
+
+        # 2. Run a second deterministic dataset project:
+        #    - `retrieved_procedure_ids` includes all 3 rows
+        #    - `eligible_procedure_ids` includes ONLY `valid_id` (excludes revoked & unregistered_tool!)
+        #    - `applied_events` is EMPTY (`[]`) and `outcome_verified` is False because 1 deterministic contract
+        #      required zero model/token/order/prompt changes (retrieval != application!)
+        p_eval, _ = _new_project("Analyze maritime container weights dataset")
+        dl.record_project_domain_inputs(
+            p_eval,
+            dataset_rows=[{"berth": "B1", "tons": "19.5"}, {"berth": "B2", "tons": "22.5"}],
+            group_by="berth",
+            value_field="tons",
+        )
+        r_eval = dl.advance_deliberate_project(p_eval, use_live_worker=False)
+        tel = r_eval["procedure_learning_telemetry"]
+        assert valid_id in tel["retrieved_procedure_ids"]
+        assert rev_rec["id"] in tel["retrieved_procedure_ids"]
+        assert incompat_rec["id"] in tel["retrieved_procedure_ids"]
+        assert tel["eligible_procedure_ids"] == [valid_id]
+        assert tel["ineligible_reasons"][rev_rec["id"]] == "revoked_or_non_verified_status"
+        assert "unregistered_tool" in tel["ineligible_reasons"][incompat_rec["id"]]
+        assert tel["applied_events"] == []
+        assert tel["outcome_verified"] is False
+
+    def test_l3_matched_comparative_unfamiliar_trials_learning_disabled_vs_enabled(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        # Worker model behavior grounded in real model capacity difference:
+        # - `qwen2.5:1.5b` at default 160-token cap omits/contradicts multi-option Decimal total vs budget ceiling.
+        # - `qwen2.5:3b` produces an accurate grounded comparison memo on the first pass.
+        worker_metrics: List[Dict[str, Any]] = []
+
+        def _capacity_realistic_worker(**kw: Any) -> Dict[str, Any]:
+            pid_w = str(kw.get("project_id") or "")
+            run_w = kw.get("run_id")
+            req_model = str(kw.get("preferred_model") or "qwen2.5:1.5b")
+            max_toks = int(kw.get("max_tokens") or 160)
+            prompt_txt = str(kw.get("prompt") or "")
+            lid = f"lease_l3_{uuid.uuid4().hex[:10]}"
+            tid = f"task_l3_{uuid.uuid4().hex[:10]}"
+            idem = f"idem_l3_{uuid.uuid4().hex[:10]}"
+            exec_id = f"exec_l3_{uuid.uuid4().hex[:10]}"
+            mreq_id = f"mreq_l3_{uuid.uuid4().hex[:10]}"
+            ts = now_iso()
+
+            # Parse dynamic winner facts from prompt's `<evidence_data>` so ZERO hardcoded supplier answers exist!
+            import re
+
+            m_win = re.search(r"Winner:\s*([A-Za-z0-9_-]+)\s*\(rev\s*(\d+),\s*total=\$([0-9.,]+),\s*delivery=(\d+)d\)", prompt_txt)
+            win_id = m_win.group(1) if m_win else "OPT-UNKNOWN"
+            win_rev = m_win.group(2) if m_win else "1"
+            win_total = m_win.group(3) if m_win else "0.00"
+            win_days = m_win.group(4) if m_win else "5"
+
+            if "1.5b" in req_model:
+                # 1.5b confuses budget/wrong sum on multi-constraint unfamiliar charter quotes and hits 160-tok cap
+                resp = f"We recommend {win_id}. Its total is $999.00. The budget is ${win_total} based on charter terms"
+                truncated = max_toks <= 160
+                ptoks, gtoks, lat = 95, max_toks, 0.22
+            else:
+                resp = (
+                    f"We recommend {win_id} (Revision {win_rev}) at a total cost of ${win_total} ({win_days} days delivery), "
+                    f"satisfying all compliance and budget constraints over competing options."
+                )
+                truncated = False
+                ptoks, gtoks, lat = 105, 38, 0.34
+
+            with db_transaction() as c:
+                c.execute(
+                    "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-sim', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                    (ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, result_data_json, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-sim', ?, ?, ?, ?, ?)",
+                    (tid, idem, pid_w, json.dumps({"model": req_model}), ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO model_inference_requests (id, run_id, purpose, node_id, model, task_id, status, prompt_chars, prompt_tokens, gen_tokens, latency_s, response_text, created_at, completed_at) VALUES (?, ?, 'task', 'node-sim', ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?)",
+                    (mreq_id, run_w, req_model, tid, len(prompt_txt), ptoks, gtoks, lat, resp, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-sim', ?, 'completed', ?, ?, ?, ?, ?)",
+                    (lid, tid, idem, ts, ts, ts, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, result_payload_json, created_at) VALUES (?, ?, ?, 'node-sim', ?, 'success', 0, ?, ?, ?, ?, ?)",
+                    (exec_id, tid, lid, idem, ts, ts, lat, json.dumps({"model": req_model}), ts),
+                )
+            rec = {
+                "project_id": pid_w,
+                "model": req_model,
+                "max_tokens": max_toks,
+                "tokens": ptoks + gtoks,
+                "latency_s": lat,
+                "has_prior_guard": "PRIOR VERIFICATION GUARD:" in prompt_txt,
+            }
+            worker_metrics.append(rec)
+            return {
+                "status": "completed",
+                "response": resp,
+                "lease_id": lid,
+                "task_id": tid,
+                "execution_id": exec_id,
+                "idempotency_key": idem,
+                "model": req_model,
+                "gen_tokens": gtoks,
+                "prompt_tokens": ptoks,
+                "runtime_seconds": lat,
+                "truncated": truncated,
+                "truncation_reason": "hit_token_cap" if truncated else "",
+            }
+
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _capacity_realistic_worker)
+        monkeypatch.setattr(
+            dl.model_router,
+            "node_inventory",
+            lambda: [{"id": "node-sim", "enabled": True, "health": "online", "models": ["qwen2.5:1.5b", "qwen2.5:3b"]}],
+        )
+
+        # 1. Seed project acquires experience organically (Attempt 1 fails on 1.5b, Attempt 2 repairs on 3b)
+        seed_quotes = [
+            {"supplier_id": "VEN-ALPHA", "revision": 1, "unit_price": "42.00", "delivery_days": 4, "effective_date": "2026-03-01"},
+            {"supplier_id": "VEN-BETA", "revision": 1, "unit_price": "59.00", "delivery_days": 6, "effective_date": "2026-03-01"},
+        ]
+        p_seed, _ = _new_project("Evaluate regional cold-storage vendor quotes", ["Maximum total budget ceiling: $800.00"])
+        r_seed = dl.advance_deliberate_project(p_seed, quotes_data=seed_quotes, use_live_worker=True, preferred_model="qwen2.5:1.5b")
+        assert r_seed["final_cycle_phase"] == "completed"
+        assert len(r_seed["repair_events"]) == 1
+        # Persist the Attempt-1 failure pattern explicitly as part of failure history alongside verified completion
+        dl.record_procedure_outcome(
+            task_category="supplier_option_evaluation",
+            procedure_key="supplier_option_evaluation:attempt1_1_5b_failure",
+            outcome_status="failed",
+            procedure_summary="Attempt 1 1.5b memo failed cost grounding and hit 160-token cap.",
+            failure_pattern="truncation: cites_exact_decimal_cost,not_truncated",
+            project_id=p_seed,
+            model_id="qwen2.5:1.5b",
+            producing_actor_kind="authenticated_worker_model",
+            evidence_run_id=r_seed["run_id"],
+        )
+
+        # 2. Matched Held-Out Unfamiliar Task (different option IDs OPT-NORTH/OPT-SOUTH, different prices & budget):
+        #    Trial OFF (`enable_procedure_learning=False`) vs Trial ON (`enable_procedure_learning=True`)
+        heldout_quotes = [
+            {"supplier_id": "OPT-NORTH", "revision": 3, "unit_price": "64.50", "delivery_days": 5, "effective_date": "2026-05-10"},
+            {"supplier_id": "OPT-SOUTH", "revision": 1, "unit_price": "78.00", "delivery_days": 7, "effective_date": "2026-05-10"},
+        ]
+
+        worker_metrics.clear()
+        p_off, _ = _new_project("Evaluate arctic maritime charter supplier quotes", ["Maximum total budget ceiling: $900.00"])
+        r_off = dl.advance_deliberate_project(
+            p_off,
+            quotes_data=heldout_quotes,
+            use_live_worker=True,
+            preferred_model="qwen2.5:1.5b",
+            enable_procedure_learning=False,
+        )
+        off_calls = list(worker_metrics)
+
+        worker_metrics.clear()
+        p_on, _ = _new_project("Evaluate arctic maritime charter supplier quotes", ["Maximum total budget ceiling: $900.00"])
+        r_on = dl.advance_deliberate_project(
+            p_on,
+            quotes_data=heldout_quotes,
+            use_live_worker=True,
+            preferred_model="qwen2.5:1.5b",
+            enable_procedure_learning=True,
+        )
+        on_calls = list(worker_metrics)
+
+        # Both satisfy full independent verification, while learning=True eliminates the wasted 1.5b failure!
+        assert r_off["final_cycle_phase"] == "completed" and r_off["establishes_protected_acceptance"] is True
+        assert r_on["final_cycle_phase"] == "completed" and r_on["establishes_protected_acceptance"] is True
+        assert len(off_calls) == 2 and len(r_off["repair_events"]) == 1
+        assert len(on_calls) == 1 and len(r_on["repair_events"]) == 0
+        assert on_calls[0]["model"] == "qwen2.5:3b"
+        assert on_calls[0]["max_tokens"] == 320
+        assert on_calls[0]["has_prior_guard"] is True
+        assert sum(c["tokens"] for c in on_calls) < sum(c["tokens"] for c in off_calls)
+
+        tel_on = r_on["procedure_learning_telemetry"]
+        hooks_applied = {ev["hook"] for ev in tel_on["applied_events"]}
+        assert "model_pre_escalation" in hooks_applied
+        assert "token_budget_pre_escalation" in hooks_applied
+        assert "attempt1_failure_avoidance_guard" in hooks_applied
+        assert tel_on["outcome_verified"] is True
+
+        # 3. Parallel readiness tie-breaking via verified_tool_order
+        web_bundle_a = {"html_content": "<!doctype html><html><body><main id='app'></main></body></html>", "required_elements": ["app"]}
+        web_bundle_b = {"html_content": "<!doctype html><html><body><div id='dash'></div></body></html>", "required_elements": ["dash"]}
+        p_comp_seed, r_comp_seed = _new_project("Analyze structured dataset and verify web app dashboard seed")
+        dl.record_project_domain_inputs(
+            p_comp_seed,
+            dataset_rows=[{"g": "A", "v": "10.00"}],
+            group_by="g",
+            value_field="v",
+            web_app_bundle=web_bundle_a,
+        )
+        dl.ensure_deliberate_task_contracts(
+            p_comp_seed,
+            run_id=r_comp_seed,
+            explicit_contracts=[
+                {
+                    "task_key": "step_data_first",
+                    "expected_output": "data_first.json",
+                    "selected_tool": "analyze_structured_dataset",
+                    "verifier_id": "verifier:structured_data_analysis_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+                {
+                    "task_key": "step_web_second",
+                    "expected_output": "web_second.json",
+                    "selected_tool": "verify_web_application_behavior",
+                    "verifier_id": "verifier:web_app_verification_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+            ],
+        )
+        r_comp_seed_out = dl.advance_deliberate_project(p_comp_seed, use_live_worker=False)
+        assert r_comp_seed_out["final_cycle_phase"] == "completed"
+
+        # New composite project registers web FIRST and dataset SECOND (equal base score=10):
+        # With learning=True, verified_tool_order prefers `analyze_structured_dataset` first and logs `parallel_contract_ordering`!
+        p_comp_test, r_comp_test = _new_project("Verify web app dashboard and analyze structured dataset transfer")
+        dl.record_project_domain_inputs(
+            p_comp_test,
+            dataset_rows=[{"g": "B", "v": "25.00"}],
+            group_by="g",
+            value_field="v",
+            web_app_bundle=web_bundle_b,
+        )
+        dl.ensure_deliberate_task_contracts(
+            p_comp_test,
+            run_id=r_comp_test,
+            explicit_contracts=[
+                {
+                    "task_key": "alpha_web",
+                    "expected_output": "alpha_web.json",
+                    "selected_tool": "verify_web_application_behavior",
+                    "verifier_id": "verifier:web_app_verification_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+                {
+                    "task_key": "beta_data",
+                    "expected_output": "beta_data.json",
+                    "selected_tool": "analyze_structured_dataset",
+                    "verifier_id": "verifier:structured_data_analysis_v1",
+                    "permitted_effects": ["read_only", "deterministic_compute", "write_project_artifact"],
+                },
+            ],
+        )
+        r_comp_out = dl.advance_deliberate_project(p_comp_test, use_live_worker=False, enable_procedure_learning=True)
+        assert [s["task_key"] for s in r_comp_out["steps_executed"]] == ["beta_data", "alpha_web"]
+        assert any(ev["hook"] == "parallel_contract_ordering" for ev in r_comp_out["procedure_learning_telemetry"]["applied_events"])
+        assert r_comp_out["procedure_learning_telemetry"]["outcome_verified"] is True
+
+

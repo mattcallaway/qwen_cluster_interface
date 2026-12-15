@@ -314,8 +314,22 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     inputs={"evaluated_option_count": len(cmp_res.get("evaluated_options") or [])},
                 )
             elif attempt == 1:
+                inst_attempt_1 = base_instruction
+                pg = ctx.procedural_guidance if isinstance(ctx.procedural_guidance, dict) else {}
+                avoid_chks = list(pg.get("avoidance_checks") or [])
+                if pg.get("enabled") and avoid_chks:
+                    inst_attempt_1 = (
+                        f"{base_instruction}\n"
+                        f"PRIOR VERIFICATION GUARD: Ensure exact grounding to avoid prior failed checks: {', '.join(avoid_chks)}."
+                    )
+                    pg.setdefault("applied_events", []).append({
+                        "hook": "attempt1_failure_avoidance_guard",
+                        "task_key": ctx.tkey,
+                        "source_ids": list(pg.get("avoidance_source_ids") or []),
+                        "avoidance_checks": avoid_chks,
+                    })
                 prompt_attempt = context_manager.build_inference_prompt(
-                    instruction=base_instruction,
+                    instruction=inst_attempt_1,
                     inputs=evidence_inputs,
                 )
             else:
@@ -329,9 +343,19 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     inputs=evidence_inputs,
                 )
 
-            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (DELIB-012 & DELIB-014)
+            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (or Attempt 1 when prior truncation learned, DELIB-020 / L3)
             attempt_model = ctx.preferred_model
             attempt_tokens = 96 if (attempt == 1 and ctx.simulate_first_attempt_defect) else 160
+            pg_tok = ctx.procedural_guidance if isinstance(ctx.procedural_guidance, dict) else {}
+            if attempt == 1 and not ctx.simulate_first_attempt_defect and pg_tok.get("enabled") and pg_tok.get("has_truncation_failures"):
+                attempt_tokens = 320
+                pg_tok.setdefault("applied_events", []).append({
+                    "hook": "token_budget_pre_escalation",
+                    "task_key": ctx.tkey,
+                    "source_ids": list(pg_tok.get("truncation_source_ids") or []),
+                    "before_max_tokens": 160,
+                    "after_max_tokens": 320,
+                })
             if attempt > 1:
                 attempt_tokens = 360 if (ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation") else 240
                 if attempt_model and "1.5b" in attempt_model:
