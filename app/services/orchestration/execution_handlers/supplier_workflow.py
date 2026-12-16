@@ -464,7 +464,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
             )
 
         if not ai_memo:
-            if ctx.repair_events:
+            learning_enabled = bool((ctx.procedural_guidance or {}).get("enabled", True))
+            if ctx.repair_events and learning_enabled:
                 last_rep_s = ctx.repair_events[-1]
                 record_procedure_outcome(
                     task_category="supplier_option_evaluation",

@@ -1,23 +1,23 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
 | Module File | Production Importer Files |
 |---|---:|
-| `app/database.py` | **79** |
+| `app/database.py` | **81** |
 | `app/config.py` | **40** |
-| `app/services/orchestration/common.py` | **37** |
+| `app/services/orchestration/common.py` | **38** |
 | `app/services/projects.py` | **29** |
 | `app/auth.py` | **24** |
+| `app/services/orchestration/intake.py` | **19** |
 | `app/services/orchestration/working_memory.py` | **19** |
-| `app/services/orchestration/intake.py` | **18** |
-| `app/services/orchestration/context_manager.py` | **14** |
+| `app/services/orchestration/context_manager.py` | **15** |
 | `app/services/artifacts/__init__.py` | **13** |
+| `app/services/orchestration/tool_catalogue.py` | **13** |
 | `app/services/deliverables.py` | **12** |
 | `app/services/orchestration/telemetry.py` | **12** |
-| `app/services/orchestration/tool_catalogue.py` | **12** |
 | `app/services/tasks.py` | **11** |
 | `app/services/inference.py` | **10** |
 | `app/services/orchestration/file_ingestion.py` | **10** |
@@ -36,7 +36,7 @@
 
 | Source Subsystem | Target Subsystem | Import Statements |
 |---|---|---:|
-| `orchestration` | `core_control_server` | 51 |
+| `orchestration` | `core_control_server` | 53 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
 | `knowledge_memory` | `core_control_server` | 17 |

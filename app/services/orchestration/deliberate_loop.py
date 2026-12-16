@@ -98,6 +98,12 @@ from app.services.orchestration.repair_policy import (
     strip_private_chain_of_thought,
     summarize_operational_decision,
 )
+from app.services.orchestration.skill_registry import (
+    SkillRegistry,
+    build_skill_shadow_telemetry_summary,
+    evaluate_coordinator_step_shadow_skill,
+    normalize_s1_skills_mode,
+)
 from app.services.orchestration.task_selection import (
     attempt_adaptive_dynamic_planning,
     attempt_adaptive_mid_project_replan,
@@ -193,6 +199,8 @@ def advance_deliberate_project(
     enable_adaptive_planning: bool = False,
     enable_model_action_selection: bool = False,
     enable_procedure_learning: bool = True,
+    skills_mode: Optional[str] = None,
+    skill_registry: Optional[SkillRegistry] = None,
 ) -> Dict[str, Any]:
     """Central coordinator for durable project deliberation across any persisted `project_task_contracts` DAG."""
     with db_session_scope():
@@ -213,6 +221,8 @@ def advance_deliberate_project(
             enable_adaptive_planning=enable_adaptive_planning,
             enable_model_action_selection=enable_model_action_selection,
             enable_procedure_learning=enable_procedure_learning,
+            skills_mode=skills_mode,
+            skill_registry=skill_registry,
         )
 
 
@@ -234,8 +244,12 @@ def _advance_deliberate_project_scoped(
     enable_adaptive_planning: bool = False,
     enable_model_action_selection: bool = False,
     enable_procedure_learning: bool = True,
+    skills_mode: Optional[str] = None,
+    skill_registry: Optional[SkillRegistry] = None,
 ) -> Dict[str, Any]:
     from app.services.orchestration import working_memory as wm
+
+    effective_skills_mode = normalize_s1_skills_mode(skills_mode)
 
     empty_stats = make_empty_tool_selection_stats()
     wm.reconcile_crash_publication_journal(project_id)
@@ -267,11 +281,8 @@ def _advance_deliberate_project_scoped(
         )
 
     domain_inputs = _load_project_domain_inputs(
-        project_id,
-        quotes_data=quotes_data,
-        workspace_path=workspace_path,
-        holdout_test_dir=holdout_test_dir,
-        as_of_date=as_of_date,
+        project_id, quotes_data=quotes_data, workspace_path=workspace_path,
+        holdout_test_dir=holdout_test_dir, as_of_date=as_of_date,
     )
     domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
     existing_contracts = wm.list_task_contracts(project_id)
@@ -284,12 +295,8 @@ def _advance_deliberate_project_scoped(
     )
     if domain == "awaiting_clarification" and not existing_contracts and enable_adaptive_planning and use_live_worker:
         dyn_contracts = attempt_adaptive_dynamic_planning(
-            project_id,
-            eff_run_id=eff_run_id,
-            ledger=ledger,
-            preferred_model=preferred_model,
-            worker_poll_step=worker_poll_step,
-            worker_inference_fn=execute_native_worker_inference,
+            project_id, eff_run_id=eff_run_id, ledger=ledger, preferred_model=preferred_model,
+            worker_poll_step=worker_poll_step, worker_inference_fn=execute_native_worker_inference,
             procedural_guidance=proc_guidance,
         )
         if dyn_contracts:
@@ -331,6 +338,7 @@ def _advance_deliberate_project_scoped(
     native_leases: List[str] = []
     repair_events: List[Dict[str, Any]] = []
     adaptive_replan_events: List[Dict[str, Any]] = []
+    skill_shadow_evaluations: List[Dict[str, Any]] = []
     replan_attempts_used = 0
     tool_selection_stats: Dict[str, Any] = copy.deepcopy(empty_stats)
     previous_action_signatures: Dict[str, int] = {}
@@ -423,28 +431,17 @@ def _advance_deliberate_project_scoped(
             )
 
         next_tc = rebind_contract_to_ledger_revision(
-            project_id,
-            eff_run_id=eff_run_id,
-            next_tc=next_tc,
-            contracts=contracts,
-            ledger=ledger,
+            project_id, eff_run_id=eff_run_id, next_tc=next_tc, contracts=contracts, ledger=ledger,
         )
         tkey = next_tc["task_key"]
 
         action_origin, raw_val_args, proposed_action = prepare_step_action_proposal(
-            project_id,
-            next_tc,
-            revision_number=ledger.revision_number,
-            model_selected_override=model_selected_override,
-            tool_selection_stats=tool_selection_stats,
+            project_id, next_tc, revision_number=ledger.revision_number,
+            model_selected_override=model_selected_override, tool_selection_stats=tool_selection_stats,
         )
         val_gate = validate_proposed_action(
-            project_id,
-            next_tc,
-            proposed_action,
-            current_requirement_revision=ledger.revision_number,
-            all_contracts_by_key=contracts,
-            dispatch_already_checked=True,
+            project_id, next_tc, proposed_action, current_requirement_revision=ledger.revision_number,
+            all_contracts_by_key=contracts, dispatch_already_checked=True,
         )
         if not val_gate["valid"]:
             tool_selection_stats["rejected_proposals"] += 1
@@ -496,6 +493,13 @@ def _advance_deliberate_project_scoped(
                 next_action={"action": "halt_repeated_unproductive_action", "signature": sig},
             )
             break
+
+        evaluate_coordinator_step_shadow_skill(
+            project_id, skills_mode=effective_skills_mode, contract=next_tc, ledger=ledger,
+            domain=domain, domain_inputs=domain_inputs, all_contracts=current_tcs_snapshot,
+            repair_events=repair_events, preferred_model=effective_preferred_model,
+            registry=skill_registry, evaluations_out=skill_shadow_evaluations,
+        )
 
         verifier_id = str(next_tc.get("verifier_id") or "")
         step_ctx = ExecutionStepContext(
@@ -620,6 +624,7 @@ def _advance_deliberate_project_scoped(
         "adaptive_replan_events": adaptive_replan_events,
         "reused_procedure_ids": reused_procedure_ids,
         "procedure_learning_telemetry": procedure_learning_telemetry,
+        "skill_shadow_telemetry": build_skill_shadow_telemetry_summary(effective_skills_mode, skill_shadow_evaluations),
         "decision_summaries": decision_summaries,
         "tool_selection_stats": tool_selection_stats,
         "integration_check": integ,

@@ -1,127 +1,51 @@
 {
-  "commit_sha": "7fbdee16ff04c75498fa61e9d01061b97704c545",
-  "branch": "refactor/deliberation-phase-8-10-2026-12-15",
-  "started_at": "2026-12-16T00:53:08.786666+00:00",
-  "updated_at": "2026-12-16T00:53:57.183459+00:00",
+  "commit_sha": "d4a455f0761e98b854119c4568d29b1bf8d8fbbb",
+  "branch": "feature/collective-skills-s1",
+  "started_at": "2026-12-16T03:30:12.524761+00:00",
+  "updated_at": "2026-12-16T03:30:12.525732+00:00",
   "batches": {
     "batch_1": {
-      "status": "completed",
-      "metrics": {
-        "total_entries": 1138,
-        "tracked_files": 1114,
-        "untracked_files": 0,
-        "ignored_entries": 24,
-        "directories_cataloged": 28
-      },
-      "updated_at": "2026-12-16T00:53:12.647465+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_2": {
-      "status": "completed",
-      "metrics": {
-        "python_files_parsed": 429,
-        "python_parse_errors": 0,
-        "symbols_extracted": 5606,
-        "imports_extracted": 7015,
-        "ast_edges_extracted": 18373,
-        "unresolved_dynamic_refs": 17,
-        "js_template_files_scanned": 40,
-        "js_symbols_extracted": 53,
-        "js_call_edges_extracted": 220,
-        "ui_interactions_extracted": 165
-      },
-      "updated_at": "2026-12-16T00:53:28.282116+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_3": {
-      "status": "completed",
-      "metrics": {
-        "routes_extracted": 287,
-        "control_server_routes": 275,
-        "qc_gpu_worker_routes": 9,
-        "legacy_vps_worker_routes": 3,
-        "ui_controls_wired_to_routes": 139,
-        "unresolved_route_decorators": 0
-      },
-      "updated_at": "2026-12-16T00:53:29.031740+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_4": {
-      "status": "completed",
-      "metrics": {
-        "data_models_cataloged": 122,
-        "sqlite_tables": 118,
-        "filesystem_stores": 4,
-        "sql_data_access_sites": 2152,
-        "unresolved_dynamic_sql": 9,
-        "configurations_cataloged": 126,
-        "env_vars": 78,
-        "settings_fields": 16,
-        "cli_args": 32,
-        "config_consumer_edges": 294,
-        "test_files_indexed": 165,
-        "test_cases_indexed": 1413,
-        "tests_passed_last_run": 1235,
-        "tests_failed_last_run": 69,
-        "tests_skipped_last_run": 5,
-        "routes_with_direct_tests": 138,
-        "files_with_coverage_pct": 168
-      },
-      "updated_at": "2026-12-16T00:53:39.087524+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_5": {
-      "status": "completed",
-      "metrics": {
-        "concurrency_primitives_total": 378,
-        "concurrency_asyncio_task": 79,
-        "concurrency_background_thread": 11,
-        "concurrency_cancellation_token": 4,
-        "concurrency_db_immediate_txn": 222,
-        "concurrency_subprocess_job": 24,
-        "concurrency_thread_lock": 37,
-        "concurrency_worker_lease": 1,
-        "features_mapped": 18,
-        "feature_implementation_edges": 471,
-        "routes_linked_to_features": 287,
-        "tests_linked_to_features": 1273
-      },
-      "updated_at": "2026-12-16T00:53:45.362370+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_6": {
-      "status": "completed",
-      "metrics": {
-        "git_commits_indexed": 185,
-        "tracked_files_with_git_history": 1114,
-        "cochange_coupled_pairs": 119,
-        "hidden_cochanges_without_direct_import": 67,
-        "audit_findings_imported_total": 109,
-        "code_audit_2026_12": 35,
-        "cis_deep_audit_2026_12": 40,
-        "verified_work_2026_11": 16,
-        "remediation_2026_10": 18
-      },
-      "updated_at": "2026-12-16T00:53:41.715866+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_7": {
-      "status": "completed",
-      "metrics": {
-        "reachable": 2319,
-        "indirectly_reachable": 919,
-        "test_only": 2406,
-        "potentially_orphaned": 15,
-        "coverage_records_total": 585,
-        "files_logic_reviewed_L3_plus": 224,
-        "files_awaiting_logic_review": 56,
-        "routes_tracked_for_auth_audit": 287,
-        "features_tracked": 18,
-        "fts_documents": 6321
-      },
-      "updated_at": "2026-12-16T00:53:46.037811+00:00"
+      "status": "pending",
+      "metrics": {},
+      "updated_at": null
     },
     "batch_8": {
       "status": "completed",
       "metrics": {
         "markdown_atlases_generated": 19,
-        "validation_checks_passed": "9/9"
+        "validation_checks_passed": "10/10"
       },
-      "updated_at": "2026-12-16T00:53:57.183459+00:00"
+      "updated_at": "2026-12-16T03:30:12.525732+00:00"
     }
   }
 }

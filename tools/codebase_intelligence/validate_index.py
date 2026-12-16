@@ -350,6 +350,22 @@ def run_validation(
         },
     })
 
+    # 10. Bounded Read-Only Skills & Capability Registry Integrity (Increment S1)
+    skills_manifest = repo_root / "app" / "services" / "orchestration" / "skills" / "manifest.json"
+    if skills_manifest.is_file():
+        from app.services.orchestration.skill_registry import SkillRegistry
+
+        reg_val = SkillRegistry.from_files(
+            manifest_path=skills_manifest,
+            capabilities_path=skills_manifest.parent / "capabilities.json",
+            skills_root=skills_manifest.parent,
+        ).validate_all_cards()
+        checks.append({
+            "check": "skills_registry_integrity_and_zero_authority",
+            "passed": bool(reg_val["valid"]) and reg_val["verified_card_count"] >= 6,
+            "details": reg_val,
+        })
+
     all_passed = all(c["passed"] for c in checks)
     report = {
         "all_passed": all_passed,

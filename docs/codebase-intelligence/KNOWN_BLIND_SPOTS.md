@@ -1,14 +1,13 @@
 # KNOWN BLIND SPOTS & EXTRACTION LIMITATIONS
 
-> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Non-Content-Indexed Repository Entries (Explicitly Accounted For)
 
 | Index Status | Count | Reason |
 |---|---:|---|
 | `skipped_binary` | 91 | Query full list via `query_index list-unindexed` |
-| `metadata_only` | 23 | Query full list via `query_index list-unindexed` |
-| `skipped_sensitive` | 1 | Query full list via `query_index list-unindexed` |
+| `metadata_only` | 2 | Query full list via `query_index list-unindexed` |
 
 ## 2. Unresolved Dynamic References & Dynamic SQL (`26` Sites)
 

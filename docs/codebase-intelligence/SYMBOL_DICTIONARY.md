@@ -1,21 +1,21 @@
 # SYMBOL DICTIONARY
 
-> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Full machine-readable catalog (`5,659` records): `docs/codebase-intelligence/data/symbols.jsonl`.
+Full machine-readable catalog (`5,807` records): `docs/codebase-intelligence/data/symbols.jsonl`.
 Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index symbol <name>`.
 
 ## 1. Symbol Counts by Kind
 
 | Symbol Kind | Count |
 |---|---:|
-| `function` | 3,146 |
-| `method` | 742 |
-| `constant` | 646 |
-| `module` | 429 |
-| `class` | 283 |
+| `function` | 3,251 |
+| `method` | 752 |
+| `constant` | 667 |
+| `module` | 435 |
+| `class` | 288 |
 | `async_function` | 211 |
-| `fixture` | 115 |
+| `fixture` | 116 |
 | `js_function` | 53 |
 | `variable` | 22 |
 | `async_method` | 12 |
@@ -24,10 +24,10 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 
 | Reachability Classification | Symbol Count | Meaning |
 |---|---:|---|
-| `test_only` | 2,406 | Conservative static graph reachability from production vs test roots |
-| `reachable` | 2,319 | Conservative static graph reachability from production vs test roots |
-| `indirectly_reachable` | 919 | Conservative static graph reachability from production vs test roots |
-| `potentially_orphaned` | 15 | Conservative static graph reachability from production vs test roots |
+| `test_only` | 2,482 | Conservative static graph reachability from production vs test roots |
+| `reachable` | 2,369 | Conservative static graph reachability from production vs test roots |
+| `indirectly_reachable` | 933 | Conservative static graph reachability from production vs test roots |
+| `potentially_orphaned` | 23 | Conservative static graph reachability from production vs test roots |
 
 ## 3. Top 30 Production Cyclomatic Complexity Hotspots
 
@@ -39,20 +39,21 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `app.services.context_packet.build_project_context_packet` | `function` | `app/services/context_packet.py:45-583` | 539 | **164** | `reachable` |
 | `app.services.orchestration.intake.RequirementLedger` | `class` | `app/services/orchestration/intake.py:123-570` | 448 | **159** | `reachable` |
 | `app.services.orchestration.tool_catalogue.ToolCatalogue` | `class` | `app/services/orchestration/tool_catalogue.py:1285-1992` | 708 | **153** | `reachable` |
-| `app.services.orchestration.execution_handlers.repository_workflow.handle_repository_step` | `function` | `app/services/orchestration/execution_handlers/repository_workflow.py:33-673` | 641 | **137** | `reachable` |
+| `app.services.orchestration.execution_handlers.repository_workflow.handle_repository_step` | `function` | `app/services/orchestration/execution_handlers/repository_workflow.py:33-674` | 642 | **139** | `reachable` |
 | `app.services.orchestration.evaluator.evaluate_report` | `function` | `app/services/orchestration/evaluator.py:301-644` | 344 | **127** | `reachable` |
 | `app.services.orchestration.tool_catalogue.ToolCatalogue.execute_tool` | `method` | `app/services/orchestration/tool_catalogue.py:1559-1992` | 434 | **114** | `reachable` |
 | `app.services.research.claim_contracts.ClaimDocumentReview` | `class` | `app/services/research/claim_contracts.py:38-214` | 177 | **112** | `reachable` |
 | `qc_gpu_worker.daemon.LlamaCppEngineSupervisor` | `class` | `qc_gpu_worker/daemon.py:115-607` | 493 | **111** | `reachable` |
 | `app.services.orchestration.engine._evaluate_deliverables` | `function` | `app/services/orchestration/engine.py:1560-1917` | 358 | **109** | `reachable` |
 | `app.services.research.entailment.verify_claim_against_source` | `function` | `app/services/research/entailment.py:130-394` | 265 | **108** | `reachable` |
-| `app.services.orchestration.execution_handlers.supplier_workflow.handle_supplier_step` | `function` | `app/services/orchestration/execution_handlers/supplier_workflow.py:29-568` | 540 | **105** | `reachable` |
+| `app.services.orchestration.execution_handlers.supplier_workflow.handle_supplier_step` | `function` | `app/services/orchestration/execution_handlers/supplier_workflow.py:29-569` | 541 | **107** | `reachable` |
 | `app.services.research.citations.CitationEngine` | `class` | `app/services/research/citations.py:108-431` | 324 | **104** | `reachable` |
 | `app.routes.chat.chat_deliberate_api` | `async_function` | `app/routes/chat.py:523-924` | 402 | **101** | `reachable` |
 | `app.services.orchestration.task_graph.validate_plan` | `function` | `app/services/orchestration/task_graph.py:299-479` | 181 | **100** | `reachable` |
 | `docs.code-audit.intelligence-driven-2026-12-08-0442.raw.generate_audit_deliverables.generate_markdown_reports` | `function` | `docs/code-audit/intelligence-driven-2026-12-08-0442/raw/generate_audit_deliverables.py:339-1054` | 716 | **98** | `test_only` |
 | `vps_agent.executor.execute_task` | `function` | `vps_agent/executor.py:773-1322` | 550 | **98** | `reachable` |
 | `app.services.worker.submit_task_result` | `function` | `app/services/worker.py:1783-2176` | 394 | **98** | `reachable` |
+| `app.services.orchestration.skill_evidence.inspect_project_defect_lifecycle` | `function` | `app/services/orchestration/skill_evidence.py:439-565` | 127 | **98** | `reachable` |
 | `app.services.orchestration.working_memory.execute_checkpointed_work_boundary` | `function` | `app/services/orchestration/working_memory.py:1636-2218` | 583 | **97** | `reachable` |
 | `app.services.orchestration.compositional_dag.compile_compositional_dag` | `function` | `app/services/orchestration/compositional_dag.py:533-857` | 325 | **93** | `reachable` |
 | `app.services.orchestration.code_proposals.CodeProposalReview` | `class` | `app/services/orchestration/code_proposals.py:71-274` | 204 | **93** | `reachable` |
@@ -62,7 +63,6 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `vps_agent.research_runtime.extraction.DocumentExtractor` | `class` | `vps_agent/research_runtime/extraction.py:138-407` | 270 | **87** | `reachable` |
 | `vps_agent.agent.VPSWorkerAgent` | `class` | `vps_agent/agent.py:76-611` | 536 | **86** | `reachable` |
 | `app.services.orchestration.evaluator.evaluate_deliverable_acceptance` | `function` | `app/services/orchestration/evaluator.py:881-1121` | 241 | **86** | `reachable` |
-| `app.services.research.planner.ResearchPlanner` | `class` | `app/services/research/planner.py:90-376` | 287 | **82** | `reachable` |
 
 ## 4. Duplicate / Shadowed Sibling Definitions (`#2` Disambiguated IDs)
 
