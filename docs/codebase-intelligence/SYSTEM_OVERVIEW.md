@@ -1,6 +1,6 @@
 # SYSTEM OVERVIEW — Qwen Collective
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## What Qwen Collective Is
 

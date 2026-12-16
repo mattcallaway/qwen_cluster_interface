@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.
@@ -9,10 +9,10 @@
 
 | Primitive Category | Count | Primary Contention / Lifecycle Risk |
 |---|---:|---|
-| `db_immediate_txn` | **222** | Query details via `query_index concurrency --kind db_immediate_txn` |
+| `db_immediate_txn` | **223** | Query details via `query_index concurrency --kind db_immediate_txn` |
 | `asyncio_task` | **79** | Query details via `query_index concurrency --kind asyncio_task` |
 | `thread_lock` | **37** | Query details via `query_index concurrency --kind thread_lock` |
-| `subprocess_job` | **24** | Query details via `query_index concurrency --kind subprocess_job` |
+| `subprocess_job` | **26** | Query details via `query_index concurrency --kind subprocess_job` |
 | `background_thread` | **11** | Query details via `query_index concurrency --kind background_thread` |
 | `cancellation_token` | **4** | Query details via `query_index concurrency --kind cancellation_token` |
 | `worker_lease` | **1** | Query details via `query_index concurrency --kind worker_lease` |

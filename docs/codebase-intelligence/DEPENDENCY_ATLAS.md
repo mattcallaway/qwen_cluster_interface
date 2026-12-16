@@ -1,31 +1,31 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
 | Module File | Production Importer Files |
 |---|---:|
-| `app/database.py` | **81** |
-| `app/config.py` | **40** |
-| `app/services/orchestration/common.py` | **38** |
+| `app/database.py` | **83** |
+| `app/config.py` | **41** |
+| `app/services/orchestration/common.py` | **39** |
 | `app/services/projects.py` | **29** |
 | `app/auth.py` | **24** |
-| `app/services/orchestration/intake.py` | **19** |
-| `app/services/orchestration/working_memory.py` | **19** |
-| `app/services/orchestration/context_manager.py` | **15** |
+| `app/services/orchestration/intake.py` | **21** |
+| `app/services/orchestration/working_memory.py` | **21** |
+| `app/services/orchestration/context_manager.py` | **18** |
+| `app/services/orchestration/tool_catalogue.py` | **14** |
 | `app/services/artifacts/__init__.py` | **13** |
-| `app/services/orchestration/tool_catalogue.py` | **13** |
 | `app/services/deliverables.py` | **12** |
 | `app/services/orchestration/telemetry.py` | **12** |
 | `app/services/tasks.py` | **11** |
 | `app/services/inference.py` | **10** |
+| `app/services/orchestration/engine.py` | **10** |
 | `app/services/orchestration/file_ingestion.py` | **10** |
 | `app/services/orchestration/model_router.py` | **10** |
 | `app/services/knowledge.py` | **9** |
 | `app/services/knowledge_store.py` | **9** |
 | `app/services/observatory/storage.py` | **9** |
-| `app/services/orchestration/engine.py` | **9** |
 | `app/services/orchestration/work_mode.py` | **9** |
 | `app/services/research/retrieval.py` | **9** |
 | `app/services/orchestration/task_graph.py` | **8** |
@@ -36,7 +36,7 @@
 
 | Source Subsystem | Target Subsystem | Import Statements |
 |---|---|---:|
-| `orchestration` | `core_control_server` | 53 |
+| `orchestration` | `core_control_server` | 58 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
 | `knowledge_memory` | `core_control_server` | 17 |
@@ -49,19 +49,19 @@
 | `orchestration` | `research` | 13 |
 | `standing_watch` | `orchestration` | 13 |
 | `studio_verifier` | `orchestration` | 13 |
+| `root_misc` | `orchestration` | 12 |
 | `studio_verifier` | `core_control_server` | 12 |
 | `audit_and_docs` | `codebase_intelligence` | 11 |
 | `studio_verifier` | `vps_agent` | 11 |
 | `inference_routing` | `core_control_server` | 10 |
 | `knowledge_memory` | `projects_tasks_metrics` | 10 |
 | `orchestration` | `projects_tasks_metrics` | 10 |
+| `orchestration` | `studio_verifier` | 10 |
 | `audit_and_docs` | `orchestration` | 9 |
-| `orchestration` | `studio_verifier` | 9 |
 | `projects_tasks_metrics` | `core_control_server` | 9 |
 | `artifacts_deliverables` | `core_control_server` | 8 |
 | `inference_routing` | `auth_security` | 8 |
 | `projects_tasks_metrics` | `knowledge_memory` | 8 |
-| `root_misc` | `orchestration` | 8 |
 | `web_ui` | `core_control_server` | 8 |
 | `artifacts_deliverables` | `projects_tasks_metrics` | 7 |
 | `observatory` | `core_control_server` | 7 |
@@ -104,6 +104,7 @@
 | `yaml` | 1 | No |
 | `xlrd` | 1 | No |
 | `torch.nn` | 1 | Yes |
+| `tokenizers` | 1 | Yes |
 | `test_orchestrator_units` | 1 | No |
 | `starlette.types` | 1 | No |
 | `starlette.requests` | 1 | No |
@@ -115,4 +116,3 @@
 | `findings_data_part2` | 1 | No |
 | `findings_data_part1` | 1 | No |
 | `fastapi.staticfiles` | 1 | No |
-| `duckduckgo_search` | 1 | Yes |

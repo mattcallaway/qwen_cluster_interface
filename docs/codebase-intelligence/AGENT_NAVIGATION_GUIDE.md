@@ -1,6 +1,6 @@
 # AGENT NAVIGATION GUIDE
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!IMPORTANT]
 > **Golden Rule:** CIS indexes tell you *where* code lives, *how* components connect, and *what* has or hasn't been reviewed. **Never claim code is correct or broken from index metadata alone — always read the target `file:start_line-end_line` source and verify behavior.**
