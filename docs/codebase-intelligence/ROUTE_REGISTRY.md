@@ -1,6 +1,6 @@
 # ROUTE & ENDPOINT SECURITY REGISTRY
 
-> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 **Verified Live FastAPI Parity:** `287` routes across `control_server` (`273`), `qc_gpu_worker` (`9`), and `legacy_vps_worker` (`3`) — reconciled 1-for-1 against live FastAPI `APIRoute` introspection.
 

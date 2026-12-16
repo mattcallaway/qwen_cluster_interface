@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -35,9 +35,12 @@
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--tasks-max` | `scripts/qwen-sandbox-runner.py:120` | `32` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--timeout` | `scripts/qwen-sandbox-runner.py:121` | `300` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--workspace` | `scripts/qwen-sandbox-runner.py:117` | `—` | `required` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_smoke_test.py:--model` | `tools/run_s2_smoke_test.py:363` | `qwen2.5:3b` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_smoke_test.py:--output-dir` | `tools/run_s2_smoke_test.py:362` | `—` | `required` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_smoke_test.py:--seed` | `tools/run_s2_smoke_test.py:364` | `202601` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--allow-dirty-preflight` | `tools/run_s2_benchmark_resumable.py:94` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--authorize-scored-480-execution` | `tools/run_s2_benchmark_resumable.py:95` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--dry-run-validate` | `tools/run_s2_benchmark_resumable.py:93` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--model` | `tools/run_s2_smoke_test.py:371` | `qwen2.5:3b` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--output-dir` | `tools/run_s2_smoke_test.py:370` | `—` | `required` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--seed` | `tools/run_s2_smoke_test.py:372` | `202601` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--once` | `vps_agent/__main__.py:65` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--validate` | `vps_agent/__main__.py:70` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--version` | `vps_agent/__main__.py:75` | `—` | `optional` | 1 | 0 | — |

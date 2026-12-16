@@ -8,28 +8,28 @@
     "indexed_at": "2026-12-16T01:41:37.828560+00:00",
     "repo_root_name": "qwen-collective-skills-s1",
     "last_build_seconds": "43.19",
-    "indexed_commit": "fac2a54d78312efd0e0d449b1dd5b0cd91b5b26a",
-    "last_incremental_refresh_at": "2026-12-16T08:04:38.774615+00:00"
+    "indexed_commit": "4b1c5b251dad22e606e5dd76b1d4af253ebc70ba",
+    "last_incremental_refresh_at": "2026-12-16T22:46:24.245574+00:00"
   },
   "table_counts": {
-    "files": 1154,
+    "files": 1163,
     "directories": 28,
-    "symbols": 5918,
-    "imports": 7331,
+    "symbols": 5970,
+    "imports": 7391,
     "routes": 287,
-    "edges": 27784,
+    "edges": 28062,
     "unresolved_references": 26,
     "data_models": 122,
     "data_access": 2187,
-    "configurations": 132,
-    "tests_catalog": 1451,
+    "configurations": 135,
+    "tests_catalog": 1458,
     "ui_interactions": 165,
-    "concurrency_primitives": 381,
+    "concurrency_primitives": 385,
     "features": 18,
     "git_commits": 189,
     "git_cochanges": 120,
     "audit_findings": 109,
-    "audit_coverage": 597
+    "audit_coverage": 599
   },
   "exports": {
     "files": "files.jsonl",

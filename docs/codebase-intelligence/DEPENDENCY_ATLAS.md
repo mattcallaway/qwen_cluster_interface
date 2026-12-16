@@ -1,6 +1,6 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
@@ -13,7 +13,7 @@
 | `app/auth.py` | **24** |
 | `app/services/orchestration/intake.py` | **21** |
 | `app/services/orchestration/working_memory.py` | **21** |
-| `app/services/orchestration/context_manager.py` | **18** |
+| `app/services/orchestration/context_manager.py` | **20** |
 | `app/services/orchestration/tool_catalogue.py` | **14** |
 | `app/services/artifacts/__init__.py` | **13** |
 | `app/services/deliverables.py` | **12** |
@@ -28,9 +28,9 @@
 | `app/services/observatory/storage.py` | **9** |
 | `app/services/orchestration/work_mode.py` | **9** |
 | `app/services/research/retrieval.py` | **9** |
+| `app/services/orchestration/skill_registry.py` | **8** |
 | `app/services/orchestration/task_graph.py` | **8** |
 | `app/services/research/extraction.py` | **8** |
-| `app/services/research/policy.py` | **8** |
 
 ## 2. Cross-Subsystem Import Matrix (Top 35 Directed Edges)
 
@@ -39,6 +39,7 @@
 | `orchestration` | `core_control_server` | 58 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
+| `root_misc` | `orchestration` | 20 |
 | `knowledge_memory` | `core_control_server` | 17 |
 | `research` | `core_control_server` | 15 |
 | `file_ingestion` | `orchestration` | 14 |
@@ -49,7 +50,6 @@
 | `orchestration` | `research` | 13 |
 | `standing_watch` | `orchestration` | 13 |
 | `studio_verifier` | `orchestration` | 13 |
-| `root_misc` | `orchestration` | 12 |
 | `studio_verifier` | `core_control_server` | 12 |
 | `audit_and_docs` | `codebase_intelligence` | 11 |
 | `studio_verifier` | `vps_agent` | 11 |
@@ -86,12 +86,14 @@
 | `bs4` | 4 | Yes |
 | `uvicorn` | 3 | No |
 | `torch` | 3 | Yes |
+| `tokenizers` | 3 | Yes |
 | `starlette.testclient` | 3 | No |
 | `pytest` | 3 | No |
 | `pypdf` | 3 | Yes |
 | `findings_data` | 3 | No |
 | `transformers` | 2 | Yes |
 | `requests` | 2 | Yes |
+| `hypothesis` | 2 | Yes |
 | `httpx._config` | 2 | No |
 | `httpcore._exceptions` | 2 | No |
 | `httpcore._backends.sync` | 2 | No |
@@ -104,7 +106,6 @@
 | `yaml` | 1 | No |
 | `xlrd` | 1 | No |
 | `torch.nn` | 1 | Yes |
-| `tokenizers` | 1 | Yes |
 | `test_orchestrator_units` | 1 | No |
 | `starlette.types` | 1 | No |
 | `starlette.requests` | 1 | No |
@@ -115,4 +116,3 @@
 | `markdown` | 1 | No |
 | `findings_data_part2` | 1 | No |
 | `findings_data_part1` | 1 | No |
-| `fastapi.staticfiles` | 1 | No |

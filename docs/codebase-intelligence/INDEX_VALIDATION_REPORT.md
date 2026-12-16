@@ -1,6 +1,6 @@
 # INDEX VALIDATION & COMPLETENESS REPORT
 
-> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 - **Overall Validation Status:** **PASS** (`10/10` checks passed)
 
@@ -8,16 +8,16 @@
 
 | Check | Result | Key Evidence |
 |---|---|---|
-| `inventory_reconciliation` | **PASS** | `{"git_tracked_count": 1133, "indexed_tracked_count": 1133, "missing_tracked": [], "extra_tracked": []}` |
+| `inventory_reconciliation` | **PASS** | `{"git_tracked_count": 1152, "indexed_tracked_count": 1152, "missing_tracked": [], "extra_tracked": []}` |
 | `zero_active_parser_errors` | **PASS** | `{"parse_error_count": 0, "errors": []}` |
-| `independent_ast_symbol_reconciliation` | **PASS** | `{"sampled_files": 30, "verified_top_level_defs": 641, "missing_defs": []}` |
+| `independent_ast_symbol_reconciliation` | **PASS** | `{"sampled_files": 30, "verified_top_level_defs": 623, "missing_defs": []}` |
 | `fastapi_live_route_reconciliation` | **PASS** | `{"apps": {"control_server": {"live_count": 275, "static_count": 275, "missing_in_static": [], "extra_in_static": []}, "qc_gpu_worker": {"live_count": ` |
 | `graph_and_line_range_integrity` | **PASS** | `{"invalid_line_ranges": 0, "dangling_symbol_edges": 0, "dangling_route_edges": 0}` |
 | `audit_coverage_no_false_promotion` | **PASS** | `{"falsely_promoted_count": 0}` |
 | `query_engine_smoke_suite` | **PASS** | `{"queries_tested": 10, "failed_queries": []}` |
-| `jsonl_sqlite_roundtrip_parity` | **PASS** | `{"tables_verified": 18, "hydrated_fts_rows": 6471, "mismatches": {}}` |
+| `jsonl_sqlite_roundtrip_parity` | **PASS** | `{"tables_verified": 18, "hydrated_fts_rows": 6586, "mismatches": {}}` |
 | `incremental_add_modify_rename_delete_and_stale_review` | **PASS** | `{"details": {"added": ["app/beta.py", "cis_data/audit_coverage.jsonl", "cis_data/audit_findings.jsonl", "cis_data/call_edges.jsonl", "cis_data/cochang` |
-| `skills_registry_integrity_and_zero_authority` | **PASS** | `{"details": {"valid": true, "manifest_version": "1.0.0", "manifest_sha256": "3cc9d0ad7593129460d8e7bbfaa0b93db5db79640c3dff963220e9db6acf9c77", "capab` |
+| `skills_registry_integrity_and_zero_authority` | **PASS** | `{"details": {"valid": true, "manifest_version": "1.1.0", "manifest_sha256": "d4d11c2876ac58d25665886f65a15906dad9e19ba326fe402575d3f8ca79dd36", "capab` |
 
 ## 2. Reproducibility Commands
 

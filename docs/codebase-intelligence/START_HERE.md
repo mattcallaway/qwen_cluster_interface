@@ -1,21 +1,21 @@
 # START HERE — Qwen Collective Codebase Intelligence
 
-> Indexed Commit `fac2a54d7831` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Measured Repository Snapshot
 
 | Dimension | Measured Count | Details |
 |---|---:|---|
-| **Repository entries inventoried** | **1,154** | `1152` tracked · `0` untracked · `2` ignored |
-| **Content-indexed text files** | **1,061** | `0` active Python parser errors |
-| **Indexed symbols** | **5,918** | Python classes, functions, async defs, methods, fixtures, constants + JS functions |
+| **Repository entries inventoried** | **1,163** | `1161` tracked · `0` untracked · `2` ignored |
+| **Content-indexed text files** | **1,070** | `0` active Python parser errors |
+| **Indexed symbols** | **5,970** | Python classes, functions, async defs, methods, fixtures, constants + JS functions |
 | **HTTP routes registered** | **287** | `273` `control_server` · `9` `qc_gpu_worker` · `3` `legacy_vps_worker` (100% live FastAPI parity) |
-| **Typed execution/dependency edges** | **27,784** | `CALLS`, `IMPORTS`, `INHERITS`, `HANDLED_BY`, `READS_TABLE`, `WRITES_TABLE`, `READS_CONFIG`, `TESTS_*`, `UI_CALLS_ROUTE` |
+| **Typed execution/dependency edges** | **28,062** | `CALLS`, `IMPORTS`, `INHERITS`, `HANDLED_BY`, `READS_TABLE`, `WRITES_TABLE`, `READS_CONFIG`, `TESTS_*`, `UI_CALLS_ROUTE` |
 | **Unresolved dynamic references** | **26** | Dynamic imports, `getattr`, dynamic SQL queries explicitly isolated |
 | **Data models & persistence stores** | **122** | `118` SQLite tables / FTS5 indexes + `4` filesystem vaults (`2,187` SQL query sites) |
-| **Configuration settings** | **132** | Environment variables, Pydantic `Settings` fields, and CLI flags |
+| **Configuration settings** | **135** | Environment variables, Pydantic `Settings` fields, and CLI flags |
 | **Product & operational features** | **18** | End-to-end mapped from UI templates → routes → services → SQLite tables → tests |
-| **Test functions cataloged** | **1,451** | Across `156` test files, linked to latest JUnit pass/fail outcomes & coverage % |
+| **Test functions cataloged** | **1,458** | Across `156` test files, linked to latest JUnit pass/fail outcomes & coverage % |
 | **Imported multi-era audit findings** | **109** | `35` Dec 2026 (`AUD-0001..0040`) + `16` Nov 2026 (`AUD-01..12`) + `18` Oct 2026 (`F-01..18`) |
 
 ## 2. Where Should You Go First?
