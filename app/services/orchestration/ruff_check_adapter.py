@@ -25,7 +25,7 @@ import re
 import shutil
 import subprocess
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -180,19 +180,7 @@ class NormalizedRuffDiagnostic:
     is_fatal: bool
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
-            "code": self.code,
-            "message": self.message,
-            "normalized_message": self.normalized_message,
-            "row": self.row,
-            "column": self.column,
-            "end_row": self.end_row,
-            "end_column": self.end_column,
-            "enclosing_scope": self.enclosing_scope,
-            "source_expression": self.source_expression,
-            "line_statement": self.line_statement,
-            "is_fatal": self.is_fatal,
-        }
+        return asdict(self)
 
 
 def parse_ruff_json_output(raw_stdout: str, source_code: str) -> Tuple[List[NormalizedRuffDiagnostic], bool, str]:
@@ -264,6 +252,25 @@ def parse_ruff_json_output(raw_stdout: str, source_code: str) -> Tuple[List[Norm
     return out, is_partial, parse_warning
 
 
+def _make_ruff_run_result(
+    status: str,
+    target_filename: str,
+    *,
+    diagnostics: Sequence[NormalizedRuffDiagnostic] = (),
+    partial_results: bool = False,
+    detail: str = "",
+    **extra: Any,
+) -> Dict[str, Any]:
+    return {
+        "status": status,
+        "target_filename": target_filename,
+        "diagnostics": [d.to_dict() for d in diagnostics],
+        "partial_results": bool(partial_results),
+        "detail": detail,
+        **extra,
+    }
+
+
 def run_ruff_check_on_source(
     source_code: str,
     *,
@@ -275,13 +282,11 @@ def run_ruff_check_on_source(
 ) -> Dict[str, Any]:
     """Execute check-only Ruff against `source_code` via stdin (no disk mutation)."""
     if not is_supported_python_file(target_filename):
-        return {
-            "status": "unsupported_file_type",
-            "target_filename": target_filename,
-            "diagnostics": [],
-            "partial_results": False,
-            "detail": f"File '{target_filename}' is not a supported Python file {SUPPORTED_PYTHON_EXTENSIONS}.",
-        }
+        return _make_ruff_run_result(
+            "unsupported_file_type",
+            target_filename,
+            detail=f"File '{target_filename}' is not a supported Python file {SUPPORTED_PYTHON_EXTENSIONS}.",
+        )
 
     exe = executable or shutil.which("ruff") or "ruff"
     cmd = build_check_only_ruff_command(
@@ -300,56 +305,51 @@ def run_ruff_check_on_source(
             check=False,
         )
     except FileNotFoundError as exc:
-        return {
-            "status": "tool_unavailable",
-            "target_filename": target_filename,
-            "diagnostics": [],
-            "partial_results": False,
-            "detail": f"Ruff executable not installed or not found on PATH: {exc}",
-        }
+        return _make_ruff_run_result(
+            "tool_unavailable",
+            target_filename,
+            detail=f"Ruff executable not installed or not found on PATH: {exc}",
+        )
     except subprocess.TimeoutExpired as exc:
         partial_out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else str(exc.stdout or "")
         diags, _, warn = parse_ruff_json_output(partial_out, source_code)
-        return {
-            "status": "tool_timeout",
-            "target_filename": target_filename,
-            "timeout_seconds": float(timeout_seconds),
-            "diagnostics": [d.to_dict() for d in diags],
-            "partial_results": bool(diags),
-            "parse_warning": warn,
-            "detail": f"Ruff check timed out after {timeout_seconds}s.",
-        }
+        return _make_ruff_run_result(
+            "tool_timeout",
+            target_filename,
+            diagnostics=diags,
+            partial_results=bool(diags),
+            detail=f"Ruff check timed out after {timeout_seconds}s.",
+            timeout_seconds=float(timeout_seconds),
+            parse_warning=warn,
+        )
 
     # Exit codes: 0 = clean, 1 = lint violations found, 2 = abnormal ruff invocation/config error
     diags, is_partial, warn = parse_ruff_json_output(proc.stdout or "", source_code)
     if proc.returncode not in (0, 1) and not diags:
-        return {
-            "status": "tool_error",
-            "target_filename": target_filename,
-            "returncode": proc.returncode,
-            "diagnostics": [],
-            "partial_results": False,
-            "stderr": (proc.stderr or "")[:600],
-            "detail": f"Ruff exited with error status {proc.returncode}.",
-        }
+        return _make_ruff_run_result(
+            "tool_error",
+            target_filename,
+            detail=f"Ruff exited with error status {proc.returncode}.",
+            returncode=proc.returncode,
+            stderr=(proc.stderr or "")[:600],
+        )
     if is_partial:
-        return {
-            "status": "partial_results",
-            "target_filename": target_filename,
-            "returncode": proc.returncode,
-            "diagnostics": [d.to_dict() for d in diags],
-            "partial_results": True,
-            "parse_warning": warn,
-            "detail": f"Recovered {len(diags)} diagnostic(s) from partial Ruff JSON output ({warn}).",
-        }
-    return {
-        "status": "ok",
-        "target_filename": target_filename,
-        "returncode": proc.returncode,
-        "diagnostics": [d.to_dict() for d in diags],
-        "partial_results": False,
-        "detail": f"Collected {len(diags)} check-only diagnostic(s).",
-    }
+        return _make_ruff_run_result(
+            "partial_results",
+            target_filename,
+            diagnostics=diags,
+            partial_results=True,
+            detail=f"Recovered {len(diags)} diagnostic(s) from partial Ruff JSON output ({warn}).",
+            returncode=proc.returncode,
+            parse_warning=warn,
+        )
+    return _make_ruff_run_result(
+        "ok",
+        target_filename,
+        diagnostics=diags,
+        detail=f"Collected {len(diags)} check-only diagnostic(s).",
+        returncode=proc.returncode,
+    )
 
 
 def compare_ruff_diagnostics_diff_aware(
