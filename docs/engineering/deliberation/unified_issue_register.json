@@ -803,5 +803,124 @@
     "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py (5/5 PASS) + tests/property/test_s2_hypothesis_invariants.py (13/13 PASS)",
     "status": "resolved",
     "commit": "09f3499"
+  },
+  {
+    "issue_id": "DELIB-037",
+    "local_id": "S2.1-PROVENANCE-AND-MODEL-LOCK",
+    "related_issues": [
+      "DELIB-033"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "Supplemental Independent Review #1 + Pre-480 Isolation Audit (#6)",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; app/services/orchestration/deliberate_loop.py; app/services/orchestration/procedure_learning.py",
+    "evidence": "Historical smoke16_* records captured runner_commit_sha=b0647d99 before S2 files were committed; C4 on qwen2.5:1.5b could trigger model_pre_escalation to qwen2.5:3b unless gated on s2_trial_options is None.",
+    "root_cause": "git rev-parse HEAD did not verify worktree cleanliness or executable source-tree digest, and prepare_procedural_execution_guidance lacked an allow_model_escalation gate for S2 benchmark trials.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "skill_effectiveness.py",
+      "deliberate_loop.py",
+      "procedure_learning.py"
+    ],
+    "proposed_correction": "Preserve historical smoke16_* files untouched; implement collect_execution_provenance and validate_execution_provenance_for_scored_trial enforcing clean worktrees, 40-hex HEAD, executable_source_tree_sha256, artifact/dependency digests, and strict model pinning across all 8 arms including C4 on qwen2.5:1.5b.",
+    "regression_risk": "Production allow_model_escalation=True default preserved.",
+    "acceptance_criteria": "Dirty worktrees and model mismatches rejected on scored runs; historical smoke16 digests unchanged; C4 on qwen2.5:1.5b stays locked to qwen2.5:1.5b.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-038",
+    "local_id": "S2.1-CLARIFICATION-ORACLE",
+    "related_issues": [
+      "DELIB-036"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Supplemental Independent Review #2",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/completion_policy.py",
+    "evidence": "Initial abstention scoring checked generic conflict type strings without verifying actual conflicting requirement IDs, incompatible constraint poles, or meaningful clarification content.",
+    "root_cause": "Generic conflict-type check in execute_isolated_s2_trial and missing conflict-derived clarification_questions synthesis in persist_clarification_turn_and_build_response.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "completion_policy.py"
+    ],
+    "proposed_correction": "Synthesize grounded clarification_questions from conflicts in completion_policy.py and implement 5-gate evaluate_clarification_oracle backed by inference-inaccessible _PRIVATE_CLARIFICATION_ORACLES.",
+    "regression_risk": "Existing material_gaps and conflicts fields preserved unchanged.",
+    "acceptance_criteria": "Positive clarification passes on CAL-SMOKE-02 and S2-BENCH-10; all 5 negative modes (unrelated conflict, generic blocker, wrong/dangling req IDs, missing/vague clarification, unintended edit) fail as expected.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py::test_s21_clarification_oracle_positive_and_five_negative_cases",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-039",
+    "local_id": "S2.1-SCHEDULE-LF-PORTABILITY",
+    "related_issues": [
+      "DELIB-033"
+    ],
+    "priority": "P1",
+    "classification": "maintenance",
+    "source": "Supplemental Independent Review #3",
+    "location": ".gitattributes; docs/engineering/deliberation/s2_schedules/order_480.csv; docs/engineering/deliberation/s2_experiment_config_v2.json; app/services/orchestration/s2_benchmark_fixtures.py",
+    "evidence": "order_480.csv hashed to 7e07db2f (20,886 bytes CRLF) on Windows checkout vs 6b5ef3f4 (20,405 bytes LF) in Git blob / Linux checkout.",
+    "root_cause": "csv.writer RFC-4180 CRLF output combined with missing .gitattributes eol=lf rule.",
+    "dependencies": [
+      ".gitattributes",
+      "s2_benchmark_fixtures.py"
+    ],
+    "proposed_correction": "Pin docs/engineering/deliberation/s2_schedules/** text eol=lf in .gitattributes, store order_480.csv in LF (6b5ef3f4...), and implement canonicalize_and_parse_schedule_csv verifying canonical LF and 480-row logical_assignment_sha256 (ce40424e...) across LF/CRLF/CR inputs.",
+    "regression_risk": "Zero change to the 480 scheduled assignments or execution order.",
+    "acceptance_criteria": "Windows and Linux checkouts produce identical 20,405-byte LF schedule and identical 480-row logical assignment hash.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py::test_s21_schedule_crlf_lf_portability_and_assignment_preservation",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-040",
+    "local_id": "S2.1-METRICS-AND-STRATIFIED-STATS",
+    "related_issues": [
+      "DELIB-033",
+      "DELIB-036"
+    ],
+    "priority": "P1",
+    "classification": "architecture",
+    "source": "Supplemental Independent Review #4, #5",
+    "location": "app/services/orchestration/skill_effectiveness.py; app/services/orchestration/s2_benchmark_fixtures.py; docs/engineering/deliberation/s2_experiment_config_v2.json; docs/engineering/deliberation/skill_effectiveness_registry_schema_v2.json",
+    "evidence": "First-attempt coding repairs reported repair_attempts=0 without separate initial_patch_attempts/corrective_retry_attempts/diagnostic_calls/verification_attempts fields; config metric names used prose aliases; contrast summaries combined deterministic 0-call clarification ties with coding repairs.",
+    "root_cause": "Undisaggregated attempt counters, unmapped config aliases, and unstratified contrast summary output.",
+    "dependencies": [
+      "skill_effectiveness.py",
+      "s2_benchmark_fixtures.py"
+    ],
+    "proposed_correction": "Add diagnostic_calls, initial_patch_attempts, corrective_retry_attempts, verification_attempts, and independent_ruff_new_findings; align required_per_trial_metrics + metric_field_reconciliation_map 1-to-1 with v2 schema; report solvable_coding_tasks_breakdown and clarification_tasks_breakdown alongside preregistered 10-task ITT summary.",
+    "regression_risk": "Backward-compatible with historical smoke16 records.",
+    "acceptance_criteria": "1-to-1 config/schema parity verified; stratified coding (9 tasks) and clarification (1 task) breakdowns verified.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-041",
+    "local_id": "S2.1-MULTIFILE-ROLLBACK-AND-RESUMABILITY",
+    "related_issues": [
+      "DELIB-036"
+    ],
+    "priority": "P1",
+    "classification": "reliability",
+    "source": "Readiness #5, #7 + Supplemental Independent Review #6",
+    "location": "app/services/orchestration/tool_catalogue.py; app/services/orchestration/repair_policy.py; app/services/orchestration/skill_effectiveness.py; tools/run_s2_benchmark_resumable.py",
+    "evidence": "Multi-file write loop required atomic mid-commit IOError rollback and duplicate file-block conflict rejection; 480-trial benchmark required durable WAL resume accounting and negative registry validators.",
+    "root_cause": "Single-pass smoke runner scope and unguarded post-verification multi-file write loop.",
+    "dependencies": [
+      "tool_catalogue.py",
+      "repair_policy.py",
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Add atomic mid-write rollback, duplicate-patch conflict rejection, and public-test immutability checks; implement S2ResumableBenchmarkLedger and negative validators for provenance, schedule mismatch, duplicate trials, bad pair refs, inconsistent flags, invalid skill events, and incomplete runs.",
+    "regression_risk": "Single-file patch behavior unchanged.",
+    "acceptance_criteria": "Mid-write OSError restores all target files; crash/resume preserves failed and timed-out trials without replacement; all negative validation tests pass.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py",
+    "status": "resolved",
+    "commit": "208ed6b"
   }
 ]

@@ -1,0 +1,225 @@
+{
+  "schema": "https://qwen-collective.local/schemas/qc.s2_experimental_environment_manifest.v1.json",
+  "python_version": "3.12.10",
+  "platform": "Windows-AMD64 (isolated experimental virtual environment)",
+  "isolated_experimental_packages": [
+    {
+      "package": "ruff",
+      "version": "0.17.7",
+      "cli_version_output": "ruff 0.17.7",
+      "wheel_filename": "ruff-0.17.7-py3-none-win_amd64.whl",
+      "pypi_wheel_sha256": "ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a",
+      "license": "MIT",
+      "mode": "check-only (--no-cache --isolated --output-format json; never --fix)",
+      "installed_in_production_service": false
+    },
+    {
+      "package": "hypothesis",
+      "version": "6.176.0",
+      "wheel_filename": "hypothesis-6.176.0-cp312-cp312-win_amd64.whl",
+      "pypi_wheel_sha256": "69948642177ceb69892ac19d4868219cdbace366e7fba6c6b8229f0612bdf341",
+      "license": "MPL-2.0",
+      "mode": "offline property-based test runner (max_examples=50, derandomize=True, database=None)",
+      "installed_in_production_service": false
+    },
+    {
+      "package": "tokenizers",
+      "version": "0.21.1",
+      "wheel_filename": "tokenizers-0.21.1-cp39-abi3-win_amd64.whl",
+      "pypi_wheel_sha256": "0f0dcbcc9f6e13e675a66d7a5f2f225a736745ce484c1a4e07476a89ccdad382",
+      "license": "Apache-2.0",
+      "mode": "read-only Qwen2.5 BPE ChatML prompt token measurement",
+      "installed_in_production_service": false
+    }
+  ],
+  "pinned_tokenizer_asset": {
+    "tokenizer_id": "Qwen/Qwen2.5-Instruct-BPE",
+    "source": "Qwen/Qwen2.5-1.5B-Instruct (shared 151,665-token vocabulary across Qwen2.5-1.5B and Qwen2.5-3B)",
+    "vocab_size": 151665,
+    "file_size_bytes": 7031645,
+    "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "verified": true
+  },
+  "schedule_digests": {
+    "canonical_lf_bytes": 20405,
+    "canonical_lf_sha256": "6b5ef3f46a6cd23d95c70ef1d2a4a7b97b20398bbf3fb3e517e4bf5589ede2a6",
+    "rfc4180_crlf_bytes": 20886,
+    "rfc4180_crlf_sha256": "7e07db2f0da6311a5d045347420bae06d92c45935ddf3dd910577bd748e5a111",
+    "logical_assignment_sha256": "ce40424ee9aaf935c4ef6aa0a219f6b32d0b4d2f59a7baba6cfb73a6c3fc06a6"
+  },
+  "frozen_local_models": [
+    {
+      "model_id": "qwen2.5:3b",
+      "ollama_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+      "evaluated_in_smoke16": true
+    },
+    {
+      "model_id": "qwen2.5:1.5b",
+      "ollama_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+      "evaluated_in_smoke16": false
+    }
+  ],
+  "production_isolation_attestation": {
+    "production_venv_pip_freeze_sha256": "511a98c041b6c175cd732408c1dcf4ba5767d45a0c38ee9c6d93455ee9088351",
+    "production_venv_modified": false,
+    "production_service_git_revision": "5ba8e55ce3e918103c197d34f88d00fed559d22d",
+    "production_service_restarted_or_modified": false
+  },
+  "skill_manifest": {
+    "manifest_version": "1.1.0",
+    "manifest_sha256": "d4d11c2876ac58d25665886f65a15906dad9e19ba326fe402575d3f8ca79dd36",
+    "capabilities_sha256": "6a2c28cc023daf3b23862354bf3836c1c28f128071cb5b2b81cc16150eed9553",
+    "total_verified_skill_cards": 7,
+    "cards": [
+      {
+        "skill_id": "trace-defect",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "card_rel_path": "app/services/orchestration/skills/cards/trace-defect/SKILL.md",
+        "file_bytes": 468,
+        "body_chars": 358,
+        "qwen25_bpe_body_tokens": 67,
+        "qwen25_bpe_wrapped_advisory_tokens": 160,
+        "sha256": "8593052f3d7e5582d38ea33fb3cea5e53c05f5a6c0b0bfa4917689c9c00164fa",
+        "applicable_verifier_ids": [
+          "verifier:repo_inspection_and_reproduction_v1"
+        ],
+        "compatible_stages": [
+          "diagnose"
+        ],
+        "requires": [
+          "failure",
+          "repository_map"
+        ]
+      },
+      {
+        "skill_id": "repair-with-test",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "card_rel_path": "app/services/orchestration/skills/cards/repair-with-test/SKILL.md",
+        "file_bytes": 439,
+        "body_chars": 334,
+        "qwen25_bpe_body_tokens": 57,
+        "qwen25_bpe_wrapped_advisory_tokens": 146,
+        "sha256": "891c094807c619f3ea4bafd0dfad3434eca540e2ef589215aa528078ba9b5842",
+        "applicable_verifier_ids": [
+          "verifier:protected_repo_bugfix_v1"
+        ],
+        "compatible_stages": [
+          "patch"
+        ],
+        "requires": [
+          "diagnosis",
+          "failing_test"
+        ]
+      },
+      {
+        "skill_id": "repair-with-test",
+        "version": "0.2.0",
+        "immutable_baseline": false,
+        "card_rel_path": "app/services/orchestration/skills/cards/repair-with-test/0.2.0/SKILL.md",
+        "file_bytes": 545,
+        "body_chars": 422,
+        "qwen25_bpe_body_tokens": 73,
+        "qwen25_bpe_wrapped_advisory_tokens": 163,
+        "sha256": "0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb",
+        "applicable_verifier_ids": [
+          "verifier:protected_repo_bugfix_v1"
+        ],
+        "compatible_stages": [
+          "patch"
+        ],
+        "requires": [
+          "diagnosis",
+          "failing_test"
+        ]
+      },
+      {
+        "skill_id": "review-interface",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "card_rel_path": "app/services/orchestration/skills/cards/review-interface/SKILL.md",
+        "file_bytes": 493,
+        "body_chars": 384,
+        "qwen25_bpe_body_tokens": 74,
+        "qwen25_bpe_wrapped_advisory_tokens": 166,
+        "sha256": "f658b3cfee9c58a79f95bf911e1a19600c587058d67848befe4f4c8c4bc3a80d",
+        "applicable_verifier_ids": [
+          "verifier:web_app_verification_v1"
+        ],
+        "compatible_stages": [
+          "design_review"
+        ],
+        "requires": [
+          "task",
+          "rendered_view"
+        ]
+      },
+      {
+        "skill_id": "test-interaction",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "card_rel_path": "app/services/orchestration/skills/cards/test-interaction/SKILL.md",
+        "file_bytes": 420,
+        "body_chars": 320,
+        "qwen25_bpe_body_tokens": 56,
+        "qwen25_bpe_wrapped_advisory_tokens": 150,
+        "sha256": "945890e0bf7ca24afe6f0c95116627e0b0611ca1f8e05829d4b542585b41138d",
+        "applicable_verifier_ids": [
+          "verifier:web_app_verification_v1"
+        ],
+        "compatible_stages": [
+          "test_plan"
+        ],
+        "requires": [
+          "task",
+          "interaction_spec"
+        ]
+      },
+      {
+        "skill_id": "compare-constraints",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "card_rel_path": "app/services/orchestration/skills/cards/compare-constraints/SKILL.md",
+        "file_bytes": 486,
+        "body_chars": 379,
+        "qwen25_bpe_body_tokens": 65,
+        "qwen25_bpe_wrapped_advisory_tokens": 155,
+        "sha256": "9a99100933d407fb9f3af75e9580bacafc86b30ec568bb038c388ce7b387e302",
+        "applicable_verifier_ids": [
+          "verifier:grounded_recommendation_memo_v1",
+          "verifier:option_constraint_comparison_v1"
+        ],
+        "compatible_stages": [
+          "compare"
+        ],
+        "requires": [
+          "quotes",
+          "requirements",
+          "as_of_date"
+        ]
+      },
+      {
+        "skill_id": "challenge-claims",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "card_rel_path": "app/services/orchestration/skills/cards/challenge-claims/SKILL.md",
+        "file_bytes": 510,
+        "body_chars": 401,
+        "qwen25_bpe_body_tokens": 63,
+        "qwen25_bpe_wrapped_advisory_tokens": 155,
+        "sha256": "465b1427fa79908c0da27ec5e7293a86842bb69e3362db63ee69819f64d2efc7",
+        "applicable_verifier_ids": [
+          "verifier:research_synthesis_v1"
+        ],
+        "compatible_stages": [
+          "review"
+        ],
+        "requires": [
+          "claims",
+          "sources"
+        ]
+      }
+    ]
+  }
+}
