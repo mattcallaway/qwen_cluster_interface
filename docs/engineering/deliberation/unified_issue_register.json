@@ -683,5 +683,125 @@
     "verification": "tests/test_skills_s1_shadow_registry.py::test_s1_held_out_30_task_catalog_and_c0_c4_conditions",
     "status": "resolved",
     "commit": "ad94900"
+  },
+  {
+    "issue_id": "DELIB-032",
+    "local_id": "DELIB-S2-001",
+    "related_issues": [
+      "DELIB-015"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Independent S2 Reference-Solution Validation (S2-BENCH-07 Unicode NFC holdout)",
+    "location": "app/services/orchestration/protected_repo_verifier.py:REPO_ENTRYPOINT_HARNESS; tests/test_s2_discovered_regressions.py",
+    "evidence": "verify_repository_holdout_suite_protected exited with returncode=1 on native Windows when qc.json_io_cases.v1 contained non-ASCII Unicode (e.g. CJK '東京タ') because child Python stdout defaulted to cp1252 while REPO_ENTRYPOINT_HARNESS called json.dumps(..., ensure_ascii=False).",
+    "root_cause": "Child verification subprocess did not reconfigure sys.stdout and sys.stderr to UTF-8 before printing non-ASCII JSON results.",
+    "dependencies": [
+      "protected_repo_verifier.py"
+    ],
+    "proposed_correction": "Reconfigure sys.stdout and sys.stderr to encoding='utf-8' (errors='backslashreplace') at the entry of REPO_ENTRYPOINT_HARNESS and add a permanent zero-dependency regression test.",
+    "regression_risk": "None; ASCII JSON output is byte-identical while non-ASCII UTF-8 cases no longer crash on Windows.",
+    "acceptance_criteria": "Protected JSON I/O holdout verification succeeds on native Windows with CJK, accented, and emoji payloads.",
+    "verification": "tests/test_s2_discovered_regressions.py::test_delib_s2_001_protected_holdout_verifier_handles_non_ascii_unicode_on_windows",
+    "status": "resolved",
+    "commit": "9326871"
+  },
+  {
+    "issue_id": "DELIB-033",
+    "local_id": "S2-DESIGN-8ARM",
+    "related_issues": [
+      "DELIB-031"
+    ],
+    "priority": "P0",
+    "classification": "architecture",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #1)",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; docs/engineering/deliberation/s2_experiment_config_v2.json; docs/engineering/deliberation/s2_schedules/order_480.csv",
+    "evidence": "v1 6-condition S2 design enabled both the cold-start diagnostic stage and specialist skill cards in C2/C3 while disabling both in C1/C0, confounding diagnostic-stage effects with card guidance.",
+    "root_cause": "Absence of diagnostic-only control conditions matching C3 and C2 without specialist skill text.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "diagnostic_stage.py",
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Add D0 (C0 + cold-start diagnostic stage) and D1 (C1 + cold-start diagnostic stage) while preserving immutable v1 docs, adopt the 480-trial balanced schedule (order_480.csv), and predeclare C2_vs_D1 as the single primary contrast.",
+    "regression_risk": "None to production; isolated S2 benchmark infrastructure.",
+    "acceptance_criteria": "All 8 conditions (C0_prod, C0, C1, C2, C3, C4, D0, D1) validated across order_480.csv and verified in 16-trial isolated smoke suite.",
+    "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py + tools/run_s2_smoke_test.py (16/16 trials)",
+    "status": "resolved",
+    "commit": "09f3499"
+  },
+  {
+    "issue_id": "DELIB-034",
+    "local_id": "S2-DIAG-PARITY",
+    "related_issues": [
+      "DELIB-028",
+      "DELIB-033"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #1, #4) + Prompt-Hash Parity Audit",
+    "location": "app/services/orchestration/diagnostic_stage.py; app/services/orchestration/repair_policy.py:compact_test_failure_excerpt",
+    "evidence": "Cold-start repository repair required an independently corroborated diagnostic stage to establish diagnosis_supported without model self-certification; random per-run execution_token hex strings in public test stdout previously perturbed prompt hashes across runs.",
+    "root_cause": "No intermediate corroborated cold-start diagnostic stage existed, and compact_test_failure_excerpt retained ephemeral cryptographic receipt tokens.",
+    "dependencies": [
+      "diagnostic_stage.py",
+      "repair_policy.py",
+      "repository_workflow.py"
+    ],
+    "proposed_correction": "Implement execute_cold_start_diagnostic_stage with deterministic AST symbol + test-slice reachability + verified reproduction observation corroboration and neutral prompt parity across D0/D1 and C3/C2/C4; redact ephemeral execution_token/hmac_sha256 in compact_test_failure_excerpt.",
+    "regression_risk": "Inactive in production by default (s2_trial_options=None).",
+    "acceptance_criteria": "Uncorroborated or nonexistent-symbol proposals cap at suspected_cause; D0/D1 diagnostic prompt SHA-256 matches C2/C3/C4 baseline_prompt_sha256 byte-for-byte.",
+    "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py::test_cold_start_diagnostic_stage_corroboration_and_d1_c2_parity + smoke16_run_manifest_and_results.json",
+    "status": "resolved",
+    "commit": "9326871"
+  },
+  {
+    "issue_id": "DELIB-035",
+    "local_id": "S2-BUDGET-TOKENIZER",
+    "related_issues": [
+      "DELIB-030"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #2, #5)",
+    "location": "app/services/orchestration/context_manager.py; app/services/orchestration/skills/cards/repair-with-test/0.2.0/SKILL.md; app/services/orchestration/ruff_check_adapter.py",
+    "evidence": "ASCII punctuation/newlines tokenize at > bytes/3 in Qwen2.5 BPE; repair-with-test@0.1.0 invited test code inside production modules; shutil.which('ruff') missed active-venv Scripts/ruff.exe when PATH was unmodified.",
+    "root_cause": "Pre-assembly character estimates lacked rendered ChatML BPE tokenization, v0.1.0 card text lacked production-module-only constraints, and Ruff discovery checked PATH before sibling sys.executable directory.",
+    "dependencies": [
+      "context_manager.py",
+      "skill_registry.py",
+      "ruff_check_adapter.py"
+    ],
+    "proposed_correction": "Add repair-with-test@0.2.0 preserving immutable v0.1.0 cards; implement QwenTokenizerAdapter + render_qwen25_chatml_input + assemble_budgeted_inference_prompt with exact 1-token overflow and unverified-tokenizer omission preserving baseline_prompt_sha256; resolve sibling Scripts/ruff.exe in ruff_check_adapter.",
+    "regression_risk": "Production defaults remain untouched; mandatory prompts are never truncated.",
+    "acceptance_criteria": "0-token delta between QwenTokenizerAdapter rendered count and live Ollama prompt_eval_count; 1-token overflow omits optional skill and preserves exact baseline prompt hash.",
+    "verification": "tests/test_s2_context_budget_and_ruff.py (9/9 PASS) + 16-trial smoke test (13/13 calls delta_tokens == 0)",
+    "status": "resolved",
+    "commit": "983908c"
+  },
+  {
+    "issue_id": "DELIB-036",
+    "local_id": "S2-BENCH-AND-REGISTRY",
+    "related_issues": [
+      "DELIB-033"
+    ],
+    "priority": "P1",
+    "classification": "intelligence",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #6, #7, #9)",
+    "location": "app/services/orchestration/protected_repo_verifier.py; app/services/orchestration/tool_catalogue.py; app/services/orchestration/intake.py; app/services/orchestration/skill_effectiveness.py; docs/engineering/deliberation/skill_effectiveness_registry_schema_v2.json; tests/property/test_s2_hypothesis_invariants.py",
+    "evidence": "S2-BENCH-06 required two-file atomic patching across all 8 conditions; S2-BENCH-10/CAL-SMOKE-02 required contradictory rate-policy conflict clarification; v1 effectiveness schema used foreign biteshark.local URI and single roll-up record.",
+    "root_cause": "Single-file patch contract in tool_catalogue.py, missing quantitative rate-policy conflict rule in intake.py, and unseparated trial/event/comparison tables in v1 schema.",
+    "dependencies": [
+      "protected_repo_verifier.py",
+      "tool_catalogue.py",
+      "intake.py",
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Add atomic multi-file patched_files support with full rollback across all 8 conditions; add contradictory_rate_policy_conflict detection in intake.py; implement 3-table skill_effectiveness.py + v2 JSON Schema under https://qwen-collective.local/...; validate all 10 frozen S2-BENCH-01..10 reference solutions; implement 13 Hypothesis property tests across all 12 invariant areas.",
+    "regression_risk": "Single-file target_file + patched_content callers remain 100% backward-compatible.",
+    "acceptance_criteria": "All 10 S2-BENCH fixtures verified solvable/clarified across all conditions; zero biteshark strings in S2 files; 13/13 Hypothesis property suites pass.",
+    "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py (5/5 PASS) + tests/property/test_s2_hypothesis_invariants.py (13/13 PASS)",
+    "status": "resolved",
+    "commit": "09f3499"
   }
 ]
