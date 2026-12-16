@@ -1,0 +1,259 @@
+{
+  "schema": "qc.skill_capabilities.v1",
+  "version": "1.0.0",
+  "routing_policy": "deterministic_verifier_and_stage_binding_in_s1_no_unrestricted_semantic_routing",
+  "capabilities": {
+    "systematic_debugging": {
+      "id": "systematic_debugging",
+      "title": "Systematic Debugging Discipline",
+      "description": "Isolate minimal failing reproductions, observe state divergence boundaries, and distinguish competing hypotheses before proposing code or state mutations.",
+      "cross_domain_applicability": [
+        "repository_bugfix",
+        "software_engineering",
+        "database_engineering",
+        "web_app_verification",
+        "structured_data_analysis"
+      ],
+      "typical_stages": [
+        "diagnose",
+        "triage",
+        "reproduce"
+      ],
+      "required_evidence_states": [
+        "failure_reproduced"
+      ],
+      "produced_evidence_state": "diagnosis_supported"
+    },
+    "failure_reproduction": {
+      "id": "failure_reproduction",
+      "title": "Deterministic Failure Reproduction",
+      "description": "Confirm a reported defect under bounded, repeatable execution and distinguish observed symptoms from reproduced failures.",
+      "cross_domain_applicability": [
+        "repository_bugfix",
+        "software_engineering",
+        "web_app_verification"
+      ],
+      "typical_stages": [
+        "reproduce",
+        "diagnose"
+      ],
+      "required_evidence_states": [
+        "failure_observed"
+      ],
+      "produced_evidence_state": "failure_reproduced"
+    },
+    "root_cause_analysis": {
+      "id": "root_cause_analysis",
+      "title": "Evidence-Backed Root-Cause Analysis",
+      "description": "Bind a reproduced failure to a concrete symbol, boundary invariant, and distinguishing test that rules out at least one competing explanation.",
+      "cross_domain_applicability": [
+        "repository_bugfix",
+        "software_engineering",
+        "database_engineering",
+        "structured_data_analysis"
+      ],
+      "typical_stages": [
+        "diagnose"
+      ],
+      "required_evidence_states": [
+        "failure_reproduced",
+        "workspace_mapped"
+      ],
+      "produced_evidence_state": "diagnosis_supported"
+    },
+    "patch_generation": {
+      "id": "patch_generation",
+      "title": "Invariant-Preserving Narrow Patch Generation",
+      "description": "Construct a minimal repair after root-cause localization while preserving public caller contracts, unrelated behavior, and anti-hardcoding boundary cases.",
+      "cross_domain_applicability": [
+        "repository_bugfix",
+        "software_engineering",
+        "database_engineering"
+      ],
+      "typical_stages": [
+        "patch",
+        "repair"
+      ],
+      "required_evidence_states": [
+        "diagnosis_supported",
+        "failure_reproduced"
+      ],
+      "produced_evidence_state": "repair_proposed"
+    },
+    "design_critique": {
+      "id": "design_critique",
+      "title": "Task-First Visual & Layout Critique",
+      "description": "Evaluate a concrete rendered interface against the visitor's primary task across narrow and wide viewports, hierarchy, spacing, and error recovery.",
+      "cross_domain_applicability": [
+        "web_app_verification",
+        "data_visualization",
+        "technical_writing"
+      ],
+      "typical_stages": [
+        "design_review",
+        "critique"
+      ],
+      "required_evidence_states": [
+        "task_specified",
+        "rendered_view_observed"
+      ],
+      "produced_evidence_state": "critique_proposed"
+    },
+    "accessibility_review": {
+      "id": "accessibility_review",
+      "title": "Keyboard Focus, Role & Accessibility Audit",
+      "description": "Verify visible keyboard focus rings, semantic ARIA roles, accessible names, labels, and focus restoration across interactive flows.",
+      "cross_domain_applicability": [
+        "web_app_verification",
+        "technical_writing"
+      ],
+      "typical_stages": [
+        "design_review",
+        "test_plan",
+        "accessibility_audit"
+      ],
+      "required_evidence_states": [
+        "task_specified"
+      ],
+      "produced_evidence_state": "accessibility_plan_or_findings"
+    },
+    "interaction_testing": {
+      "id": "interaction_testing",
+      "title": "Declarative Browser & UI Interaction Testing",
+      "description": "Translate UI requirements into observable initial-state, action, and visible-result assertions covering keyboard navigation, invalid inputs, and narrow viewports.",
+      "cross_domain_applicability": [
+        "web_app_verification",
+        "software_engineering"
+      ],
+      "typical_stages": [
+        "test_plan",
+        "verify_interaction"
+      ],
+      "required_evidence_states": [
+        "task_specified",
+        "interaction_spec_present"
+      ],
+      "produced_evidence_state": "interaction_test_plan"
+    },
+    "constraint_evaluation": {
+      "id": "constraint_evaluation",
+      "title": "Hard-Constraint vs Preference Multi-Option Evaluation",
+      "description": "Separate mandatory hard rules from ranking preferences, bind dated revisions and currencies, and name the exact constraint eliminating each rejected alternative.",
+      "cross_domain_applicability": [
+        "supplier_option_evaluation",
+        "financial_reconciliation",
+        "planning_and_scheduling"
+      ],
+      "typical_stages": [
+        "compare",
+        "synthesize_memo",
+        "schedule"
+      ],
+      "required_evidence_states": [
+        "quotes_observed",
+        "requirements_active",
+        "as_of_date_explicit"
+      ],
+      "produced_evidence_state": "constraint_comparison_grounded"
+    },
+    "evidence_evaluation": {
+      "id": "evidence_evaluation",
+      "title": "Chronological & Provenance Evidence Qualification",
+      "description": "Verify source dates, revisions, withdrawal status, and direct observation vs inference boundaries before relying on evidence.",
+      "cross_domain_applicability": [
+        "research_synthesis",
+        "supplier_option_evaluation",
+        "document_processing",
+        "spreadsheet_analysis"
+      ],
+      "typical_stages": [
+        "review",
+        "compare",
+        "ingest_audit"
+      ],
+      "required_evidence_states": [
+        "sources_retrieved"
+      ],
+      "produced_evidence_state": "evidence_qualified"
+    },
+    "contradiction_detection": {
+      "id": "contradiction_detection",
+      "title": "Cross-Source & Internal Contradiction Detection",
+      "description": "Surface conflicting claims, stale or withdrawn records, and plausible contradictory observations rather than silently smoothing disagreements.",
+      "cross_domain_applicability": [
+        "research_synthesis",
+        "supplier_option_evaluation",
+        "financial_reconciliation",
+        "database_engineering"
+      ],
+      "typical_stages": [
+        "review",
+        "reconcile"
+      ],
+      "required_evidence_states": [
+        "claims_extracted",
+        "sources_retrieved"
+      ],
+      "produced_evidence_state": "contradictions_evaluated"
+    },
+    "source_grounding": {
+      "id": "source_grounding",
+      "title": "Claim-Level Section & Page Source Grounding",
+      "description": "Require page/section citations for material claims and restrict empty search results to bounded statements about the searched corpus.",
+      "cross_domain_applicability": [
+        "research_synthesis",
+        "technical_writing",
+        "document_processing"
+      ],
+      "typical_stages": [
+        "review",
+        "synthesize"
+      ],
+      "required_evidence_states": [
+        "claims_extracted",
+        "sources_retrieved"
+      ],
+      "produced_evidence_state": "claims_grounded"
+    },
+    "mathematical_verification": {
+      "id": "mathematical_verification",
+      "title": "Exact Decimal & Invariant Verification Discipline",
+      "description": "Delegate arithmetic to exact Decimal or symbolic tools, separate budget, unit cost, total, and delta, and forbid unverified mental arithmetic.",
+      "cross_domain_applicability": [
+        "supplier_option_evaluation",
+        "financial_reconciliation",
+        "structured_data_analysis",
+        "spreadsheet_analysis"
+      ],
+      "typical_stages": [
+        "compare",
+        "reconcile",
+        "analyze"
+      ],
+      "required_evidence_states": [
+        "requirements_active"
+      ],
+      "produced_evidence_state": "numbers_verified"
+    },
+    "alternative_strategy_generation": {
+      "id": "alternative_strategy_generation",
+      "title": "Competing Hypothesis & Recovery Strategy Generation",
+      "description": "Formulate competing explanations or minimum-clarification fallbacks when primary assumptions fail or no feasible option exists.",
+      "cross_domain_applicability": [
+        "repository_bugfix",
+        "supplier_option_evaluation",
+        "research_synthesis",
+        "planning_and_scheduling"
+      ],
+      "typical_stages": [
+        "diagnose",
+        "compare",
+        "replan"
+      ],
+      "required_evidence_states": [
+        "requirements_active"
+      ],
+      "produced_evidence_state": "alternative_strategy_proposed"
+    }
+  }
+}

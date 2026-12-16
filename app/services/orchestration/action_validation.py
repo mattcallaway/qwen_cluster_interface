@@ -26,6 +26,9 @@ FORBIDDEN_PROPOSAL_AUTHORITY_KEYS = frozenset({
     "override_verifier_id",
     "override_permitted_effects",
     "force_publish",
+    "override_skill_id",
+    "grant_skill_authority",
+    "skill_authority",
 })
 
 

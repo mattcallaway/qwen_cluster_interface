@@ -1,0 +1,3 @@
+# Preserve exact LF byte hashes for immutable first-party skill cards and canonical verification manifests
+app/services/orchestration/skills/** text eol=lf
+docs/remediation/evidence/stage09/canonical_manifest.json text eol=lf

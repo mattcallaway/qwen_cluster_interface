@@ -1,0 +1,477 @@
+{
+  "schema": "qc.skills_manifest.v1",
+  "manifest_version": "1.0.0",
+  "default_mode": "off",
+  "allowed_s1_modes": [
+    "off",
+    "shadow"
+  ],
+  "max_card_body_chars": 1200,
+  "revoked_entries": [],
+  "skills": [
+    {
+      "id": "trace-defect",
+      "version": "0.1.0",
+      "immutable_baseline": true,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/trace-defect/SKILL.md",
+      "sha256": "8593052f3d7e5582d38ea33fb3cea5e53c05f5a6c0b0bfa4917689c9c00164fa",
+      "primary_capability": "root_cause_analysis",
+      "capabilities": [
+        "systematic_debugging",
+        "failure_reproduction",
+        "root_cause_analysis",
+        "alternative_strategy_generation"
+      ],
+      "contract": "repository_bugfix",
+      "compatible_domains": [
+        "repository_bugfix",
+        "software_engineering"
+      ],
+      "stage": "diagnose",
+      "compatible_stages": [
+        "diagnose"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:repo_inspection_and_reproduction_v1"
+      ],
+      "requires": [
+        "failure",
+        "repository_map"
+      ],
+      "evidence_prerequisites": {
+        "failure": {
+          "minimum_state": "failure_reproduced",
+          "accepted_states": [
+            "failure_reproduced"
+          ],
+          "rejected_states": [
+            "failure_observed"
+          ],
+          "description": "Reproduced repository test or runtime failure under bounded execution (observed symptom alone is insufficient)."
+        },
+        "repository_map": {
+          "minimum_state": "workspace_mapped",
+          "accepted_states": [
+            "workspace_mapped"
+          ],
+          "rejected_states": [],
+          "description": "Sanitized scoped workspace file inventory with content hashes at the active workspace input revision."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 358,
+        "total_bytes": 468,
+        "estimated_tokens": 90
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "First-party compact small-model card; independent of obra/superpowers prose."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "reproduction plus independent regression tests",
+      "authority": []
+    },
+    {
+      "id": "repair-with-test",
+      "version": "0.1.0",
+      "immutable_baseline": true,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/repair-with-test/SKILL.md",
+      "sha256": "891c094807c619f3ea4bafd0dfad3434eca540e2ef589215aa528078ba9b5842",
+      "primary_capability": "patch_generation",
+      "capabilities": [
+        "patch_generation",
+        "systematic_debugging"
+      ],
+      "contract": "repository_bugfix",
+      "compatible_domains": [
+        "repository_bugfix",
+        "software_engineering"
+      ],
+      "stage": "patch",
+      "compatible_stages": [
+        "patch"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:protected_repo_bugfix_v1"
+      ],
+      "requires": [
+        "diagnosis",
+        "failing_test"
+      ],
+      "evidence_prerequisites": {
+        "diagnosis": {
+          "minimum_state": "diagnosis_supported",
+          "accepted_states": [
+            "diagnosis_supported"
+          ],
+          "rejected_states": [
+            "failure_observed",
+            "failure_reproduced",
+            "suspected_cause"
+          ],
+          "description": "Explicitly supported root-cause diagnosis citing a symbol/invariant and observation; NEVER inferred solely from a reproduced test failure or unverified suspicion."
+        },
+        "failing_test": {
+          "minimum_state": "failure_reproduced",
+          "accepted_states": [
+            "failure_reproduced"
+          ],
+          "rejected_states": [
+            "failure_observed"
+          ],
+          "description": "Deterministic bounded test run demonstrating at least one failing test at the current workspace revision."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 334,
+        "total_bytes": 439,
+        "estimated_tokens": 84
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "First-party compact small-model card; independent of obra/superpowers prose."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "existing repository checkpoint and required holdouts",
+      "authority": []
+    },
+    {
+      "id": "review-interface",
+      "version": "0.1.0",
+      "immutable_baseline": true,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/review-interface/SKILL.md",
+      "sha256": "f658b3cfee9c58a79f95bf911e1a19600c587058d67848befe4f4c8c4bc3a80d",
+      "primary_capability": "design_critique",
+      "capabilities": [
+        "design_critique",
+        "accessibility_review"
+      ],
+      "contract": "web_app_verification",
+      "compatible_domains": [
+        "web_app_verification"
+      ],
+      "stage": "design_review",
+      "compatible_stages": [
+        "design_review"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:web_app_verification_v1"
+      ],
+      "requires": [
+        "task",
+        "rendered_view"
+      ],
+      "evidence_prerequisites": {
+        "task": {
+          "minimum_state": "task_specified",
+          "accepted_states": [
+            "task_specified"
+          ],
+          "rejected_states": [],
+          "description": "Active primary user task or deliverable statement in the requirement ledger."
+        },
+        "rendered_view": {
+          "minimum_state": "rendered_view_observed",
+          "accepted_states": [
+            "rendered_view_observed"
+          ],
+          "rejected_states": [
+            "static_source_only"
+          ],
+          "description": "Concrete rendered viewport observation or layout snapshot (never inferred solely from unrendered HTML source)."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 384,
+        "total_bytes": 493,
+        "estimated_tokens": 96
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "First-party compact small-model card; independent of pbakaus/impeccable prose."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "keyboard flow, layout and human review",
+      "authority": []
+    },
+    {
+      "id": "test-interaction",
+      "version": "0.1.0",
+      "immutable_baseline": true,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/test-interaction/SKILL.md",
+      "sha256": "945890e0bf7ca24afe6f0c95116627e0b0611ca1f8e05829d4b542585b41138d",
+      "primary_capability": "interaction_testing",
+      "capabilities": [
+        "interaction_testing",
+        "accessibility_review"
+      ],
+      "contract": "web_app_verification",
+      "compatible_domains": [
+        "web_app_verification"
+      ],
+      "stage": "test_plan",
+      "compatible_stages": [
+        "test_plan"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:web_app_verification_v1"
+      ],
+      "requires": [
+        "task",
+        "interaction_spec"
+      ],
+      "evidence_prerequisites": {
+        "task": {
+          "minimum_state": "task_specified",
+          "accepted_states": [
+            "task_specified"
+          ],
+          "rejected_states": [],
+          "description": "Active primary UI objective or deliverable in the requirement ledger."
+        },
+        "interaction_spec": {
+          "minimum_state": "interaction_spec_present",
+          "accepted_states": [
+            "interaction_spec_present"
+          ],
+          "rejected_states": [],
+          "description": "Structured UI interaction cases, target controls, or required interactive elements at current bundle revision."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 320,
+        "total_bytes": 420,
+        "estimated_tokens": 80
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "First-party compact small-model card."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "browser assertions and accessibility report",
+      "authority": []
+    },
+    {
+      "id": "compare-constraints",
+      "version": "0.1.0",
+      "immutable_baseline": true,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/compare-constraints/SKILL.md",
+      "sha256": "9a99100933d407fb9f3af75e9580bacafc86b30ec568bb038c388ce7b387e302",
+      "primary_capability": "constraint_evaluation",
+      "capabilities": [
+        "constraint_evaluation",
+        "mathematical_verification",
+        "evidence_evaluation",
+        "alternative_strategy_generation"
+      ],
+      "contract": "supplier_option_evaluation",
+      "compatible_domains": [
+        "supplier_option_evaluation"
+      ],
+      "stage": "compare",
+      "compatible_stages": [
+        "compare"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:grounded_recommendation_memo_v1",
+        "verifier:option_constraint_comparison_v1"
+      ],
+      "requires": [
+        "quotes",
+        "requirements",
+        "as_of_date"
+      ],
+      "evidence_prerequisites": {
+        "quotes": {
+          "minimum_state": "quotes_observed",
+          "accepted_states": [
+            "quotes_observed"
+          ],
+          "rejected_states": [],
+          "description": "Non-empty structured quote records bound to the active raw_quotes input revision."
+        },
+        "requirements": {
+          "minimum_state": "requirements_active",
+          "accepted_states": [
+            "requirements_active"
+          ],
+          "rejected_states": [],
+          "description": "Active requirement ledger objectives or constraints at current requirement_revision."
+        },
+        "as_of_date": {
+          "minimum_state": "as_of_date_explicit",
+          "accepted_states": [
+            "as_of_date_explicit"
+          ],
+          "rejected_states": [
+            "implicit_wall_clock_date",
+            "invalid_chronological_date"
+          ],
+          "description": "Explicitly supplied ISO-8601 chronological effective/cutoff date validated via parse_chronological_evidence_date."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 379,
+        "total_bytes": 486,
+        "estimated_tokens": 95
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "First-party compact small-model card."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "independent decimal totals and eligibility check",
+      "authority": []
+    },
+    {
+      "id": "challenge-claims",
+      "version": "0.1.0",
+      "immutable_baseline": true,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/challenge-claims/SKILL.md",
+      "sha256": "465b1427fa79908c0da27ec5e7293a86842bb69e3362db63ee69819f64d2efc7",
+      "primary_capability": "contradiction_detection",
+      "capabilities": [
+        "evidence_evaluation",
+        "contradiction_detection",
+        "source_grounding"
+      ],
+      "contract": "research_synthesis",
+      "compatible_domains": [
+        "research_synthesis"
+      ],
+      "stage": "review",
+      "compatible_stages": [
+        "review"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:research_synthesis_v1"
+      ],
+      "requires": [
+        "claims",
+        "sources"
+      ],
+      "evidence_prerequisites": {
+        "claims": {
+          "minimum_state": "claims_extracted",
+          "accepted_states": [
+            "claims_extracted"
+          ],
+          "rejected_states": [
+            "queries_only"
+          ],
+          "description": "Concrete extracted or candidate claims requiring verification (never inferred solely from search query strings)."
+        },
+        "sources": {
+          "minimum_state": "sources_retrieved",
+          "accepted_states": [
+            "sources_retrieved"
+          ],
+          "rejected_states": [],
+          "description": "Retrieved non-withdrawn source observations or artifacts bound to the active project scope."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 401,
+        "total_bytes": 510,
+        "estimated_tokens": 100
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "First-party compact small-model card."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "claim-level source references and contradiction evaluation",
+      "authority": []
+    }
+  ]
+}
