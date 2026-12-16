@@ -1,8 +1,8 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `458fe000662c` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `189` Git commits across all `1131` tracked files.
+Indexes `189` Git commits across all `1133` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 
@@ -79,8 +79,8 @@ Indexes `189` Git commits across all `1131` tracked files.
 | `app/services/worker.py` | `vps_agent/agent.py` | **9** | 0.500 | **No (Hidden Coupling)** |
 | `app/migrations.py` | `tests/test_migrations.py` | **9** | 0.391 | Yes |
 | `app/migrations.py` | `app/services/orchestration/deliberate_loop.py` | **9** | 0.214 | **No (Hidden Coupling)** |
-| `app/services/orchestration/compositional_dag.py` | `app/services/orchestration/work_mode.py` | **8** | 0.727 | Yes |
 | `app/routes/projects.py` | `app/templates/projects/detail.html` | **8** | 0.727 | **No (Hidden Coupling)** |
+| `app/services/orchestration/compositional_dag.py` | `app/services/orchestration/work_mode.py` | **8** | 0.727 | Yes |
 | `app/main.py` | `app/templates/base.html` | **8** | 0.571 | **No (Hidden Coupling)** |
 | `tests/test_vps_agent.py` | `vps_agent/executor.py` | **8** | 0.533 | Yes |
 | `app/routes/worker.py` | `app/services/worker.py` | **8** | 0.500 | Yes |

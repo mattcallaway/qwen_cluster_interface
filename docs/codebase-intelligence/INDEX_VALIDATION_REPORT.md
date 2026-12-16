@@ -1,6 +1,6 @@
 # INDEX VALIDATION & COMPLETENESS REPORT
 
-> Indexed Commit `458fe000662c` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 - **Overall Validation Status:** **PASS** (`10/10` checks passed)
 

@@ -1,22 +1,22 @@
 # INDEX PROGRESS — Codebase Intelligence System (CIS)
 
 - **Indexed Branch:** `feature/collective-skills-s1`
-- **Indexed Commit:** `458fe000662c85cbf46063080f6651fe10c4dd0c`
-- **Started (UTC):** `2026-12-16T01:41:37.813056+00:00`
-- **Last Updated (UTC):** `2026-12-16T01:44:46.354267+00:00`
+- **Indexed Commit:** `d4a455f0761e98b854119c4568d29b1bf8d8fbbb`
+- **Started (UTC):** `2026-12-16T03:30:12.524761+00:00`
+- **Last Updated (UTC):** `2026-12-16T03:30:12.525732+00:00`
 
 ## Batch Execution Ledger
 
 | Batch | Status | Updated (UTC) | Key Metrics |
 |---|---|---|---|
-| Batch 1 — Discovery, Filesystem Inventory & Storage Foundation | **COMPLETED** | `2026-12-16T01:41:46.285523+00:00` | `total_entries=1133`, `tracked_files=1131`, `untracked_files=0`, `ignored_entries=2`, `directories_cataloged=28` |
-| Batch 2 — AST Symbol Dictionary, Imports & JS/Template Symbols | **COMPLETED** | `2026-12-16T01:42:01.441108+00:00` | `python_files_parsed=434`, `python_parse_errors=0`, `symbols_extracted=5688`, `imports_extracted=7108`, `ast_edges_extracted=18636`, `unresolved_dynamic_refs=17`, `js_template_files_scanned=40`, `js_symbols_extracted=53`, `js_call_edges_extracted=220`, `ui_interactions_extracted=165` |
-| Batch 3 — Route, Middleware & Auth/CSRF Security Chain Extraction | **COMPLETED** | `2026-12-16T01:42:02.128618+00:00` | `routes_extracted=287`, `control_server_routes=275`, `qc_gpu_worker_routes=9`, `legacy_vps_worker_routes=3`, `ui_controls_wired_to_routes=139`, `unresolved_route_decorators=0` |
-| Batch 4 — Database Schema, SQL Data-Access, Configuration & Tests | **COMPLETED** | `2026-12-16T01:42:12.343155+00:00` | `data_models_cataloged=122`, `sqlite_tables=118`, `filesystem_stores=4`, `sql_data_access_sites=2169`, `unresolved_dynamic_sql=9`, `configurations_cataloged=128`, `env_vars=80`, `settings_fields=16`, `cli_args=32`, `config_consumer_edges=296`, `test_files_indexed=166`, `test_cases_indexed=1424`, `tests_passed_last_run=1235`, `tests_failed_last_run=69`, `tests_skipped_last_run=5`, `routes_with_direct_tests=138`, `files_with_coverage_pct=168` |
-| Batch 5 — Feature & Workflow Atlas, UI Interactions & Concurrency Map | **COMPLETED** | `2026-12-16T01:42:18.633138+00:00` | `concurrency_primitives_total=378`, `concurrency_asyncio_task=79`, `concurrency_background_thread=11`, `concurrency_cancellation_token=4`, `concurrency_db_immediate_txn=222`, `concurrency_subprocess_job=24`, `concurrency_thread_lock=37`, `concurrency_worker_lease=1`, `features_mapped=18`, `feature_implementation_edges=471`, `routes_linked_to_features=287`, `tests_linked_to_features=1276` |
-| Batch 6 — Git Evolution History, Co-Change Coupling & Multi-Era Audit Import | **COMPLETED** | `2026-12-16T01:42:14.668519+00:00` | `git_commits_indexed=189`, `tracked_files_with_git_history=1131`, `cochange_coupled_pairs=120`, `hidden_cochanges_without_direct_import=67`, `audit_findings_imported_total=109`, `code_audit_2026_12=35`, `cis_deep_audit_2026_12=40`, `verified_work_2026_11=16`, `remediation_2026_10=18` |
-| Batch 7 — Unified Execution Graph, Reachability, Audit Coverage Ledger & FTS5 | **COMPLETED** | `2026-12-16T01:42:19.334993+00:00` | `reachable=2342`, `indirectly_reachable=930`, `test_only=2446`, `potentially_orphaned=23`, `coverage_records_total=592`, `files_logic_reviewed_L3_plus=224`, `files_awaiting_logic_review=63`, `routes_tracked_for_auth_audit=287`, `features_tracked=18`, `fts_documents=6405` |
-| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-16T01:44:46.354267+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=10/10` |
+| Batch 1 — Discovery, Filesystem Inventory & Storage Foundation | **PENDING** | `—` | — |
+| Batch 2 — AST Symbol Dictionary, Imports & JS/Template Symbols | **PENDING** | `—` | — |
+| Batch 3 — Route, Middleware & Auth/CSRF Security Chain Extraction | **PENDING** | `—` | — |
+| Batch 4 — Database Schema, SQL Data-Access, Configuration & Tests | **PENDING** | `—` | — |
+| Batch 5 — Feature & Workflow Atlas, UI Interactions & Concurrency Map | **PENDING** | `—` | — |
+| Batch 6 — Git Evolution History, Co-Change Coupling & Multi-Era Audit Import | **PENDING** | `—` | — |
+| Batch 7 — Unified Execution Graph, Reachability, Audit Coverage Ledger & FTS5 | **PENDING** | `—` | — |
+| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-16T03:30:12.525732+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=10/10` |
 
 ## Resumability
 
