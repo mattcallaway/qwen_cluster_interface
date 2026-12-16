@@ -129,6 +129,82 @@ def extract_python_code_from_model_response(raw_text: str) -> str:
     return code + "\n"
 
 
+def extract_multi_file_patches_from_model_response(
+    raw_text: str,
+    *,
+    allowed_target_files: List[str],
+    original_sources: Dict[str, str],
+) -> Dict[str, str]:
+    """Extract multi-file Python patches (`# === FILE: rel/path.py ===` blocks or JSON `{"files": {...}}`).
+
+    Falls back cleanly for single-file responses and leaves unmentioned allowed target files at their
+    original source so partial multi-file repairs remain syntactically evaluable.
+    """
+    import json
+
+    allowed_norm = [f.replace("\\", "/").lstrip("/") for f in allowed_target_files]
+    if len(allowed_norm) == 1:
+        return {allowed_norm[0]: extract_python_code_from_model_response(raw_text)}
+
+    cleaned = strip_private_chain_of_thought(raw_text or "")
+    extracted: Dict[str, str] = {}
+
+    # 1. Check JSON `{"files": {"rel/path.py": "..."}}` format
+    start_j = cleaned.find("{")
+    end_j = cleaned.rfind("}")
+    if 0 <= start_j < end_j:
+        try:
+            parsed_j = json.loads(cleaned[start_j : end_j + 1])
+            files_obj = parsed_j.get("files") if isinstance(parsed_j, dict) else None
+            if isinstance(files_obj, dict):
+                for raw_k, raw_v in files_obj.items():
+                    nk = str(raw_k).replace("\\", "/").lstrip("/")
+                    matched = next((af for af in allowed_norm if af == nk or af.endswith(f"/{nk}")), None)
+                    if matched and isinstance(raw_v, str) and raw_v.strip():
+                        extracted[matched] = raw_v.rstrip() + "\n"
+        except ValueError:
+            pass
+
+    # 2. Check `# === FILE: rel/path.py ===` markers inside or across fenced python blocks
+    if not extracted:
+        fenced_blocks = re.findall(r"```(?:python|py)?\s*([\s\S]*?)```", cleaned, re.I)
+        combined = "\n".join(fenced_blocks) if fenced_blocks else cleaned
+        marker_re = re.compile(
+            r"(?m)^\s*#\s*={2,}\s*FILE:\s*([A-Za-z0-9_./\\-]+\.py)\s*={0,}\s*$"
+        )
+        matches = list(marker_re.finditer(combined))
+        for idx, m in enumerate(matches):
+            raw_rel = m.group(1).replace("\\", "/").lstrip("/")
+            seg_start = m.end()
+            seg_end = matches[idx + 1].start() if idx + 1 < len(matches) else len(combined)
+            seg_code = combined[seg_start:seg_end].strip()
+            matched = next((af for af in allowed_norm if af == raw_rel or af.endswith(f"/{raw_rel}")), None)
+            if matched and seg_code:
+                extracted[matched] = seg_code + "\n"
+
+    # 3. Check markdown headings followed by fenced code blocks (`### warehouse/ledger.py` \n ```python ... ```)
+    if not extracted:
+        heading_block_re = re.compile(
+            r"(?:^|\n)[#*`\s-]*([A-Za-z0-9_./-]+\.py)[`*:\s]*\n+```(?:python|py)?\s*([\s\S]*?)```",
+            re.I,
+        )
+        for m in heading_block_re.finditer(cleaned):
+            raw_rel = m.group(1).replace("\\", "/").lstrip("/")
+            seg_code = m.group(2).strip()
+            matched = next((af for af in allowed_norm if af == raw_rel or af.endswith(f"/{raw_rel}")), None)
+            if matched and seg_code:
+                extracted[matched] = seg_code + "\n"
+
+    if not extracted:
+        # Fallback: assign single extracted code block to first target file
+        extracted[allowed_norm[0]] = extract_python_code_from_model_response(raw_text)
+
+    out: Dict[str, str] = {}
+    for af in allowed_norm:
+        out[af] = extracted.get(af, original_sources.get(af, ""))
+    return out
+
+
 def build_sanitized_repair_feedback(
     failure_class: str,
     verification_checks: List[Dict[str, Any]],
@@ -166,6 +242,13 @@ def build_sanitized_repair_feedback(
         category = "truncation"
         repair_instruction = "Emit a concise, complete response within token limits without repeating prompt boilerplate."
         next_escalation = 4
+    elif any("ruff_check" in n for n in failed_names):
+        category = "static_diagnostic_regression"
+        repair_instruction = (
+            "Remove newly introduced undefined names, syntax defects, or mutable-default/bugbear lint regressions "
+            "flagged by Ruff while keeping all unit tests passing."
+        )
+        next_escalation = 4
     elif any("test_suite" in n or "isolated_execution" in n for n in failed_names):
         category = "test_assertion_failure"
         repair_instruction = (
@@ -197,11 +280,16 @@ def build_sanitized_repair_feedback(
 
 
 def compact_test_failure_excerpt(raw_excerpt: str, max_chars: int = 360) -> str:
-    """Strip verbose pytest/unittest runner banners and keep actionable assertion/failure lines."""
+    """Strip verbose pytest/unittest runner banners and ephemeral execution tokens, keeping actionable assertion lines."""
     if not raw_excerpt:
         return ""
+    sanitized_raw = re.sub(
+        r'"(?:execution_token|hmac_sha256)"\s*:\s*"[0-9a-fA-F]+"',
+        '"execution_token":"<redacted>"',
+        str(raw_excerpt),
+    )
     keep: List[str] = []
-    for line in str(raw_excerpt).splitlines():
+    for line in sanitized_raw.splitlines():
         s = line.strip()
         if not s:
             continue
@@ -212,7 +300,8 @@ def compact_test_failure_excerpt(raw_excerpt: str, max_chars: int = 360) -> str:
             continue
         if any(tok in s for tok in ("FAIL", "ERROR", "AssertionError", "ValueError", "TypeError", "KeyError", "assert", "E   ", "!=")):
             keep.append(s)
-    chosen = "\n".join(keep[-8:]) if keep else "\n".join(l.strip() for l in str(raw_excerpt).splitlines() if l.strip())[-max_chars:]
+    sanitized_lines = [l.strip() for l in sanitized_raw.splitlines() if l.strip()]
+    chosen = "\n".join(keep[-8:]) if keep else "\n".join(sanitized_lines)[-max_chars:]
     return chosen[:max_chars]
 
 

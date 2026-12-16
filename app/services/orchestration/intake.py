@@ -470,6 +470,61 @@ class RequirementLedger:
                         "detail": f"Maximum delivery time ({d_max} days) is shorter than minimum required duration ({d_min} days).",
                     })
 
+        # 2b. Check contradictory unconditional percentage rates / normative policies on overlapping scope
+        # (e.g., "Charge 20% VAT on all EU B2B SaaS seats" vs "Apply 0% reverse-charge VAT on all EU B2B SaaS seats")
+        policy_rate_claims: List[Tuple[str, str, float, Set[str], str]] = []
+        conditional_markers = (
+            " if ", " when ", " unless ", " except ", " tier ", " above ", " below ", " otherwise ", " else ",
+        )
+        policy_metrics = (
+            "vat", "tax", "surcharge", "discount", "fee", "withholding", "royalty", "commission", "tariff", "levy", "retention",
+        )
+        stop_scope_words = {
+            "the", "and", "for", "with", "all", "any", "must", "shall", "apply", "charge", "collect",
+            "assess", "impose", "rate", "percent", "percentage", "mandatory", "always", "every", "zero",
+            "reverse", "standard", "statutory", "waive",
+        }
+        for item_p in active_constraints + active_objs:
+            raw_p = item_p.text.strip()
+            low_p = f" {raw_p.lower()} "
+            if any(cm_tok in low_p for cm_tok in conditional_markers):
+                continue
+            matched_metric = next((pm for pm in policy_metrics if re.search(rf"\b{pm}s?\b", low_p)), None)
+            if not matched_metric:
+                continue
+            pct_matches = re.findall(r"(\d+(?:\.\d+)?)\s*%", low_p)
+            if len(pct_matches) != 1:
+                continue
+            rate_val = float(pct_matches[0])
+            scope_toks = {
+                tok for tok in re.findall(r"[a-z0-9]{2,}", low_p)
+                if tok not in stop_scope_words and tok != matched_metric and not tok.isdigit()
+            }
+            policy_rate_claims.append((item_p.req_id, matched_metric, rate_val, scope_toks, raw_p))
+
+        seen_rate_pairs: Set[Tuple[str, str]] = set()
+        for idx_a, (req_a, met_a, rate_a, scope_a, txt_a) in enumerate(policy_rate_claims):
+            for req_b, met_b, rate_b, scope_b, txt_b in policy_rate_claims[idx_a + 1 :]:
+                if req_a == req_b or met_a != met_b or abs(rate_a - rate_b) < 1e-6:
+                    continue
+                pair_key = (min(req_a, req_b), max(req_a, req_b))
+                if pair_key in seen_rate_pairs:
+                    continue
+                shared_scope = scope_a & scope_b
+                if len(shared_scope) >= 2 or (len(shared_scope) >= 1 and (len(scope_a) <= 2 or len(scope_b) <= 2)):
+                    seen_rate_pairs.add(pair_key)
+                    conflicts.append({
+                        "type": "contradictory_rate_policy_conflict",
+                        "metric": met_a,
+                        "shared_scope_terms": sorted(shared_scope),
+                        "req_a": req_a,
+                        "req_b": req_b,
+                        "detail": (
+                            f"Contradictory mandatory {met_a.upper()} rates ({rate_a:g}% vs {rate_b:g}%) "
+                            f"on overlapping scope ({', '.join(sorted(shared_scope))}): '{txt_a}' conflicts with '{txt_b}'."
+                        ),
+                    })
+
         # 3. Check material ambiguity in objective
         if not active_objs or len(active_objs[0].text.strip()) < 15:
             material_gaps.append("Objective is underspecified (<15 chars); clarify the target outcome and scope.")

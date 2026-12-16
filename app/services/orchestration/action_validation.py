@@ -42,6 +42,7 @@ def extract_constraints_from_ledger(ledger: intake_mod.DurableRequirementLedger)
     ranking_preference = "lowest_cost"
     quantity = 10
     target_file: Optional[str] = None
+    target_files: List[str] = []
     public_test_rel_path: Optional[str] = None
     min_free_reserve: Optional[int] = None
     allow_expired_batches: Optional[bool] = None
@@ -93,9 +94,17 @@ def extract_constraints_from_ledger(ledger: intake_mod.DurableRequirementLedger)
         elif "lowest_cost" in low or "lowest cost" in low:
             ranking_preference = "lowest_cost"
 
+        tfs_m = re.search(r"\btarget[_\s]+(?:files|modules)[:\s]+([A-Za-z0-9_.,/\s-]+)", txt, re.I)
+        if tfs_m:
+            for cand_tf in re.findall(r"[A-Za-z0-9_./-]+\.py", tfs_m.group(1)):
+                if cand_tf not in target_files:
+                    target_files.append(cand_tf)
         tf_m = re.search(r"\btarget[_\s]+(?:file|module)[:\s]+([A-Za-z0-9_./-]+\.py)\b", txt, re.I)
         if tf_m:
-            target_file = tf_m.group(1).strip()
+            tf_val = tf_m.group(1).strip()
+            target_file = tf_val
+            if tf_val not in target_files:
+                target_files.append(tf_val)
         pt_m = re.search(r"\bpublic[_\s]+tests?[:\s]+([A-Za-z0-9_./-]+\.py)\b", txt, re.I)
         if pt_m:
             public_test_rel_path = pt_m.group(1).strip()
@@ -122,6 +131,10 @@ def extract_constraints_from_ledger(ledger: intake_mod.DurableRequirementLedger)
         out["excluded_vendors"] = excluded_suppliers
     if target_file:
         out["target_file"] = target_file
+    if target_files:
+        out["target_files"] = target_files
+        if not target_file:
+            out["target_file"] = target_files[0]
     if public_test_rel_path:
         out["public_test_rel_path"] = public_test_rel_path
     if min_free_reserve is not None:

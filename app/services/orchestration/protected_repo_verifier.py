@@ -294,6 +294,11 @@ def verify_receipt_containment_evidence(
 
 REPO_ENTRYPOINT_HARNESS = """import importlib, json, os, sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="strict")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 sys.path.insert(0, "/src/src")
 sys.path.insert(0, "src")
 
@@ -361,9 +366,10 @@ def build_repository_code_bundle(
     target_file: Optional[str] = None,
     patched_content: Optional[str] = None,
     include_public_tests: bool = True,
+    patched_files: Optional[Dict[str, str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, str]]:
     """Build a `qc.code_bundle.v1` bundle containing repository Python files under `src/`
-    with `target_file` (if supplied) replaced in-memory by `patched_content` and a fixed
+    with `target_file`/`patched_files` (if supplied) replaced in-memory and a fixed
     read-only `src/main.py` invocation harness.
 
     Returns `(bundle_dict, unrelated_file_hashes)`.
@@ -375,17 +381,24 @@ def build_repository_code_bundle(
     if not root.exists() or not root.is_dir():
         raise ValueError(f"Workspace directory not found: {workspace_path}")
 
-    norm_target: Optional[str] = None
-    if target_file is not None:
+    norm_patches: Dict[str, str] = {}
+    if isinstance(patched_files, dict) and patched_files:
+        for raw_k, raw_v in patched_files.items():
+            nk = Path(str(raw_k)).as_posix().lstrip("/")
+            if not nk or ".." in Path(nk).parts or not re.fullmatch(r"[A-Za-z0-9_./-]+", nk):
+                raise ValueError(f"Unsafe patched_files path: {raw_k}")
+            norm_patches[nk] = str(raw_v or "")
+    elif target_file is not None:
         norm_target = Path(target_file).as_posix().lstrip("/")
         if ".." in Path(norm_target).parts or not re.fullmatch(r"[A-Za-z0-9_./-]+", norm_target):
             raise ValueError(f"Unsafe target_file path: {target_file}")
+        norm_patches[norm_target] = str(patched_content or "")
 
     files_list: List[Dict[str, str]] = [
         {"path": "src/main.py", "content": REPO_ENTRYPOINT_HARNESS},
     ]
     unrelated_hashes: Dict[str, str] = {}
-    found_target = norm_target is None
+    found_targets: set[str] = set()
 
     for p in sorted(root.rglob("*")):
         if is_reparse_or_symlink(p):
@@ -395,9 +408,9 @@ def build_repository_code_bundle(
         rel = p.relative_to(root).as_posix()
         if any(part.startswith(".") or part == "__pycache__" for part in p.relative_to(root).parts):
             continue
-        if norm_target is not None and rel == norm_target:
-            found_target = True
-            files_list.append({"path": f"src/{rel}", "content": str(patched_content or "")})
+        if rel in norm_patches:
+            found_targets.add(rel)
+            files_list.append({"path": f"src/{rel}", "content": norm_patches[rel]})
         else:
             raw_bytes = p.read_bytes()
             unrelated_hashes[rel] = hashlib.sha256(raw_bytes).hexdigest()
@@ -407,8 +420,9 @@ def build_repository_code_bundle(
                     "content": raw_bytes.decode("utf-8", errors="replace"),
                 })
 
-    if not found_target:
-        raise ValueError(f"Target file '{norm_target}' not found in workspace '{root}'")
+    missing_targets = sorted(set(norm_patches.keys()) - found_targets)
+    if missing_targets:
+        raise ValueError(f"Target file '{missing_targets[0]}' not found in workspace '{root}'")
 
     bundle = {
         "schema": "qc.code_bundle.v1",
@@ -693,6 +707,7 @@ def verify_repository_public_suite_protected(
     test_rel_path: Optional[str] = None,
     target_file: Optional[str] = None,
     patched_content: Optional[str] = None,
+    patched_files: Optional[Dict[str, str]] = None,
     project_id: str = "proj_repo_pub",
     run_id: str = "run_repo_pub",
     native_execution_id: str = "exec_pub_bound",
@@ -747,6 +762,7 @@ def verify_repository_public_suite_protected(
             target_file=target_file,
             patched_content=patched_content,
             include_public_tests=True,
+            patched_files=patched_files,
         )
         source_json = encoded(bundle).decode("utf-8")
         source_sha = digest(source_json.encode("utf-8"))
@@ -1096,6 +1112,7 @@ def verify_repository_candidate_protected(
     target_file: str,
     patched_content: str,
     holdout_test_dir: str,
+    patched_files: Optional[Dict[str, str]] = None,
     project_id: str = "proj_repo_verif",
     run_id: str = "run_repo_verif",
     native_execution_id: str = "exec_bound",
@@ -1136,6 +1153,7 @@ def verify_repository_candidate_protected(
         target_file=target_file,
         patched_content=patched_content,
         include_public_tests=False,
+        patched_files=patched_files,
     )
     testdoc, req_ids = load_protected_holdout_suite(holdout_test_dir)
     raw_holdout_sha = _compute_holdout_suite_file_sha256(holdout_test_dir)

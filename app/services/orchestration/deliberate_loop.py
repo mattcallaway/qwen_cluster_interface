@@ -201,6 +201,7 @@ def advance_deliberate_project(
     enable_procedure_learning: bool = True,
     skills_mode: Optional[str] = None,
     skill_registry: Optional[SkillRegistry] = None,
+    s2_trial_options: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Central coordinator for durable project deliberation across any persisted `project_task_contracts` DAG."""
     with db_session_scope():
@@ -223,6 +224,7 @@ def advance_deliberate_project(
             enable_procedure_learning=enable_procedure_learning,
             skills_mode=skills_mode,
             skill_registry=skill_registry,
+            s2_trial_options=s2_trial_options,
         )
 
 
@@ -246,6 +248,7 @@ def _advance_deliberate_project_scoped(
     enable_procedure_learning: bool = True,
     skills_mode: Optional[str] = None,
     skill_registry: Optional[SkillRegistry] = None,
+    s2_trial_options: Optional[Any] = None,
 ) -> Dict[str, Any]:
     from app.services.orchestration import working_memory as wm
 
@@ -528,6 +531,7 @@ def _advance_deliberate_project_scoped(
             tool_selection_stats=tool_selection_stats,
             worker_inference_fn=execute_native_worker_inference,
             procedural_guidance=proc_guidance,
+            s2_trial_options=s2_trial_options,
         )
         directive = dispatch_verified_contract_step(step_ctx)
         if action_origin == "model_proposal" and steps_executed and steps_executed[-1].get("task_key") == tkey:
