@@ -2904,6 +2904,18 @@ MIGRATIONS: List[Migration] = [
         );
         """,
     ]),
+    (29, "deliberation_phase8_9_procedure_completion_identity_and_attribution", [
+        # Reversible via backup_before_migration snapshot restoration; additive columns preserve all v28 rows
+        # and mark pre-migration records honestly as `producing_actor_kind = 'legacy_unverified'`.
+        "ALTER TABLE procedure_outcome_registry ADD COLUMN completion_identity TEXT NOT NULL DEFAULT '';",
+        "ALTER TABLE procedure_outcome_registry ADD COLUMN prohibited_strategy INTEGER NOT NULL DEFAULT 0 CHECK (prohibited_strategy IN (0, 1));",
+        "ALTER TABLE procedure_outcome_registry ADD COLUMN requested_model_id TEXT;",
+        "ALTER TABLE procedure_outcome_registry ADD COLUMN producing_actor_kind TEXT NOT NULL DEFAULT 'legacy_unverified';",
+        "ALTER TABLE procedure_outcome_registry ADD COLUMN attribution_json TEXT NOT NULL DEFAULT '{}';",
+        "ALTER TABLE procedure_outcome_registry ADD COLUMN strategy_signature_json TEXT NOT NULL DEFAULT '{}';",
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_proc_unique_completion_id ON procedure_outcome_registry(completion_identity) WHERE completion_identity != '';",
+        "CREATE INDEX IF NOT EXISTS idx_proc_prohibited_strategy ON procedure_outcome_registry(task_category, procedure_key, prohibited_strategy, revoked);",
+    ]),
 ]
 
 

@@ -22,8 +22,15 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 | `DELIB-010` | **P1** | Reliability / Maintenance | Loop Review #5c | `deliberate_loop.py`, `task_selection.py`, `execution_handlers/` | **Resolved** | `45b20e9` |
 | `DELIB-011` | **P1** | Architecture / Maintenance | Loop Review + Prompt §5 | `deliberate_loop.py` + 10 extracted modules + `execution_handlers/` | **Resolved** | `78fe782`, `2de42c1` |
 | `DELIB-012` | **P1** | Intelligence | Loop Review #5b + Prompt §7/8 | `deliberate_loop.py`, `task_selection.py`, `procedure_learning.py` | **Resolved** | `eb7357f` |
-| `DELIB-013` | **P2** | Reliability | Audit A6 | `app/services/worker.py`, `working_memory.py` | **Resolved** | `248dffc` |
-| `DELIB-014` | **P2** | Performance | Independent Discovery + Prompt §6 | `app/database.py`, `telemetry.py`, `working_memory.py`, `supplier_workflow.py` | **Resolved** | `eb7357f` |
+| `DELIB-013` | **P2** | Reliability | Audit A6 | `app/services/worker.py`, `working_memory.py` | **Resolved** (`2026-12-14`) | `248dffc` |
+| `DELIB-014` | **P2** | Performance | Independent Discovery + Prompt §6 | `app/database.py`, `telemetry.py`, `working_memory.py`, `supplier_workflow.py` | **Resolved** (`2026-12-14`) | `eb7357f` |
+| `DELIB-015` (`C1`) | **P0** | Correctness | Post-Refactor Handoff (`probe.py` `C1`) + Sibling Audit | `completion_policy.py`, `deliberate_loop.py`, `task_selection.py`, `repository_workflow.py`, `supplier_workflow.py` | **Open** *(follow-up to `DELIB-004`, `DELIB-009`)* | Pending |
+| `DELIB-016` (`L1`) | **P0** | Correctness / Learning | Post-Refactor Handoff (`probe.py` `L1`) | `procedure_learning.py`, `completion_policy.py`, `app/migrations.py` (`M29`) | **Open** *(reopens dedup scope of `DELIB-004`)* | Pending |
+| `DELIB-017` (`M1`) | **P0** | Correctness / Verification | Post-Refactor Handoff (`probe.py` `M1`) | `completion_policy.py`, `supplier_workflow.py`, `verifiers.py` | **Open** *(reopens grounding scope of `DELIB-005`)* | Pending |
+| `DELIB-018` (`D1`) | **P1** | Correctness | Post-Refactor Handoff (`probe.py` `D1`) + Sibling Audit | `deliberate_loop.py`, `evidence_context.py`, `routes/chat.py`, `tool_catalogue.py`, `supplier_workflow.py` | **Open** *(reopens date-pinning scope of `DELIB-001`, `DELIB-008`)* | Pending |
+| `DELIB-019` (`L2`) | **P1** | Learning / Attribution | Post-Refactor Handoff (`probe.py` `L2`) | `completion_policy.py`, `procedure_learning.py`, `worker_inference.py`, `app/migrations.py` (`M29`) | **Open** *(follow-up to `DELIB-012`)* | Pending |
+| `DELIB-020` (`L3`) | **P1** | Intelligence / Learning | Post-Refactor Handoff (`L3`) + Independent Trace | `procedure_learning.py`, `deliberate_loop.py`, `task_selection.py`, `worker_inference.py`, `repository_workflow.py`, `supplier_workflow.py` | **Open** *(reopens application scope of `DELIB-012`)* | Pending |
+| `DELIB-021` (`P10`) | **P1** | Adaptive Intelligence | Post-Refactor Handoff (`Phase 10`) | `task_selection.py`, `deliberate_loop.py`, `routes/chat.py`, `work_mode.py`, `13_EXECUTION_MODES_AND_PHASE_10_REPORT.md` | **Open** *(follow-up to `DELIB-012`)* | Pending |
 
 ---
 
@@ -92,7 +99,7 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 - **Regression risk**: All `test_increment18_*` and `test_increment19_*` suites checking `final_cycle_phase`, `verification_scope`, `establishes_protected_acceptance`.
 - **Acceptance criteria**: Partial runs report `establishes_protected_acceptance=False` and `verification_scope='partial_progress'`; completed runs report `completed` once and write exactly 1 learning record; zero project mirror warnings.
 - **Verification**: `tests/test_deliberate_loop_characterization.py` and full `test_increment18/19_*` suite.
-- **Status**: Open · **Commit**: Pending
+- **Status**: Resolved & Extended in Phase 8 (`DELIB-015` `76cbed7`, `DELIB-016` `c80eb22`) · **Commit**: `1e83f99`, `76cbed7`, `c80eb22`
 
 ### `DELIB-005` — Supplier Recommendation Memo Exact Decimal & Identifier Verification
 - **Priority**: P0 · **Classification**: Correctness · **Source**: Loop Review #3 (`check_memo.py`)
@@ -107,7 +114,7 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 - **Regression risk**: `test_increment18_live_native_project_e2e.py`, `test_increment19_general_coordinator_transfer_e2e.py`.
 - **Acceptance criteria**: All 6 `check_memo.py` cases + competing amounts, comma formatting, trailing zeros, multiple suppliers, and correct-header/wrong-body cases pass 100%; live Ollama `qwen2.5:3b` synthesis still passes cleanly.
 - **Verification**: Unit + live worker memo verification tests.
-- **Status**: Open · **Commit**: Pending
+- **Status**: Resolved & Extended in Phase 8 (`DELIB-017` `991237e`) · **Commit**: `1e83f99`, `991237e`
 
 ### `DELIB-006` — Financial Schema Pre-Validation & Resumable Missing-Input Blockers
 - **Priority**: P1 · **Classification**: Reliability / Correctness · **Source**: Loop Review #4a, #4b
@@ -216,7 +223,7 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 - **Regression risk**: Existing single-domain workflows must retain deterministic default ordering and zero unnecessary extra LLM calls when only 1 ready deterministic contract exists.
 - **Acceptance criteria**: Held-out unfamiliar & cross-domain transfer tasks succeed; verified procedures are demonstrably queried and reflected in execution decisions while revoked procedures are ignored; zero artificial accuracy inflation.
 - **Verification**: `tests/test_adaptive_deliberation_transfer.py`.
-- **Status**: Open · **Commit**: Pending
+- **Status**: Resolved & Extended in Phases 9–10 (`DELIB-019` `ff97be5`, `DELIB-020` `fa48ea7`, `DELIB-021` `1931559`) · **Commit**: `eb7357f`, `ff97be5`, `fa48ea7`, `1931559`
 
 ### `DELIB-013` — Operational Resilience Verification: Worker Unavailability, Late Expired Submissions & Publication Journal Crash Recovery
 - **Priority**: P2 · **Classification**: Reliability · **Source**: Audit A6
@@ -240,4 +247,116 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 - **Regression risk**: Must never serve stale cached state after in-call or concurrent steering (`live_revision_fn` check!).
 - **Acceptance criteria**: Measurable reduction in SQLite connection opens / redundant queries per multi-step cycle with 100% revision-fenced freshness.
 - **Verification**: SQLite query-counter benchmark test + `10_PERFORMANCE_BASELINE.md`.
-- **Status**: Open · **Commit**: Pending
+- **Status**: Resolved (`2026-12-14`) · **Commit**: `eb7357f`
+
+---
+
+## Phase 8–10 Post-Refactor Review Extensions (`2026-12-15`, Reviewed Baseline `5ba8e55`)
+
+### `DELIB-015` (`C1`) — Composite & Custom-Key Workflows Overstate Protected Acceptance
+- **Priority**: P0 · **Classification**: Correctness · **Source**: `Antigravity_Qwen_Handoff.md` (`probe.py` `C1`) + Sibling Handler Audit · **Related**: `DELIB-004`, `DELIB-009`
+- **Location**: `completion_policy.py:decide_deliberate_outcome` (`L218–288`), `deliberate_loop.py` (`L566–576`), `task_selection.py:_register_domain_stage_contracts` (`L246–550`), `execution_handlers/repository_workflow.py` (`L549–552`), `execution_handlers/supplier_workflow.py` (`L201–211`)
+- **Evidence**: `probe.py` `C1.composite_deliberation` — `decide_deliberate_outcome` returns `[True, True]` (`establishes_protected_acceptance=True`, `should_record_learning=True`) when a verified dataset contract is paired with a `verifier:protected_repo_bugfix_v1` contract that ran `0` protected holdout tests (`public_diagnostics_passed`), whereas standalone `C1.repository_bugfix` returns `[False, False]`. Sibling audit also found `repository_workflow.py:549` and `supplier_workflow.py:201` look up upstream contracts by hardcoded `"t1_*"` / `"t2_*"` keys rather than dependency graph + `verifier_id`.
+- **Root cause**: `decide_deliberate_outcome` gated protected-holdout enforcement on `if domain == "repository_bugfix":` and a single `t2_repo_summary` dict instead of deriving acceptance obligations per contract from `verifier_id`, `output_summary`, and authoritative verification receipts (`verification_receipt`).
+- **Proposed correction**: Derive per-contract acceptance obligations from `verifier_id`, `output_summary`, and authoritative verification receipts; aggregate across all project contracts using an explicit lattice (`blocked` > `partial_progress` > `unverified_or_stale_receipt` > `public_diagnostics_passed` > `scoped_zero_match_inventory` > `verified_for_scope`); surface `open_obligations`; and resolve upstream handler dependencies by DAG ancestry + `verifier_id` across composite and custom-key workflows.
+- **Status**: Resolved (`76cbed7`) · **Commit**: `76cbed7` · **Verification**: `probe.py` (`C1.*` PASS) + `TestC1CompositeAndContractObligations` (`3/3` PASS)
+
+### `DELIB-016` (`L1`) — Procedure Revocation Resurrected by Zero-Step Completed-Project Replay
+- **Priority**: P0 · **Classification**: Correctness / Learning · **Source**: `Antigravity_Qwen_Handoff.md` (`probe.py` `L1`) · **Related**: `DELIB-004`, `DELIB-012`
+- **Location**: `procedure_learning.py:record_procedure_outcome` (`L28–87`), `revoke_procedure_outcome` (`L132–139`), `completion_policy.py:persist_deliberate_outcome_and_sync` (`L333–343`), `app/migrations.py` (`M29`)
+- **Evidence**: `probe.py` `L1.revocation_after_replay` — After completing a supplier project (`1` active procedure), revoking that procedure (`0` active), and calling `advance_deliberate_project(pid)` (`0` steps executed), `1` new active procedure is inserted under a fresh ID.
+- **Root cause**: `revoke_procedure_outcome` mutates `revoked=1` and `outcome_status='revoked'`, while `record_procedure_outcome` deduplicates only against `WHERE ... AND outcome_status = 'verified_success' AND revoked = 0`, missing a durable logical `completion_identity` covering active AND revoked rows.
+- **Proposed correction**: Add Migration `29` (`completion_identity`, `prohibited_strategy`, partial unique index `idx_proc_unique_completion_id`), compute deterministic `completion_identity` over `(project_id, run_id, task_category, procedure_key, requirement_revision, input_revisions, evidence_binding_digest, verified_contract_receipts)`, suppress re-emission when a matching active or revoked completion identity exists (while still recovering pending crash-interrupted writes and allowing genuinely new revisions/executions or explicit reinstatement), and support strategy-level prohibition (`prohibit_strategy=True`).
+- **Status**: Resolved (`c80eb22`) · **Commit**: `c80eb22` · **Verification**: `probe.py` (`L1.revocation_after_replay` PASS) + `TestL1DurableCompletionIdentityAndRevocation` (`3/3` PASS) + `test_migrations.py` / `test_migration_compatibility.py`
+
+### `DELIB-017` (`M1`) — Contradictory Supplier Memo Claims & Budget-vs-Total Confusion Pass Verification
+- **Priority**: P0 · **Classification**: Correctness / Verification · **Source**: `Antigravity_Qwen_Handoff.md` (`probe.py` `M1`) · **Related**: `DELIB-005`
+- **Location**: `completion_policy.py:evaluate_recommendation_memo_grounding` (`L68–178`), `execution_handlers/supplier_workflow.py` (`L233–426`)
+- **Evidence**: `probe.py` `M1` — With `SUP-A` and `550.00` expected, predicate passes `"I recommend SUP-A. Its total is $770.00. The budget is $550.00..."` and `"I recommend SUP-A at USD 550.00. The final total for that supplier is USD 990.00..."`.
+- **Root cause**: `any(val == expected_dec for val in narrative_amounts)` accepts a budget figure (`$550.00`) as citing the winner's total cost, and same-clause regex `SUP-A ([^.;\n]{0,70}?)` misses cross-sentence coreference (`"Its total"`, `"that supplier"`), reversed attribution (`"At $770.00, we select SUP-A"`), and competing/unit-price role distinctions.
+- **Proposed correction**: Implement clause-and-sentence entity/role grounding with coreference subject tracking: classify monetary mentions by role (`budget_or_constraint`, `component_or_delta`, `supplier_total_or_quote`) and bound entity (explicit nearest governing supplier or active discourse subject), require at least one non-budget/non-component winner cost citation equal to `expected_dec`, reject any conflicting total/quote/revision attributed to the winner (or contradictory competing option costs when known) across both header and body, and ensure failed memo verification after repair exhaustion blocks cleanly without a success receipt or learning record.
+- **Status**: Resolved (`991237e`) · **Commit**: `991237e` · **Verification**: `probe.py` (`6/6` `M1.*` PASS) + `TestM1SemanticMemoGroundingAndContradictions` (`13/13` PASS) + live `qwen2.5:3b` cross-entity hallucination caught on `unfamiliar_grid_transformers`
+
+### `DELIB-018` (`D1`) — Explicit `as_of_date` Equal to Legacy Default (`2026-11-04`) Is Ignored
+- **Priority**: P1 · **Classification**: Correctness · **Source**: `Antigravity_Qwen_Handoff.md` (`probe.py` `D1`) + Sibling Route/Tool Audit · **Related**: `DELIB-001`, `DELIB-008`
+- **Location**: `deliberate_loop.py` (`L143–156, 170, 209`), `evidence_context.py` (`L336–353`), `app/routes/chat.py` (`L711–892`), `tool_catalogue.py:resolve_quote_revisions` (`L100–145`), `supplier_workflow.py` (`L65–68, 170–175, 201–231, 377–408`)
+- **Evidence**: `probe.py` `D1.explicit_date` — Setting `as_of_date='2026-12-01'` then explicitly calling `advance(pid, as_of_date='2026-11-04')` leaves `effective_as_of_date == '2026-12-01'`. Sibling audit also found `chat.py` did not forward `as_of_date`, `resolve_quote_revisions` did not filter future-dated quote revisions (`effective_date > as_of_date`), and `supplier_workflow.py` `t3` snapshot cache did not check `effective_as_of_date` digest or render `effective_as_of_date` provenance in `supplier_recommendation.md`.
+- **Root cause**: Defaulting `as_of_date: str = "2026-11-04"` conflated omitted `as_of_date` with an explicit `"2026-11-04"` argument and caused `as_of_date != DEFAULT_EFFECTIVE_AS_OF_DATE` guards to drop explicit transitions back to `"2026-11-04"`.
+- **Proposed correction**: Use `as_of_date: Optional[str] = None` across coordinator and chat API routes; validate explicit ISO-8601 calendar dates (`YYYY-MM-DD`); preserve pinned project date when omitted (initializing new projects without an explicit date to `DEFAULT_EFFECTIVE_AS_OF_DATE = "2026-11-04"`); record immutable revisions for every explicit date change (including `A -> B -> A` and `"2026-11-04"`); filter future `effective_date > as_of_date` quote revisions in `resolve_quote_revisions`; and bind `effective_as_of_date` provenance into supplier summaries and artifacts.
+- **Status**: Resolved (`2832b04`) · **Commit**: `2832b04` · **Verification**: `probe.py` (`D1.explicit_date` PASS) + `TestD1ExplicitEffectiveDateSemantics` (`2/2` PASS)
+
+### `DELIB-019` (`L2`) — Deterministic Completion Credits `preferred_model` Without Execution Evidence
+- **Priority**: P1 · **Classification**: Learning / Attribution · **Source**: `Antigravity_Qwen_Handoff.md` (`probe.py` `L2`) · **Related**: `DELIB-012`
+- **Location**: `completion_policy.py:persist_deliberate_outcome_and_sync` (`L333–343`), `procedure_learning.py`, `app/migrations.py` (`M29`)
+- **Evidence**: `probe.py` `L2.offline_model_credit` — Running `advance(pid, quotes_data=quotes, use_live_worker=False)` stores `model_id = 'qwen2.5:3b'` on the `verified_success` procedure row despite zero model/worker executions.
+- **Root cause**: `persist_deliberate_outcome_and_sync` unconditionally passed `model_id=preferred_model` instead of verifying actual authenticated worker inference execution.
+- **Proposed correction**: Derive `model_id` strictly from authenticated completed worker leases and `model_inference_requests` / `worker_executions` bound to accepted verified task outputs (`None` / SQL `NULL` when execution was purely deterministic or fell back after timeout); store `requested_model_id`, `producing_actor_kind`, and `attribution_json` (accepted producing models, failed attempt models, deterministic tools, lease IDs, verification methods, and `legacy_unknown` marker for pre-M29 rows).
+- **Status**: Resolved (`ff97be5`) · **Commit**: `ff97be5` · **Verification**: `probe.py` (`L2.offline_model_credit` PASS) + `TestL2ExecutionBackedModelAttribution` (`2/2` PASS)
+
+### `DELIB-020` (`L3`) — Separate Procedural Retrieval From Eligible Application & Measure Comparative Transfer
+- **Priority**: P1 · **Classification**: Intelligence / Learning · **Source**: `Antigravity_Qwen_Handoff.md` (`L3`) + Independent Trace · **Related**: `DELIB-012`
+- **Location**: `deliberate_loop.py` (`L335–352`), `procedure_learning.py`, `task_selection.py`, `worker_inference.py`, `execution_handlers/repository_workflow.py`, `execution_handlers/supplier_workflow.py`
+- **Evidence**: `deliberate_loop.py` retrieved `query_verified_procedures` into `reused_procedure_ids` and `decision_summaries` without passing retrieved procedures into contract ranking, dynamic planning, model selection (`verified_procedure_model` had `0` callers), or Attempt-1 failure-avoidance prompts.
+- **Root cause**: Retrieval was instrumented at coordinator entry, whereas downstream decision points (`score_eligible_contract`, `attempt_adaptive_dynamic_planning`, `select_model_for_role`, and Attempt-1 workflow handlers) did not consume structured procedural metadata or emit distinct `retrieved`, `eligible`, `applied`, and `outcome_verified` telemetry.
+- **Proposed correction**: Record structured actionable metadata (`tool_sequence`, `verifier_sequence`, `accepted_producing_models`, `effective_max_tokens`, `failure_category`, `avoidance_rule`); filter `retrieved -> eligible` (excluding revoked, prohibited, unregistered-tool/verifier, or unavailable-model entries); wire concrete `applied` hooks (model affinity & failure-driven model/token pre-escalation, parallel contract ranking, dynamic unfamiliar planning hints, and Attempt-1 failure-avoidance guidance); emit 4-stage `procedure_learning_telemetry` (`retrieved`, `eligible`, `applied`, `outcome_verified`) + `enable_procedure_learning` toggle; and execute matched clean-DB comparative experiments on unfamiliar tasks.
+- **Status**: Resolved (`fa48ea7`) · **Commit**: `fa48ea7` · **Verification**: `TestL3ProceduralApplicationAndComparativeTrials` (`2/2` PASS) + live local Ollama CUDA comparative cohort (`13_EXECUTION_MODES_AND_PHASE_10_REPORT.md`)
+
+### `DELIB-021` (`P10`) — Mid-Project Adaptive Replanning Experiment & User-Selectable Execution Modes Design
+- **Priority**: P1 · **Classification**: Adaptive Intelligence · **Source**: `Antigravity_Qwen_Handoff.md` (`Phase 10`) · **Related**: `DELIB-012`
+- **Location**: `app/routes/chat.py`, `app/services/orchestration/work_mode.py`, `app/services/orchestration/deliberate_loop.py`, `app/services/orchestration/task_selection.py`, `docs/engineering/deliberation/13_EXECUTION_MODES_AND_PHASE_10_REPORT.md`
+- **Evidence**: `enable_adaptive_planning` and `enable_model_action_selection` default to `False`, are unexposed on `chat.py`, and `attempt_adaptive_dynamic_planning` only triggers when `not existing_contracts`, preventing opt-in adaptive recovery when an active project encounters a missing prerequisite or contradictory evidence mid-run.
+- **Root cause**: Phase 5 scoped adaptive planning exclusively to initial zero-contract unfamiliar intake.
+- **Proposed correction**: Keep all production defaults (`False`) unchanged; trace all chat and Work Mode entry points; implement bounded, security-validated opt-in mid-project adaptive replanning (`attempt_adaptive_mid_project_replan`) that preserves unaffected verified contracts, selectively invalidates affected descendants, enforces tool/verifier/authority/cycle/budget/loop/cancellation invariants, and falls back deterministically on model unavailability or invalid proposals; run a controlled Default-vs-Adaptive experiment; and deliver an evidence-backed design for `STANDARD`, `ADAPTIVE`, and `DEEP WORK` modes.
+- **Status**: Resolved (`1931559`) · **Commit**: `1931559` · **Verification**: `TestPhase10ControlledMidProjectReplanning` (`2/2` PASS) + live `qwen2.5:3b` mid-project replanning trial (`13_EXECUTION_MODES_AND_PHASE_10_REPORT.md`)
+
+---
+
+## Phase 10.1 Independent PR #4 Review Remediation (`2026-12-15`, Reviewed Baseline `7d191a0`)
+
+### `DELIB-022` (`L1.2`, extends `DELIB-016`) — Unconsumed/Unrelated Project Evidence Changes Alter `completion_identity` and Regenerate Learning
+- **Priority**: P0 · **Classification**: Correctness / Learning · **Source**: `Qwen_PR4_Review.zip` (`audit4/extended.py` `unchanged dataset learning revoked=False|True`) · **Related**: `DELIB-016`
+- **Location**: `procedure_learning.py:compute_completion_identity`, `completion_policy.py:persist_deliberate_outcome_and_sync`, `evidence_context.py:resolve_consumed_input_kinds_for_contracts`
+- **Evidence**: Completing `structured_data_analysis` (`1` active row), optionally revoking it, and calling `advance_deliberate_project(pid, quotes_data=quotes)` executes `0` steps (`[0, ...]`) yet inserts a duplicate active procedure row (`[0, 2]` when unrevoked; `[0, 1]` resurrected when revoked).
+- **Root cause**: `compute_completion_identity` hashed the project-wide `evidence_binding_digest` and all `input_revisions` keys rather than scoping strictly to verified contracts and the subset of domain input kinds actually consumed by those verified contracts.
+- **Proposed correction**: Derive `completion_identity` strictly from verified contract execution/receipt tuples and **consumed** domain input kinds (`resolve_consumed_input_kinds_for_contracts`); record a durable pending/completed learning event in `project_memory_state` for crash recovery; preserve legitimate reruns with modified consumed inputs and `A -> B -> A` history while keeping `1` active row when unrevoked and `0` when revoked across zero-step replays, unrelated input attachments, restarts, and concurrent calls.
+- **Status**: Resolved (`0bfc0d0`) · **Commit**: `0bfc0d0` · **Verification**: `audit4/extended.py` (`unchanged dataset learning revoked=False|True` PASS) + `TestPhase101L1ConsumedEvidenceIdentityAndCrashRecovery` (`3/3` PASS)
+
+### `DELIB-023` (`D1.2`, extends `DELIB-018`) — Regex-Only Quote Date Filter Permits Future ISO Timestamps, Non-Padded Future Dates & Impossible Calendar Dates
+- **Priority**: P0 · **Classification**: Correctness · **Source**: `Qwen_PR4_Review.zip` (`audit4/extended.py` date checks) · **Related**: `DELIB-018`, `DELIB-008`
+- **Location**: `tool_catalogue.py:resolve_quote_revisions`, `compare_options_against_constraints`, `search_and_retrieve_sources`, `evidence_context.py:parse_chronological_evidence_date`, `execution_handlers/supplier_workflow.py`
+- **Evidence**: With `as_of_date='2026-11-04'`, single-quote runs with `effective_date` set to `'2027-01-01T00:00:00Z'`, `'2026-02-31'`, or `'2027-1-1'` completed as `verified_for_scope` (`actual=True`, `expected=False`).
+- **Root cause**: `resolve_quote_revisions` guarded future-date filtering on `iso_date_re.match(q_eff)` (`^\d{4}-\d{2}-\d{2}$`) without calendar validation (`date.fromisoformat`) or ISO-8601 timestamp parsing/UTC normalization, allowing timestamps and non-padded dates to bypass comparison and impossible dates (`2026-02-31`) to pass lexicographically. Additionally, `supplier_workflow.py` `t1` continued to `t2` even when `t1` resolved `0` active quotes.
+- **Proposed correction**: Define an explicit chronological date grammar (`parse_chronological_evidence_date`: strict `YYYY-MM-DD` Gregorian date or strict ISO-8601 timestamp normalized to UTC `YYYY-MM-DD`); reject impossible or malformed date fields (`effective_date`, `date`, `valid_until`, `as_of_date`) with specific field-scoped `ValueError`s on intake and fail-closed `invalid_date_records` exclusion inside `resolve_quote_revisions` and `search_and_retrieve_sources`; halt cleanly as `blocked` with zero learning when zero eligible quotes remain; and enforce identical eligible quote records across all downstream supplier tools on mixed future/current inputs.
+- **Status**: Resolved (`f74eb2b`) · **Commit**: `f74eb2b` · **Verification**: `audit4/extended.py` (`4/4` date checks PASS) + `TestPhase101D1ChronologicalGrammarAndEligibility` (`2/2` PASS)
+
+### `DELIB-024` (`M1.2`, extends `DELIB-017`) — Negated Winner Recommendations, Alternative Directives & Word/Unit Currency Totals Pass Memo Verification
+- **Priority**: P0 · **Classification**: Correctness / Verification · **Source**: `Qwen_PR4_Review.zip` (`audit4/extended.py` memo checks) · **Related**: `DELIB-017`, `DELIB-005`
+- **Location**: `completion_policy.py:evaluate_recommendation_memo_grounding`, `_evaluate_recommendation_polarity`, `verify_grounded_recommendation_memo_payload`
+- **Evidence**: With `SUP-A` at `550.00` expected, predicate passed `'I recommend SUP-A at $550.00. Actually, the final price is 770 dollars.'` and `'Do not choose SUP-A at $550.00. Go with SUP-B instead.'`.
+- **Root cause**: `_MONEY_SPAN_PATTERN` missed integer/decimal amounts with spelled currency units (`770 dollars`, `dollar`) and English number-word currency amounts (`seven hundred seventy dollars`); supplier verification checked ID presence without verifying affirmative un-negated recommendation polarity on `expected_sup`, and forbidden-supplier matching missed common alternative recommendation verbs/constructions (`Go with SUP-B`, `Opt for SUP-B`, `SUP-B is recommended`, `use SUP-B instead`).
+- **Proposed correction**: Parse numeric + word currency units (`dollar(s)`, `USD`, `cent(s)`) without matching non-currency counts (`3 days`); enforce affirmative recommendation polarity on `expected_sup` with zero explicit negation/rejection clauses; detect active and passive alternative endorsements of non-selected suppliers while preserving comparative contrast (`choose SUP-A over/instead of/rather than SUP-B`); and verify rejection across predicate, staged artifact validation, and final project publication.
+- **Status**: Resolved (`fb072c7`) · **Commit**: `fb072c7` · **Verification**: `audit4/extended.py` (`3/3` memo checks PASS) + `TestPhase101M1PolarityAlternativeAndWordCurrency` (`11/11` PASS)
+
+### `DELIB-025` (`C1.2`, extends `DELIB-015`) — Receipt Obligation Check Trusts Receipt's Own `contract_revision` and Skips Missing Signatures
+- **Priority**: P0 · **Classification**: Correctness / Security · **Source**: `Qwen_PR4_Review.zip` (`audit4/extended.py` `stale contract snapshot`) · **Related**: `DELIB-015`
+- **Location**: `completion_policy.py:_evaluate_contract_receipt_obligation`, `working_memory.py:execute_checkpointed_work_boundary`, `reconcile_crash_publication_journal`
+- **Evidence**: `_evaluate_contract_receipt_obligation(dict(tc, contract_revision=tc['contract_revision']+10))` returned `None` (`actual=True`, `expected=False`), and stripping `signature` from `verification_receipt` bypassed `verify_trusted_receipt`.
+- **Root cause**: Line 553 computed `expected_contract_rev = int(rec.get("contract_revision") or ...)` from the untrusted receipt dict itself instead of authoritative checkpoint/contract state, and line 550 gated signature verification on `if rec.get("signature") and tc.get("project_id"):`.
+- **Proposed correction**: Record `verified_contract_revision_before` and `verified_contract_revision_after` in `project_working_checkpoints.delta_summary_json` at atomic commit; require a non-empty HMAC signature on every persisted contract receipt; derive expected contract revision, requirement revision, and live valid artifact SHA-256 independently from `project_working_checkpoints`, `tc["contract_revision"]`, and `artifact_metadata` / on-disk bytes; preserve legitimate issuance followed by the atomic `+1` CAS commit increment; and verify missing-signature, stale-artifact, and stale-contract rejection end-to-end through `advance_deliberate_project`.
+- **Status**: Resolved (`55c1b60`) · **Commit**: `55c1b60` · **Verification**: `audit4/extended.py` (`normal receipt` & `stale contract snapshot` PASS -> **`13/13` PASS**) + `TestPhase101C1AuthoritativeReceiptAndFinalization` (`1/1` multi-scenario PASS)
+
+### `DELIB-026` (extends `DELIB-011`) — Reconcile `_advance_deliberate_project_scoped` AST Growth (`596` Lines at `7d191a0` vs `431` at `5ba8e55`)
+- **Priority**: P1 · **Classification**: Architecture / Maintenance · **Source**: Phase 10.1 Review Brief · **Related**: `DELIB-011`
+- **Location**: `deliberate_loop.py:_advance_deliberate_project_scoped`, `procedure_learning.py`, `completion_policy.py`, `task_selection.py`, `action_validation.py`
+- **Evidence**: Python `ast` measurement showed `_advance_deliberate_project_scoped` grew from `431` lines (`30` `if`-branches) at `5ba8e55` to `596` lines (`46` `if`-branches) at `7d191a0` as Phase 9 procedural guidance/telemetry and Phase 10 duplicate replanning blocks were added inline.
+- **Root cause**: Inline duplication of clarification returns, procedural pre-escalation/ordering/telemetry packaging, step-proposal normalization, and two separate mid-project replan blocks inside `_advance_deliberate_project_scoped`.
+- **Proposed correction**: Extract cohesive procedural guidance & telemetry helpers into `procedure_learning.py`, clarification & step-blocking helpers into `completion_policy.py`, step-proposal preparation into `action_validation.py`, and unified mid-project replanning + contract-rebinding helpers into `task_selection.py`, reducing `_advance_deliberate_project_scoped` to **`408` AST lines (`24` `if`-branches)** (`deliberate_loop.py` `626` total lines) while preserving 100% of public symbols and runtime behavior.
+- **Status**: Resolved (`3acba1c`) · **Commit**: `3acba1c` · **Verification**: `TestPhase101RevisedDeliverableVsIrrelevantEvidenceAndCoordinatorAST::test_delib026_*` PASS
+
+### `DELIB-027` (extends `DELIB-021`) — Experimental Provenance Reconciliation & Revised-Deliverable-Without-Failed-Task vs Irrelevant-Evidence Handling
+- **Priority**: P1 · **Classification**: Adaptive Intelligence / Documentation · **Source**: `Qwen_PR4_Review.zip` (`audit4/README.md` #5) · **Related**: `DELIB-020`, `DELIB-021`
+- **Location**: `task_selection.py:find_uncovered_active_requirements`, `attempt_adaptive_mid_project_replan`, `docs/engineering/deliberation/12_FINAL_VALIDATION.md`, `13_EXECUTION_MODES_AND_PHASE_10_REPORT.md`, `docs/engineering/deliberation/evidence/`
+- **Evidence**: (1) `attempt_adaptive_mid_project_replan` returned `no_blocked_contracts` when a revised deliverable arrived via user steering after Stage 1 succeeded without any failed task; (2) PR summary prose mixed up hardware/workload labels across separate deterministic and live `NVIDIA GeForce GTX 1650 SUPER` (`4096 MiB`, driver `560.94`, CUDA `7.5`) runs, and raw JSON trial logs lived only in external scratch paths.
+- **Root cause**: Mid-project replanning checked only `blocked_summary` (`status in ('blocked', 'failed')`) rather than also checking `find_uncovered_active_requirements(ledger, existing_tcs)` for newly steered deliverables, and raw JSON trial outputs were not committed alongside `13_EXECUTION_MODES_AND_PHASE_10_REPORT.md`.
+- **Proposed correction**: Support bounded adaptive replanning on uncovered steered requirements/deliverables without failed tasks while strictly ignoring irrelevant attached evidence lacking a requirement change; commit sanitized raw paired trial JSONs under `docs/engineering/deliberation/evidence/`; and reconcile hardware (`NVIDIA GeForce GTX 1650 SUPER`), commands, unique pass/skip counts, and scenario separation across all Phase 10 docs.
+- **Status**: Resolved (`3acba1c`) · **Commit**: `3acba1c` · **Verification**: `TestPhase101RevisedDeliverableVsIrrelevantEvidenceAndCoordinatorAST::test_delib027_*` PASS + live `NVIDIA GeForce GTX 1650 SUPER` (`qwen2.5:3b`) 3-arm Scenario B trial (`evidence/phase10_scenario_b_revised_deliverable_replan.json`)

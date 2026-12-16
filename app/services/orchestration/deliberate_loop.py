@@ -36,6 +36,7 @@ from app.services.orchestration.action_validation import (
     FORBIDDEN_PROPOSAL_AUTHORITY_KEYS,
     extract_constraints_from_ledger,
     parse_and_validate_model_action_proposal,
+    prepare_step_action_proposal,
     validate_proposed_action,
 )
 from app.services.orchestration.common import (
@@ -47,7 +48,9 @@ from app.services.orchestration.common import (
 from app.services.orchestration.completion_policy import (
     decide_deliberate_outcome,
     evaluate_recommendation_memo_grounding,
+    persist_clarification_turn_and_build_response,
     persist_deliberate_outcome_and_sync,
+    record_coordinator_step_block,
     verify_grounded_recommendation_memo_payload,
 )
 from app.services.orchestration.deliberate_benchmarks import (
@@ -65,6 +68,7 @@ from app.services.orchestration.evidence_context import (
     canonical_input_digest,
     load_active_domain_inputs,
     record_project_domain_inputs,
+    validate_iso_as_of_date,
 )
 from app.services.orchestration.execution_handlers import (
     ExecutionStepContext,
@@ -72,10 +76,19 @@ from app.services.orchestration.execution_handlers import (
     dispatch_verified_contract_step,
 )
 from app.services.orchestration.procedure_learning import (
+    build_procedure_learning_telemetry,
+    compute_completion_identity,
+    evaluate_procedural_experience_for_execution,
+    prepare_procedural_execution_guidance,
     query_failure_patterns,
     query_verified_procedures,
     record_procedure_outcome,
+    reinstate_procedure_outcome,
+    resolve_execution_backed_attribution,
+    resolve_initial_procedural_categories,
     revoke_procedure_outcome,
+    select_runnable_contracts_with_procedural_ordering,
+    summarize_verified_model_attribution,
 )
 from app.services.orchestration.repair_policy import (
     ESCALATION_LADDER,
@@ -87,14 +100,19 @@ from app.services.orchestration.repair_policy import (
 )
 from app.services.orchestration.task_selection import (
     attempt_adaptive_dynamic_planning,
+    attempt_adaptive_mid_project_replan,
     ensure_deliberate_task_contracts,
     finalize_tool_selection_stats,
+    find_uncovered_active_requirements,
     list_eligible_runnable_contracts,
     make_empty_tool_selection_stats,
+    maybe_apply_mid_project_replan,
     propose_validated_dynamic_contracts,
+    rebind_contract_to_ledger_revision,
     score_eligible_contract,
     select_contract_with_optional_model_override,
     select_next_runnable_contract,
+    validate_and_apply_mid_project_replan,
 )
 from app.services.orchestration.verifiers import (
     REGISTERED_CONTROLLER_VERIFIERS,
@@ -146,9 +164,7 @@ def _load_project_domain_inputs(
     as_of_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Load (and if supplied, immutably revision-record) persisted domain inputs for `project_id`."""
-    if any(x is not None for x in (quotes_data, workspace_path, holdout_test_dir)) or (
-        as_of_date is not None and as_of_date != DEFAULT_EFFECTIVE_AS_OF_DATE
-    ):
+    if any(x is not None for x in (quotes_data, workspace_path, holdout_test_dir, as_of_date)):
         return record_project_domain_inputs(
             project_id,
             quotes_data=quotes_data,
@@ -170,12 +186,13 @@ def advance_deliberate_project(
     quotes_data: Optional[List[Dict[str, Any]]] = None,
     workspace_path: Optional[str] = None,
     holdout_test_dir: Optional[str] = None,
-    as_of_date: str = "2026-11-04",
+    as_of_date: Optional[str] = None,
     worker_poll_step: Optional[Callable[[str, str], None]] = None,
     simulate_first_attempt_defect: bool = False,
     injected_first_attempt_candidate: Optional[str] = None,
     enable_adaptive_planning: bool = False,
     enable_model_action_selection: bool = False,
+    enable_procedure_learning: bool = True,
 ) -> Dict[str, Any]:
     """Central coordinator for durable project deliberation across any persisted `project_task_contracts` DAG."""
     with db_session_scope():
@@ -195,6 +212,7 @@ def advance_deliberate_project(
             injected_first_attempt_candidate=injected_first_attempt_candidate,
             enable_adaptive_planning=enable_adaptive_planning,
             enable_model_action_selection=enable_model_action_selection,
+            enable_procedure_learning=enable_procedure_learning,
         )
 
 
@@ -209,12 +227,13 @@ def _advance_deliberate_project_scoped(
     quotes_data: Optional[List[Dict[str, Any]]] = None,
     workspace_path: Optional[str] = None,
     holdout_test_dir: Optional[str] = None,
-    as_of_date: str = "2026-11-04",
+    as_of_date: Optional[str] = None,
     worker_poll_step: Optional[Callable[[str, str], None]] = None,
     simulate_first_attempt_defect: bool = False,
     injected_first_attempt_candidate: Optional[str] = None,
     enable_adaptive_planning: bool = False,
     enable_model_action_selection: bool = False,
+    enable_procedure_learning: bool = True,
 ) -> Dict[str, Any]:
     from app.services.orchestration import working_memory as wm
 
@@ -239,24 +258,13 @@ def _advance_deliberate_project_scoped(
 
     conflict_info = ledger.detect_conflicts_and_ambiguities()
     if conflict_info["has_material_gaps"] or conflict_info["has_conflicts"]:
-        context_manager.save_project_memory_state(
+        return persist_clarification_turn_and_build_response(
             project_id,
-            run_id=eff_run_id,
-            current_cycle_phase="clarify",
-            unresolved_questions=conflict_info["material_gaps"],
-            contradictions=conflict_info["conflicts"],
-            next_action={"action": "clarify_material_gaps", "gaps": conflict_info["material_gaps"]},
+            eff_run_id=eff_run_id,
+            empty_stats=empty_stats,
+            material_gaps=conflict_info["material_gaps"],
+            conflicts=conflict_info["conflicts"],
         )
-        sync_run_state_with_working_memory(project_id, "AWAITING_CLARIFICATION", actor="orchestrator", reason="Clarification required")
-        clarify_stats = copy.deepcopy(empty_stats)
-        clarify_stats["action_origin_counts"]["controller_policy"] = 1
-        return {
-            "project_id": project_id,
-            "status": "clarify",
-            "material_gaps": conflict_info["material_gaps"],
-            "conflicts": conflict_info["conflicts"],
-            "tool_selection_stats": clarify_stats,
-        }
 
     domain_inputs = _load_project_domain_inputs(
         project_id,
@@ -268,6 +276,12 @@ def _advance_deliberate_project_scoped(
     domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
     existing_contracts = wm.list_task_contracts(project_id)
 
+    proc_guidance = evaluate_procedural_experience_for_execution(
+        candidate_categories=resolve_initial_procedural_categories(
+            domain, component_domains, enable_adaptive_planning=enable_adaptive_planning
+        ),
+        enable_procedure_learning=enable_procedure_learning,
+    )
     if domain == "awaiting_clarification" and not existing_contracts and enable_adaptive_planning and use_live_worker:
         dyn_contracts = attempt_adaptive_dynamic_planning(
             project_id,
@@ -276,6 +290,7 @@ def _advance_deliberate_project_scoped(
             preferred_model=preferred_model,
             worker_poll_step=worker_poll_step,
             worker_inference_fn=execute_native_worker_inference,
+            procedural_guidance=proc_guidance,
         )
         if dyn_contracts:
             existing_contracts = dyn_contracts
@@ -289,49 +304,34 @@ def _advance_deliberate_project_scoped(
         gap_msg = None
 
     if gap_msg is not None:
-        context_manager.save_project_memory_state(
+        return persist_clarification_turn_and_build_response(
             project_id,
-            run_id=eff_run_id,
-            current_cycle_phase="clarify",
-            unresolved_questions=[gap_msg],
-            contradictions=[],
-            next_action={"action": "clarify_material_gaps", "gaps": [gap_msg]},
+            eff_run_id=eff_run_id,
+            empty_stats=empty_stats,
+            material_gaps=[gap_msg],
+            conflicts=[],
+            domain=domain,
+            include_extended_keys=True,
         )
-        sync_run_state_with_working_memory(project_id, "AWAITING_CLARIFICATION", actor="orchestrator", reason="Clarification required")
-        clarify_stats = copy.deepcopy(empty_stats)
-        clarify_stats["action_origin_counts"]["controller_policy"] = 1
-        return {
-            "project_id": project_id,
-            "run_id": eff_run_id,
-            "domain": domain,
-            "status": "clarify",
-            "final_cycle_phase": "clarify",
-            "material_gaps": [gap_msg],
-            "conflicts": [],
-            "steps_executed": [],
-            "native_worker_lease_ids": [],
-            "tool_selection_stats": clarify_stats,
-        }
 
     ensure_deliberate_task_contracts(project_id, run_id=eff_run_id)
-
-    # Retrieve non-revoked verified procedures for provenance & model-preference guidance (DELIB-012)
-    reused_procedures: List[Dict[str, Any]] = []
-    seen_proc_ids: set[str] = set()
-    for p_dom in dict.fromkeys([domain, *(component_domains or [])]):
-        for proc in query_verified_procedures(p_dom):
-            pid_str = str(proc["id"])
-            if pid_str not in seen_proc_ids:
-                seen_proc_ids.add(pid_str)
-                reused_procedures.append(proc)
-    reused_procedure_ids = [str(p["id"]) for p in reused_procedures]
+    proc_guidance, effective_preferred_model, reused_procedure_ids, decision_summaries = (
+        prepare_procedural_execution_guidance(
+            domain=domain,
+            component_domains=component_domains,
+            enable_procedure_learning=enable_procedure_learning,
+            use_live_worker=use_live_worker,
+            preferred_model=preferred_model,
+            select_model_fn=select_model_for_role,
+            prior_applied_events=list(proc_guidance.get("applied_events") or []),
+        )
+    )
 
     steps_executed: List[Dict[str, Any]] = []
     native_leases: List[str] = []
     repair_events: List[Dict[str, Any]] = []
-    decision_summaries: List[str] = []
-    if reused_procedure_ids:
-        decision_summaries.append(f"[procedure_reuse | domain={domain}] Reused verified procedure(s): {', '.join(reused_procedure_ids[:3])}")
+    adaptive_replan_events: List[Dict[str, Any]] = []
+    replan_attempts_used = 0
     tool_selection_stats: Dict[str, Any] = copy.deepcopy(empty_stats)
     previous_action_signatures: Dict[str, int] = {}
     prior_mem_state = context_manager.get_project_memory_state(project_id) or {}
@@ -347,24 +347,18 @@ def _advance_deliberate_project_scoped(
         if eff_run_id:
             budget_ok, budget_reason = telemetry.check_budget(eff_run_id, will_add_task=True, will_add_inference=False)
             if not budget_ok:
-                context_manager.save_project_memory_state(
+                tool_selection_stats["action_origin_counts"]["controller_policy"] += 1
+                record_coordinator_step_block(
                     project_id,
-                    run_id=eff_run_id,
-                    current_cycle_phase="blocked",
-                    escalation_step=7,
+                    eff_run_id=eff_run_id,
+                    error_class="budget_exhausted",
+                    reason=budget_reason,
+                    action_origin="controller_policy",
+                    proposal_validity=True,
+                    action_appropriateness=True,
+                    steps_executed=steps_executed,
                     next_action={"action": "halt_budget_exhausted", "reason": budget_reason},
                 )
-                tool_selection_stats["action_origin_counts"]["controller_policy"] += 1
-                steps_executed.append({
-                    "status": "blocked",
-                    "error_class": "budget_exhausted",
-                    "reason": budget_reason,
-                    "action_origin": "controller_policy",
-                    "proposal_validity": True,
-                    "action_appropriateness": True,
-                    "execution_outcome": "not_executed",
-                    "task_outcome": "blocked",
-                })
                 break
 
         if step_idx > 0:
@@ -380,12 +374,38 @@ def _advance_deliberate_project_scoped(
             if live_rev != int(ledger.revision_number):
                 ledger = intake_mod.load_durable_requirement_ledger(project_id)
 
-        eligible_tcs, contracts = list_eligible_runnable_contracts(
-            wm.list_task_contracts(project_id),
+        current_tcs_snapshot = wm.list_task_contracts(project_id)
+        eligible_tcs, contracts = select_runnable_contracts_with_procedural_ordering(
+            current_tcs_snapshot,
             domain_inputs=domain_inputs,
+            proc_guidance=proc_guidance,
+            enable_procedure_learning=enable_procedure_learning,
+            list_eligible_fn=list_eligible_runnable_contracts,
         )
         next_tc = eligible_tcs[0] if eligible_tcs else None
         if not next_tc:
+            replanned_ok, replan_attempts_used = maybe_apply_mid_project_replan(
+                project_id,
+                domain=domain,
+                eff_run_id=eff_run_id,
+                ledger=ledger,
+                domain_inputs=domain_inputs,
+                current_tcs_snapshot=current_tcs_snapshot,
+                enable_adaptive_planning=enable_adaptive_planning,
+                use_live_worker=use_live_worker,
+                replan_attempts_used=replan_attempts_used,
+                preferred_model=effective_preferred_model,
+                worker_poll_step=worker_poll_step,
+                worker_inference_fn=execute_native_worker_inference,
+                native_leases=native_leases,
+                procedural_guidance=proc_guidance,
+                adaptive_replan_events=adaptive_replan_events,
+                steps_executed=steps_executed,
+                decision_summaries=decision_summaries,
+            )
+            if replanned_ok:
+                domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
+                continue
             break
 
         model_selected_override: Optional[Dict[str, Any]] = None
@@ -396,62 +416,28 @@ def _advance_deliberate_project_scoped(
                 eligible_tcs=eligible_tcs,
                 contracts=contracts,
                 ledger=ledger,
-                preferred_model=preferred_model,
+                preferred_model=effective_preferred_model,
                 worker_poll_step=worker_poll_step,
                 worker_inference_fn=execute_native_worker_inference,
                 native_leases=native_leases,
             )
 
+        next_tc = rebind_contract_to_ledger_revision(
+            project_id,
+            eff_run_id=eff_run_id,
+            next_tc=next_tc,
+            contracts=contracts,
+            ledger=ledger,
+        )
         tkey = next_tc["task_key"]
-        if int(next_tc["bound_requirement_revision"]) != int(ledger.revision_number) or next_tc["status"] == "stale":
-            rebound_req_ids = compute_rebound_requirement_ids(next_tc, ledger)
-            wm.register_task_contract(
-                project_id,
-                run_id=eff_run_id,
-                task_key=tkey,
-                purpose=next_tc["purpose"],
-                expected_output=next_tc["expected_output"],
-                bound_requirement_revision=ledger.revision_number,
-                bound_requirement_ids=rebound_req_ids,
-                depends_on_task_keys=next_tc["depends_on_task_keys"],
-                acceptance_checks=next_tc["acceptance_checks"],
-                selected_tool=next_tc["selected_tool"],
-                validated_arguments=next_tc["validated_arguments"],
-                expected_observation=next_tc["expected_observation"],
-                verification_method=next_tc["verification_method"],
-                verifier_id=next_tc["verifier_id"],
-                authority_scope=next_tc["authority_scope"],
-                permitted_effects=next_tc["permitted_effects"],
-                checkpoint_refs=next_tc["checkpoint_refs"],
-                max_retries=next_tc.get("max_retries", 2),
-                status="ready",
-            )
-            next_tc = wm.get_task_contract(project_id, tkey) or next_tc
-            contracts[tkey] = next_tc
 
-        raw_val_args = dict(next_tc.get("validated_arguments") or {})
-        action_origin = str(raw_val_args.pop("action_origin", "template") or "template")
-        raw_val_args.pop("rebind_scope", None)
-        if model_selected_override is not None:
-            action_origin = "model_proposal"
-            if model_selected_override.get("validated_arguments"):
-                raw_val_args.update(model_selected_override["validated_arguments"])
-        if action_origin not in tool_selection_stats["action_origin_counts"]:
-            action_origin = "template"
-        tool_selection_stats["action_origin_counts"][action_origin] += 1
-        if next_tc.get("selected_tool") == "search_and_retrieve_sources" and raw_val_args and "project_id" not in raw_val_args:
-            raw_val_args["project_id"] = project_id
-
-        proposed_action = {
-            "selected_tool": (model_selected_override or {}).get("selected_tool") or next_tc.get("selected_tool"),
-            "arguments": raw_val_args,
-            "action_origin": action_origin,
-            "decision_summary": (
-                (model_selected_override or {}).get("decision_summary")
-                or f"Execute contract '{tkey}' via tool '{next_tc.get('selected_tool')}' (origin={action_origin}) under revision {ledger.revision_number}."
-            ),
-        }
-        tool_selection_stats["total_proposals"] += 1
+        action_origin, raw_val_args, proposed_action = prepare_step_action_proposal(
+            project_id,
+            next_tc,
+            revision_number=ledger.revision_number,
+            model_selected_override=model_selected_override,
+            tool_selection_stats=tool_selection_stats,
+        )
         val_gate = validate_proposed_action(
             project_id,
             next_tc,
@@ -462,31 +448,19 @@ def _advance_deliberate_project_scoped(
         )
         if not val_gate["valid"]:
             tool_selection_stats["rejected_proposals"] += 1
-            wm.record_epistemic_item(
+            record_coordinator_step_block(
                 project_id,
-                epistemic_category="verification_failure",
-                statement=f"Controller rejected invalid action proposal for '{tkey}': {val_gate['reason']}",
-                verification_status="blocked",
-                run_id=eff_run_id,
-                task_key=tkey,
-                qualifiers=val_gate,
+                eff_run_id=eff_run_id,
+                tkey=tkey,
+                error_class=val_gate["error_class"],
+                reason=val_gate["reason"],
+                action_origin=action_origin,
+                proposal_validity=False,
+                action_appropriateness=False,
+                steps_executed=steps_executed,
+                update_contract=True,
+                epistemic_qualifiers=val_gate,
             )
-            with db_transaction() as c:
-                c.execute(
-                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
-                    (jdump([val_gate["reason"]]), now_iso(), project_id, tkey),
-                )
-            steps_executed.append({
-                "task_key": tkey,
-                "status": "blocked",
-                "error_class": val_gate["error_class"],
-                "reason": val_gate["reason"],
-                "action_origin": action_origin,
-                "proposal_validity": False,
-                "action_appropriateness": False,
-                "execution_outcome": "not_executed",
-                "task_outcome": "blocked",
-            })
             break
 
         tool_selection_stats["valid_proposals"] += 1
@@ -505,30 +479,22 @@ def _advance_deliberate_project_scoped(
         previous_action_signatures[sig] = previous_action_signatures.get(sig, 0) + 1
         max_sig_attempts = int(next_tc.get("max_attempts") or next_tc.get("max_retries") or 3)
         if previous_action_signatures[sig] > max_sig_attempts:
-            with db_transaction() as c:
-                c.execute(
-                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
-                    (jdump([f"Repeated unproductive action signature '{sig}' exceeded {max_sig_attempts} attempts"]), now_iso(), project_id, tkey),
-                )
+            loop_reason = f"Repeated unproductive action signature '{sig}' exceeded {max_sig_attempts} attempts"
             repair_events.append({"action_signature": sig, "attempt_count": previous_action_signatures[sig], "error_class": "repeated_unproductive_action"})
-            context_manager.save_project_memory_state(
+            record_coordinator_step_block(
                 project_id,
-                run_id=eff_run_id,
-                current_cycle_phase="blocked",
-                escalation_step=7,
+                eff_run_id=eff_run_id,
+                tkey=tkey,
+                error_class="repeated_unproductive_action",
+                reason=loop_reason,
+                action_origin="controller_policy",
+                proposal_validity=True,
+                action_appropriateness=False,
+                steps_executed=steps_executed,
+                update_contract=True,
                 failed_approaches=repair_events,
                 next_action={"action": "halt_repeated_unproductive_action", "signature": sig},
             )
-            steps_executed.append({
-                "task_key": tkey,
-                "status": "blocked",
-                "error_class": "repeated_unproductive_action",
-                "action_origin": "controller_policy",
-                "proposal_validity": True,
-                "action_appropriateness": False,
-                "execution_outcome": "not_executed",
-                "task_outcome": "blocked",
-            })
             break
 
         verifier_id = str(next_tc.get("verifier_id") or "")
@@ -548,7 +514,7 @@ def _advance_deliberate_project_scoped(
             active_constraints=extract_constraints_from_ledger(ledger),
             domain_inputs=domain_inputs,
             use_live_worker=use_live_worker,
-            preferred_model=preferred_model,
+            preferred_model=effective_preferred_model,
             worker_poll_step=worker_poll_step,
             simulate_first_attempt_defect=simulate_first_attempt_defect,
             injected_first_attempt_candidate=injected_first_attempt_candidate,
@@ -557,35 +523,57 @@ def _advance_deliberate_project_scoped(
             repair_events=repair_events,
             tool_selection_stats=tool_selection_stats,
             worker_inference_fn=execute_native_worker_inference,
+            procedural_guidance=proc_guidance,
         )
         directive = dispatch_verified_contract_step(step_ctx)
-        if action_origin == "model_proposal" and steps_executed:
+        if action_origin == "model_proposal" and steps_executed and steps_executed[-1].get("task_key") == tkey:
             last_step = steps_executed[-1]
-            if last_step.get("task_key") == tkey:
-                app_eval = evaluate_next_action_appropriateness(
-                    {
-                        "domain": domain,
-                        "expected_contract_tools": [str(ec.get("selected_tool")) for ec in eligible_tcs],
-                    },
-                    {
-                        "selected_tool": val_gate["selected_tool"],
-                        "arguments": raw_val_args,
-                        "action_origin": "model_proposal",
-                        "execution_outcome": last_step.get("execution_outcome", "succeeded"),
-                        "task_outcome": last_step.get("task_outcome", last_step.get("status", "verified")),
-                    },
-                )
-                if isinstance(app_eval.get("action_appropriateness"), bool):
-                    last_step["action_appropriateness"] = app_eval["action_appropriateness"]
+            app_eval = evaluate_next_action_appropriateness(
+                {"domain": domain, "expected_contract_tools": [str(ec.get("selected_tool")) for ec in eligible_tcs]},
+                {
+                    "selected_tool": val_gate["selected_tool"],
+                    "arguments": raw_val_args,
+                    "action_origin": "model_proposal",
+                    "execution_outcome": last_step.get("execution_outcome", "succeeded"),
+                    "task_outcome": last_step.get("task_outcome", last_step.get("status", "verified")),
+                },
+            )
+            if isinstance(app_eval.get("action_appropriateness"), bool):
+                last_step["action_appropriateness"] = app_eval["action_appropriateness"]
         domain_inputs = step_ctx.domain_inputs
         if directive == "retry_cycle":
             continue
         if directive == "halt":
+            last_err_cls = str((steps_executed[-1].get("error_class") if steps_executed else "") or "")
+            replanned_ok, replan_attempts_used = maybe_apply_mid_project_replan(
+                project_id,
+                domain=domain,
+                eff_run_id=eff_run_id,
+                ledger=ledger,
+                domain_inputs=domain_inputs,
+                current_tcs_snapshot=wm.list_task_contracts(project_id),
+                enable_adaptive_planning=enable_adaptive_planning,
+                use_live_worker=use_live_worker,
+                replan_attempts_used=replan_attempts_used,
+                preferred_model=effective_preferred_model,
+                worker_poll_step=worker_poll_step,
+                worker_inference_fn=execute_native_worker_inference,
+                native_leases=native_leases,
+                procedural_guidance=proc_guidance,
+                adaptive_replan_events=adaptive_replan_events,
+                steps_executed=steps_executed,
+                decision_summaries=decision_summaries,
+                last_error_class=last_err_cls,
+            )
+            if replanned_ok:
+                domain, component_domains = resolve_project_domains(project_id, ledger=ledger)
+                continue
             break
 
     integ = wm.verify_project_task_integration(project_id)
     all_tcs = wm.list_task_contracts(project_id)
-    t2_summary_final = ((wm.get_task_contract(project_id, "t2_propose_and_verify_patch") or {}).get("output_summary") or {}) if domain == "repository_bugfix" else None
+    repo_patch_tcs = [tc for tc in all_tcs if str(tc.get("verifier_id") or "") == "verifier:protected_repo_bugfix_v1"]
+    t2_summary_final = ((repo_patch_tcs[-1].get("output_summary") or {}) if repo_patch_tcs else None)
 
     outcome = decide_deliberate_outcome(
         domain=domain,
@@ -596,35 +584,42 @@ def _advance_deliberate_project_scoped(
         t2_repo_summary=t2_summary_final,
         dispatch_stopped=wm.is_project_dispatch_stopped(project_id),
     )
-    final_phase = outcome["final_cycle_phase"]
-    verification_scope = outcome["verification_scope"]
-    establishes_protected_acceptance = outcome["establishes_protected_acceptance"]
-
+    eff_outcome = outcome if enable_procedure_learning else {**outcome, "should_record_learning": False}
     persist_deliberate_outcome_and_sync(
         project_id,
         eff_run_id=eff_run_id,
         domain=domain,
         revision_number=ledger.revision_number,
-        outcome=outcome,
+        outcome=eff_outcome,
         all_tcs=all_tcs,
         repair_events=repair_events,
         preferred_model=preferred_model,
         evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
+        input_revisions=domain_inputs.get("input_revisions") or {},
+        input_digests=domain_inputs.get("input_digests") or {},
     )
     finalize_tool_selection_stats(tool_selection_stats, steps_executed)
+    procedure_learning_telemetry = build_procedure_learning_telemetry(
+        proc_guidance,
+        enable_procedure_learning=enable_procedure_learning,
+        establishes_protected_acceptance=outcome["establishes_protected_acceptance"],
+    )
 
     return {
         "project_id": project_id,
         "run_id": eff_run_id,
         "domain": domain,
         "requirement_revision": ledger.revision_number,
-        "final_cycle_phase": final_phase,
-        "verification_scope": verification_scope,
-        "establishes_protected_acceptance": establishes_protected_acceptance,
+        "final_cycle_phase": outcome["final_cycle_phase"],
+        "verification_scope": outcome["verification_scope"],
+        "establishes_protected_acceptance": outcome["establishes_protected_acceptance"],
+        "open_obligations": outcome.get("open_obligations", []),
         "steps_executed": steps_executed,
         "native_worker_lease_ids": native_leases,
         "repair_events": repair_events,
+        "adaptive_replan_events": adaptive_replan_events,
         "reused_procedure_ids": reused_procedure_ids,
+        "procedure_learning_telemetry": procedure_learning_telemetry,
         "decision_summaries": decision_summaries,
         "tool_selection_stats": tool_selection_stats,
         "integration_check": integ,

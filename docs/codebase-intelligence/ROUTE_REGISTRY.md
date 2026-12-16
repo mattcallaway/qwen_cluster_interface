@@ -1,6 +1,6 @@
 # ROUTE & ENDPOINT SECURITY REGISTRY
 
-> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 **Verified Live FastAPI Parity:** `287` routes across `control_server` (`273`), `qc_gpu_worker` (`9`), and `legacy_vps_worker` (`3`) — reconciled 1-for-1 against live FastAPI `APIRoute` introspection.
 
@@ -50,7 +50,7 @@
 | `control_server` | `POST` | `/api/v1/artifacts/{artifact_id}/revoke` | `app.routes.deliverables.api_revoke_artifact` (`app/routes/deliverables.py:888`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 0 | 0 |
 | `control_server` | `GET` | `/api/v1/artifacts/{artifact_id}/sandboxed-preview` | `app.routes.deliverables.api_sandboxed_preview` (`app/routes/deliverables.py:856`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 0 |
 | `control_server` | `POST` | `/api/v1/artifacts/{artifact_id}/transfer` | `app.routes.deliverables.api_transfer_artifact` (`app/routes/deliverables.py:698`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 5 | 0 |
-| `control_server` | `POST` | `/api/v1/chat/deliberate` | `app.routes.chat.chat_deliberate_api` (`app/routes/chat.py:522`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 8 | 0 |
+| `control_server` | `POST` | `/api/v1/chat/deliberate` | `app.routes.chat.chat_deliberate_api` (`app/routes/chat.py:522`) | `authenticated_session` | `admin_session_user` | `verified_csrf_token` | 9 | 0 |
 | `control_server` | `GET` | `/api/v1/files` | `app.routes.files.api_list_files` (`app/routes/files.py:45`) | `authenticated_principal` | `any_authenticated_principal (admin session or active worker token)` | `not_applicable_safe_method` | 0 | 0 |
 | `control_server` | `POST` | `/api/v1/files/ask` | `app.routes.files.api_ask_over_files` (`app/routes/files.py:182`) | `authenticated_principal` | `any_authenticated_principal (admin session or active worker token)` | `required_for_cookie_exempt_for_bearer (X-CSRF-Token)` | 1 | 0 |
 | `control_server` | `POST` | `/api/v1/files/compare` | `app.routes.files.api_compare_files` (`app/routes/files.py:167`) | `authenticated_principal` | `any_authenticated_principal (admin session or active worker token)` | `required_for_cookie_exempt_for_bearer (X-CSRF-Token)` | 1 | 0 |
@@ -227,7 +227,7 @@
 | `control_server` | `GET` | `/observatory` | `app.routes.observatory.observatory_page` (`app/routes/observatory.py:84`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 3 | 1 |
 | `control_server` | `GET` | `/projects` | `app.routes.projects.projects_index` (`app/routes/projects.py:64`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 1 | 1 |
 | `control_server` | `POST` | `/projects/create` | `app.routes.projects.project_create` (`app/routes/projects.py:194`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 2 | 1 |
-| `control_server` | `GET` | `/projects/orchestrate/new` | `app.routes.orchestration.new_orchestrated_project_page` (`app/routes/orchestration.py:499`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 6 | 0 |
+| `control_server` | `GET` | `/projects/orchestrate/new` | `app.routes.orchestration.new_orchestrated_project_page` (`app/routes/orchestration.py:499`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 7 | 0 |
 | `control_server` | `GET` | `/projects/{project_id}` | `app.routes.projects.project_detail` (`app/routes/projects.py:78`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 10 | 0 |
 | `control_server` | `GET` | `/projects/{project_id}/context-packet` | `app.routes.projects.project_context_packet_inspect` (`app/routes/projects.py:858`) | `authenticated_session` | `admin_session_user` | `not_applicable_safe_method` | 2 | 1 |
 | `control_server` | `POST` | `/projects/{project_id}/deliverables/create` | `app.routes.projects.deliverable_create` (`app/routes/projects.py:435`) | `authenticated_session` | `admin_session_user` | `verified_form_or_header_csrf` | 1 | 1 |

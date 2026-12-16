@@ -15,6 +15,7 @@ from app.services.orchestration import (
 from app.services.orchestration.common import jdump, now_iso
 from app.services.orchestration.execution_handlers import (
     ExecutionStepContext,
+    find_upstream_contract_by_verifier,
     persist_domain_input_blocker,
 )
 from app.services.orchestration.procedure_learning import (
@@ -276,10 +277,16 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         pub_failure_excerpt = pub_run_before.get("output_excerpt") or ""
         constraint_texts = [c.text for c in ctx.ledger.get_items_by_category(intake_mod.RequirementKind.CONSTRAINT)]
         obj_texts = [o.text for o in ctx.ledger.get_items_by_category(intake_mod.RequirementKind.OBJECTIVE)]
-        prior_procs = query_verified_procedures("repository_bugfix")
+        pg_repo = ctx.procedural_guidance if isinstance(ctx.procedural_guidance, dict) else {}
+        prior_procs = (
+            list(pg_repo.get("eligible_procedures") or [])
+            if pg_repo.get("enabled") is not None
+            else query_verified_procedures("repository_bugfix")
+        )
 
         patch_res: Optional[Dict[str, Any]] = None
         lease_used: Optional[str] = None
+        accepted_patch_model: Optional[str] = None
         producing_actor = "authenticated_worker_model"
         prompts_sent: List[Dict[str, Any]] = []
 
@@ -312,12 +319,22 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                 else:
                     if attempt == 1:
                         compact_fail = compact_test_failure_excerpt(pub_failure_excerpt)
+                        inst_patch = (
+                            f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
+                            "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
+                            "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
+                        )
+                        avoid_repo = list(pg_repo.get("avoidance_checks") or [])
+                        if pg_repo.get("enabled") and avoid_repo:
+                            inst_patch += f"\nPRIOR VERIFICATION GUARD: Avoid repeating prior failed checks: {', '.join(avoid_repo)}."
+                            pg_repo.setdefault("applied_events", []).append({
+                                "hook": "attempt1_failure_avoidance_guard",
+                                "task_key": ctx.tkey,
+                                "source_ids": list(pg_repo.get("avoidance_source_ids") or []),
+                                "avoidance_checks": avoid_repo,
+                            })
                         prompt_patch = context_manager.build_inference_prompt(
-                            instruction=(
-                                f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
-                                "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
-                                "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
-                            ),
+                            instruction=inst_patch,
                             inputs={
                                 "target_file_source": target_source,
                                 "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE:\n{compact_fail}",
@@ -347,6 +364,17 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                     })
                     attempt_model = ctx.preferred_model
                     adaptive_base_tokens = min(900, max(360, int(len(target_source) // 3) + 180))
+                    if attempt == 1 and pg_repo.get("enabled") and pg_repo.get("has_truncation_failures"):
+                        boosted_toks = min(1200, adaptive_base_tokens + 180)
+                        if boosted_toks > adaptive_base_tokens:
+                            pg_repo.setdefault("applied_events", []).append({
+                                "hook": "token_budget_pre_escalation",
+                                "task_key": ctx.tkey,
+                                "source_ids": list(pg_repo.get("truncation_source_ids") or []),
+                                "before_max_tokens": adaptive_base_tokens,
+                                "after_max_tokens": boosted_toks,
+                            })
+                            adaptive_base_tokens = boosted_toks
                     attempt_tokens = adaptive_base_tokens
                     if attempt > 1:
                         if ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation":
@@ -422,6 +450,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
             if patch_res.get("status") in ("held_protected_backend_required", "held_containment_backend_required", "not_evaluated"):
                 break
             if patch_res.get("accepted"):
+                if producing_actor == "authenticated_worker_model" and lease_used:
+                    accepted_patch_model = str(inf_patch.get("model") or attempt_model or "").strip() or None
                 break
 
             f_cls = "truncation" if inf_patch.get("truncated") else "test_assertion_failure"
@@ -436,6 +466,11 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                 "failure_origin": failure_origin_label,
                 "lease_id": lease_used,
                 "task_id": inf_patch.get("task_id"),
+                "attempted_model": (
+                    str(inf_patch.get("model") or "").strip() or None
+                    if failure_origin_label != "injected_test_fixture"
+                    else None
+                ),
             })
             wm.record_epistemic_item(
                 ctx.project_id,
@@ -457,7 +492,9 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                     procedure_summary=f"Exhausted {max_patch_attempts} patch attempts on '{target_file}'.",
                     failure_pattern=f"{last_rep.get('failure_category')}: {','.join(last_rep.get('failed_check_names') or [])}",
                     project_id=ctx.project_id,
-                    model_id=ctx.preferred_model,
+                    model_id=last_rep.get("attempted_model") if lease_used else None,
+                    requested_model_id=ctx.preferred_model,
+                    producing_actor_kind="authenticated_worker_model" if (lease_used and last_rep.get("attempted_model")) else "deterministic_tool",
                     evidence_run_id=ctx.run_id,
                 )
             blocker_msg = (
@@ -523,6 +560,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                     "unrelated_file_hashes": patch_res.get("unrelated_file_hashes") or {},
                     "prompts_sent": prompts_sent,
                     "producing_actor": producing_actor,
+                    "producing_model": accepted_patch_model,
+                    "requested_model": ctx.preferred_model,
                     "lease_id": lease_used,
                     "decision_summary": ctx.op_summary,
                 },
@@ -545,9 +584,13 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         })
         return "continue"
 
-    # `verifier:repo_change_summary_v1`
-    t1_tc = wm.get_task_contract(ctx.project_id, "t1_inspect_and_reproduce")
-    t2_tc = wm.get_task_contract(ctx.project_id, "t2_propose_and_verify_patch")
+    # `verifier:repo_change_summary_v1` — resolve upstream contracts by DAG ancestry + verifier_id (DELIB-015 / C1)
+    t1_tc = find_upstream_contract_by_verifier(
+        ctx.project_id, ctx.next_tc, "verifier:repo_inspection_and_reproduction_v1"
+    )
+    t2_tc = find_upstream_contract_by_verifier(
+        ctx.project_id, ctx.next_tc, "verifier:protected_repo_bugfix_v1"
+    )
     t1_out = (t1_tc or {}).get("output_summary") or {}
     t2_out = (t2_tc or {}).get("output_summary") or {}
     target_file = str(t2_out.get("target_file") or ctx.active_constraints.get("target_file") or "unknown_target.py")

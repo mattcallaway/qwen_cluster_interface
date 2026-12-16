@@ -14,7 +14,11 @@ from app.services.orchestration import (
 from app.services.orchestration.common import jdump, now_iso
 from app.services.orchestration.completion_policy import evaluate_recommendation_memo_grounding
 from app.services.orchestration.evidence_context import load_active_domain_inputs
-from app.services.orchestration.execution_handlers import ExecutionStepContext
+from app.services.orchestration.execution_handlers import (
+    ExecutionStepContext,
+    find_ancestor_chain_keys_by_verifiers,
+    find_upstream_contract_by_verifier,
+)
 from app.services.orchestration.procedure_learning import record_procedure_outcome
 from app.services.orchestration.repair_policy import (
     build_sanitized_repair_feedback,
@@ -45,6 +49,57 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
             qualifiers={"decision_summary": ctx.op_summary, "producing_actor": "deterministic_tool"},
         )
 
+        if len(quote_res.get("resolved_quotes") or {}) == 0:
+            blocker_detail = (
+                f"NO_ELIGIBLE_QUOTES: 0 active supplier quotes eligible as of {eff_as_of_date} "
+                f"(future_excluded={len(quote_res.get('future_revisions_excluded') or [])}, "
+                f"invalid_dates={len(quote_res.get('invalid_date_records') or [])})."
+            )
+            wm.execute_checkpointed_work_boundary(
+                ctx.project_id,
+                ctx.tkey,
+                lambda _pkt: {
+                    "epistemic_category": "verification_failure",
+                    "verification_status": "blocked",
+                    "statement": blocker_detail,
+                    "publish_artifact": {
+                        "filename": ctx.next_tc["expected_output"],
+                        "content_bytes": quote_bytes,
+                    },
+                    "output_summary": {
+                        "active_suppliers": 0,
+                        "effective_as_of_date": eff_as_of_date,
+                        "blocker": blocker_detail,
+                        "decision_summary": ctx.op_summary,
+                    },
+                    "next_action": "supply_chronologically_eligible_quotes",
+                },
+            )
+            with db_transaction() as c:
+                c.execute(
+                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                    (jdump([blocker_detail]), now_iso(), ctx.project_id, ctx.tkey),
+                )
+            context_manager.save_project_memory_state(
+                ctx.project_id,
+                run_id=ctx.run_id,
+                current_cycle_phase="blocked",
+                escalation_step=7,
+                next_action={"action": "supply_chronologically_eligible_quotes", "blocker": blocker_detail},
+            )
+            ctx.steps_executed.append({
+                "task_key": ctx.tkey,
+                "status": "blocked",
+                "blocker": blocker_detail,
+                "selected_tool": ctx.val_gate["selected_tool"],
+                "action_origin": ctx.action_origin,
+                "proposal_validity": True,
+                "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+                "execution_outcome": "succeeded",
+                "task_outcome": "blocked",
+            })
+            return "halt"
+
         res1 = wm.execute_checkpointed_work_boundary(
             ctx.project_id,
             ctx.tkey,
@@ -62,6 +117,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 "output_summary": {
                     "active_suppliers": len(quote_res["resolved_quotes"]),
                     "superseded_or_withdrawn_count": len(quote_res["superseded_revisions"]),
+                    "effective_as_of_date": eff_as_of_date,
+                    "as_of_date_digest": ctx.domain_inputs["input_digests"].get("effective_as_of_date", ""),
                     "quotes_input_revision": ctx.domain_inputs["input_revisions"].get("raw_quotes", 1),
                     "quotes_input_digest": ctx.domain_inputs["input_digests"].get("raw_quotes", ""),
                     "decision_summary": ctx.op_summary,
@@ -167,6 +224,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     "total_cost": rec_cost,
                     "delivery_days": rec_opt["delivery_days"],
                     "feasible_count": cmp_res["feasible_count"],
+                    "effective_as_of_date": eff_as_of_date,
+                    "as_of_date_digest": ctx.domain_inputs["input_digests"].get("effective_as_of_date", ""),
                     "quotes_input_revision": ctx.domain_inputs["input_revisions"].get("raw_quotes", 1),
                     "quotes_input_digest": ctx.domain_inputs["input_digests"].get("raw_quotes", ""),
                     "comparison_snapshot": cmp_res,
@@ -198,16 +257,33 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
     quotes = fresh_inputs["quotes"]
     eff_as_of_date = fresh_inputs["effective_as_of_date"]
 
-    t2_tc = wm.get_task_contract(ctx.project_id, "t2_evaluate_constraints")
+    t2_tc = find_upstream_contract_by_verifier(
+        ctx.project_id, ctx.next_tc, "verifier:option_constraint_comparison_v1"
+    )
     t2_out = (t2_tc or {}).get("output_summary") or {}
     active_q_dig = fresh_inputs["input_digests"].get("raw_quotes", "")
     t2_q_dig = str(t2_out.get("quotes_input_digest") or "")
-    if active_q_dig and t2_q_dig and active_q_dig != t2_q_dig:
-        with db_transaction() as c:
-            c.execute(
-                "UPDATE project_task_contracts SET status = 'stale', stale_reason = 'Quotes snapshot changed before memo publication', updated_at = ? WHERE project_id = ? AND task_key IN ('t1_reconcile_quotes', 't2_evaluate_constraints', 't3_synthesize_recommendation')",
-                (now_iso(), ctx.project_id),
-            )
+    active_date_dig = fresh_inputs["input_digests"].get("effective_as_of_date", "")
+    t2_date_dig = str(t2_out.get("as_of_date_digest") or "")
+    if (active_q_dig and t2_q_dig and active_q_dig != t2_q_dig) or (
+        active_date_dig and t2_date_dig and active_date_dig != t2_date_dig
+    ):
+        chain_keys = find_ancestor_chain_keys_by_verifiers(
+            ctx.project_id,
+            ctx.next_tc,
+            (
+                "verifier:quote_reconciliation_v1",
+                "verifier:option_constraint_comparison_v1",
+                "verifier:grounded_recommendation_memo_v1",
+            ),
+        )
+        if chain_keys:
+            placeholders = ",".join("?" for _ in chain_keys)
+            with db_transaction() as c:
+                c.execute(
+                    f"UPDATE project_task_contracts SET status = 'stale', stale_reason = 'Quotes snapshot changed before memo publication', updated_at = ? WHERE project_id = ? AND task_key IN ({placeholders})",
+                    [now_iso(), ctx.project_id, *chain_keys],
+                )
         return "retry_cycle"
 
     expected_sup = str(t2_out.get("recommended_supplier") or "")
@@ -220,6 +296,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
         isinstance(cached_cmp, dict)
         and int(t2_out.get("bound_requirement_revision") or 0) == int(ctx.ledger.revision_number)
         and (not active_q_dig or active_q_dig == t2_q_dig)
+        and (not active_date_dig or not t2_date_dig or active_date_dig == t2_date_dig)
     ):
         cmp_res = cached_cmp
     else:
@@ -240,12 +317,16 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
         for opt in cmp_res.get("evaluated_options", [])
         if opt.get("option_id") is not None and opt.get("total_cost") is not None
     }
+    raw_max_budget = (ctx.active_constraints or {}).get("max_budget")
+    if raw_max_budget is None:
+        raw_max_budget = (cmp_res.get("constraints_applied") or {}).get("max_budget")
     authoritative_comparison = {
         "expected_supplier": expected_sup,
         "expected_total_cost": expected_cost,
         "expected_revision": expected_rev,
         "disqualified_ids": disqualified_ids,
         "all_option_costs": all_option_costs,
+        "max_budget": str(raw_max_budget) if raw_max_budget is not None else None,
     }
 
     def _check_memo_text(memo_text: str) -> List[Dict[str, Any]]:
@@ -253,6 +334,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
 
     ai_memo = ""
     lease_used: Optional[str] = None
+    accepted_worker_model: Optional[str] = None
     producing_actor = "deterministic_tool"
 
     if ctx.use_live_worker:
@@ -283,8 +365,22 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     inputs={"evaluated_option_count": len(cmp_res.get("evaluated_options") or [])},
                 )
             elif attempt == 1:
+                inst_attempt_1 = base_instruction
+                pg = ctx.procedural_guidance if isinstance(ctx.procedural_guidance, dict) else {}
+                avoid_chks = list(pg.get("avoidance_checks") or [])
+                if pg.get("enabled") and avoid_chks:
+                    inst_attempt_1 = (
+                        f"{base_instruction}\n"
+                        f"PRIOR VERIFICATION GUARD: Ensure exact grounding to avoid prior failed checks: {', '.join(avoid_chks)}."
+                    )
+                    pg.setdefault("applied_events", []).append({
+                        "hook": "attempt1_failure_avoidance_guard",
+                        "task_key": ctx.tkey,
+                        "source_ids": list(pg.get("avoidance_source_ids") or []),
+                        "avoidance_checks": avoid_chks,
+                    })
                 prompt_attempt = context_manager.build_inference_prompt(
-                    instruction=base_instruction,
+                    instruction=inst_attempt_1,
                     inputs=evidence_inputs,
                 )
             else:
@@ -298,9 +394,19 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                     inputs=evidence_inputs,
                 )
 
-            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (DELIB-012 & DELIB-014)
+            # Escalate token budget and upgrade 1.5b -> 3b on repair attempt 2 (or Attempt 1 when prior truncation learned, DELIB-020 / L3)
             attempt_model = ctx.preferred_model
             attempt_tokens = 96 if (attempt == 1 and ctx.simulate_first_attempt_defect) else 160
+            pg_tok = ctx.procedural_guidance if isinstance(ctx.procedural_guidance, dict) else {}
+            if attempt == 1 and not ctx.simulate_first_attempt_defect and pg_tok.get("enabled") and pg_tok.get("has_truncation_failures"):
+                attempt_tokens = 320
+                pg_tok.setdefault("applied_events", []).append({
+                    "hook": "token_budget_pre_escalation",
+                    "task_key": ctx.tkey,
+                    "source_ids": list(pg_tok.get("truncation_source_ids") or []),
+                    "before_max_tokens": 160,
+                    "after_max_tokens": 320,
+                })
             if attempt > 1:
                 attempt_tokens = 360 if (ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation") else 240
                 if attempt_model and "1.5b" in attempt_model:
@@ -331,6 +437,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 chk_list = [*chk_list, {"name": "not_truncated", "passed": False, "detail": str(inf_out.get("truncation_reason") or "truncated")}]
             if all(c["passed"] for c in chk_list):
                 ai_memo = cand_memo
+                accepted_worker_model = str(inf_out.get("model") or attempt_model or "").strip() or None
                 break
 
             f_cls = "truncation" if inf_out.get("truncated") else "missing_or_contradicted_evidence"
@@ -344,6 +451,7 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 "failure_origin": "simulated_fixture" if (attempt == 1 and ctx.simulate_first_attempt_defect) else "natural_model_failure",
                 "lease_id": lease_used,
                 "task_id": inf_out.get("task_id"),
+                "attempted_model": str(inf_out.get("model") or attempt_model or "").strip() or None,
             })
             wm.record_epistemic_item(
                 ctx.project_id,
@@ -355,18 +463,48 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
                 qualifiers={"repair_plan": r_plan, "lease_id": lease_used},
             )
 
-        if not ai_memo and ctx.repair_events:
-            last_rep_s = ctx.repair_events[-1]
-            record_procedure_outcome(
-                task_category="supplier_option_evaluation",
-                procedure_key=f"supplier_option_evaluation:failed:rev{ctx.ledger.revision_number}",
-                outcome_status="failed",
-                procedure_summary="Exhausted live supplier memo synthesis attempts.",
-                failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
-                project_id=ctx.project_id,
-                model_id=ctx.preferred_model,
-                evidence_run_id=ctx.run_id,
+        if not ai_memo:
+            if ctx.repair_events:
+                last_rep_s = ctx.repair_events[-1]
+                record_procedure_outcome(
+                    task_category="supplier_option_evaluation",
+                    procedure_key=f"supplier_option_evaluation:failed:rev{ctx.ledger.revision_number}",
+                    outcome_status="failed",
+                    procedure_summary="Exhausted live supplier memo synthesis attempts.",
+                    failure_pattern=f"{last_rep_s.get('failure_category')}: {','.join(last_rep_s.get('failed_check_names') or [])}",
+                    project_id=ctx.project_id,
+                    model_id=last_rep_s.get("attempted_model") if lease_used else None,
+                    requested_model_id=ctx.preferred_model,
+                    producing_actor_kind="authenticated_worker_model" if (lease_used and last_rep_s.get("attempted_model")) else "deterministic_tool",
+                    evidence_run_id=ctx.run_id,
+                )
+            blocker_msg = "Supplier recommendation memo failed grounding verification or worker unavailable"
+            with db_transaction() as c:
+                c.execute(
+                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                    (json.dumps([blocker_msg]), now_iso(), ctx.project_id, ctx.tkey),
+                )
+            context_manager.save_project_memory_state(
+                ctx.project_id,
+                run_id=ctx.run_id,
+                current_cycle_phase="blocked",
+                escalation_step=7,
+                failed_approaches=ctx.repair_events,
+                next_action={"action": "memo_verification_blocked", "task_key": ctx.tkey, "reason": blocker_msg},
             )
+            ctx.steps_executed.append({
+                "task_key": ctx.tkey,
+                "status": "blocked",
+                "lease_id": lease_used,
+                "producing_actor": producing_actor,
+                "selected_tool": ctx.val_gate["selected_tool"],
+                "action_origin": ctx.action_origin,
+                "proposal_validity": True,
+                "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+                "execution_outcome": "failed",
+                "task_outcome": "blocked",
+            })
+            return "halt"
 
     if not ai_memo and not ctx.use_live_worker:
         ai_memo = (
@@ -378,7 +516,8 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
         f"# Supplier Selection Recommendation (Requirement Revision {ctx.ledger.revision_number})\n\n"
         f"## Recommended Option\n"
         f"- **Recommended Supplier**: `{expected_sup}` (Revision {expected_rev})\n"
-        f"- **Verified Total Cost**: **${expected_cost}**\n\n"
+        f"- **Verified Total Cost**: **${expected_cost}**\n"
+        f"- **Effective As-Of Date**: `{eff_as_of_date}`\n\n"
         f"## Synthesis Memo ({producing_actor})\n"
         f"{ai_memo}\n"
     )
@@ -402,7 +541,10 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
             "output_summary": {
                 "recommended_supplier": expected_sup,
                 "total_cost": expected_cost,
+                "effective_as_of_date": eff_as_of_date,
                 "producing_actor": producing_actor,
+                "producing_model": accepted_worker_model,
+                "requested_model": ctx.preferred_model,
                 "lease_id": lease_used,
                 "decision_summary": ctx.op_summary,
             },

@@ -643,6 +643,22 @@ async def chat_deliberate_api(request: Request):
         working_memory as wm,
     )
 
+    has_explicit_as_of = (
+        (isinstance(intake_override, dict) and "as_of_date" in intake_override and intake_override.get("as_of_date") is not None)
+        or ("as_of_date" in body and body.get("as_of_date") is not None)
+    )
+    validated_as_of_date: Optional[str] = None
+    if has_explicit_as_of:
+        raw_as_of = (
+            intake_override.get("as_of_date")
+            if (isinstance(intake_override, dict) and intake_override.get("as_of_date") is not None)
+            else body.get("as_of_date")
+        )
+        try:
+            validated_as_of_date = deliberate_loop.validate_iso_as_of_date(raw_as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     if action == "park" and project_id:
         try:
             park_res = await run_in_threadpool(
@@ -717,6 +733,7 @@ async def chat_deliberate_api(request: Request):
                 quotes_data=body.get("quotes"),
                 workspace_path=validated_ws,
                 holdout_test_dir=validated_holdout,
+                as_of_date=validated_as_of_date,
             )
         return {
             "ok": True,
@@ -759,6 +776,7 @@ async def chat_deliberate_api(request: Request):
                 quotes_data=body.get("quotes"),
                 workspace_path=validated_ws,
                 holdout_test_dir=validated_holdout,
+                as_of_date=validated_as_of_date,
             )
         return {
             "ok": True,
@@ -780,6 +798,7 @@ async def chat_deliberate_api(request: Request):
             quotes_data=body.get("quotes"),
             workspace_path=validated_ws,
             holdout_test_dir=validated_holdout,
+            as_of_date=validated_as_of_date,
         )
         return {
             "ok": True,
@@ -859,13 +878,14 @@ async def chat_deliberate_api(request: Request):
                 contradictions=conflict_info["conflicts"],
                 next_action={"action": "await_clarification" if phase == "clarify" else "execute_plan"},
             )
-            if quotes_from_intake or workspace_from_intake or holdout_from_intake:
+            if quotes_from_intake or workspace_from_intake or holdout_from_intake or validated_as_of_date is not None:
                 deliberate_loop.record_project_domain_inputs(
                     pid_new,
                     run_id=run_id,
                     quotes_data=quotes_from_intake,
                     workspace_path=workspace_from_intake,
                     holdout_test_dir=holdout_from_intake,
+                    as_of_date=validated_as_of_date,
                 )
             if phase != "clarify":
                 deliberate_loop.ensure_deliberate_task_contracts(
@@ -888,6 +908,7 @@ async def chat_deliberate_api(request: Request):
             quotes_data=quotes_from_intake,
             workspace_path=workspace_from_intake,
             holdout_test_dir=holdout_from_intake,
+            as_of_date=validated_as_of_date,
         )
 
     proj_status = await run_in_threadpool(deliberate_loop.build_coherent_user_status, project_id)

@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `ca48858afffa` (`refactor/deliberation-engine-2026-12-14`) · Generated `2026-12-15T09:51:43.115886+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.
@@ -9,7 +9,7 @@
 
 | Primitive Category | Count | Primary Contention / Lifecycle Risk |
 |---|---:|---|
-| `db_immediate_txn` | **218** | Query details via `query_index concurrency --kind db_immediate_txn` |
+| `db_immediate_txn` | **222** | Query details via `query_index concurrency --kind db_immediate_txn` |
 | `asyncio_task` | **79** | Query details via `query_index concurrency --kind asyncio_task` |
 | `thread_lock` | **37** | Query details via `query_index concurrency --kind thread_lock` |
 | `subprocess_job` | **24** | Query details via `query_index concurrency --kind subprocess_job` |
@@ -23,7 +23,7 @@
 |---|---|---:|---|
 | `app/services/orchestration/engine.py` | `orchestration` | **30** | `thread_lock,background_thread,db_immediate_txn,asyncio_task` |
 | `app/services/orchestration/work_mode.py` | `work_mode` | **23** | `thread_lock,db_immediate_txn,subprocess_job` |
-| `app/services/orchestration/working_memory.py` | `orchestration` | **21** | `thread_lock,db_immediate_txn` |
+| `app/services/orchestration/working_memory.py` | `orchestration` | **22** | `thread_lock,db_immediate_txn` |
 | `app/routes/chat.py` | `inference_routing` | **15** | `asyncio_task` |
 | `app/services/knowledge_store.py` | `knowledge_memory` | **13** | `db_immediate_txn` |
 | `app/services/infrastructure.py` | `machines_infrastructure` | **13** | `db_immediate_txn` |

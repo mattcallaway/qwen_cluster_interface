@@ -82,8 +82,16 @@ def resolve_quote_revisions(quotes: List[Dict[str, Any]], as_of_date: Optional[s
     """Resolve conflicting or superseded supplier quote revisions deterministically.
 
     Selects the latest valid revision per supplier/option based on explicit `revision` number
-    or `effective_date` / `timestamp`, and flags expired quotes or conflicting same-revision entries.
+    or `effective_date` / `timestamp`, enforces the accepted ISO-8601 chronological date grammar
+    (`YYYY-MM-DD` or ISO-8601 timestamp normalized to UTC `YYYY-MM-DD`), excludes future-dated or
+    chronologically invalid quote records, and flags expired quotes or conflicting same-revision entries.
     """
+    from app.services.orchestration.evidence_context import parse_chronological_evidence_date
+
+    norm_as_of: Optional[str] = None
+    if as_of_date is not None and str(as_of_date).strip() != "":
+        norm_as_of = parse_chronological_evidence_date(as_of_date, field_name="as_of_date")
+
     by_supplier: Dict[str, List[Dict[str, Any]]] = {}
     for q in quotes:
         if not isinstance(q, dict):
@@ -95,18 +103,86 @@ def resolve_quote_revisions(quotes: List[Dict[str, Any]], as_of_date: Optional[s
 
     resolved: Dict[str, Dict[str, Any]] = {}
     superseded_log: List[Dict[str, Any]] = []
+    future_excluded: List[Dict[str, Any]] = []
+    invalid_date_records: List[Dict[str, Any]] = []
     contradictions: List[Dict[str, Any]] = []
 
     for sup_id, items in sorted(by_supplier.items()):
         # Filter out explicitly withdrawn/cancelled quotes
-        active_items = [it for it in items if str(it.get("status", "active")).lower() not in ("withdrawn", "cancelled", "void")]
+        non_withdrawn = [it for it in items if str(it.get("status", "active")).lower() not in ("withdrawn", "cancelled", "void")]
+        if not non_withdrawn:
+            continue
+
+        # Validate date grammar & filter future-dated quote revisions (`effective_date > as_of_date`) (DELIB-018 / DELIB-023)
+        active_items: List[Dict[str, Any]] = []
+        for it in non_withdrawn:
+            it_copy = dict(it)
+            rev_num = it_copy.get("revision", 1)
+            ctx_lbl = f"supplier='{sup_id}' revision={rev_num}"
+            norm_eff: Optional[str] = None
+            raw_eff_field: Optional[str] = None
+            for df in ("effective_date", "date"):
+                if df in it_copy and it_copy[df] is not None and str(it_copy[df]).strip() != "":
+                    raw_eff_field = df
+                    break
+            if raw_eff_field is not None:
+                try:
+                    norm_eff = parse_chronological_evidence_date(
+                        it_copy[raw_eff_field],
+                        field_name=raw_eff_field,
+                        context_label=ctx_lbl,
+                    )
+                    it_copy["normalized_effective_date"] = norm_eff
+                except ValueError as exc:
+                    invalid_entry = {
+                        "supplier_id": sup_id,
+                        "revision": rev_num,
+                        "field": raw_eff_field,
+                        "raw_value": it_copy[raw_eff_field],
+                        "reason": str(exc),
+                    }
+                    invalid_date_records.append(invalid_entry)
+                    contradictions.append({"supplier_id": sup_id, "reason": f"invalid_chronological_date:{exc}"})
+                    continue
+
+            norm_valid_until: Optional[str] = None
+            if "valid_until" in it_copy and it_copy["valid_until"] is not None and str(it_copy["valid_until"]).strip() != "":
+                try:
+                    norm_valid_until = parse_chronological_evidence_date(
+                        it_copy["valid_until"],
+                        field_name="valid_until",
+                        context_label=ctx_lbl,
+                    )
+                    it_copy["normalized_valid_until"] = norm_valid_until
+                except ValueError as exc:
+                    invalid_entry = {
+                        "supplier_id": sup_id,
+                        "revision": rev_num,
+                        "field": "valid_until",
+                        "raw_value": it_copy["valid_until"],
+                        "reason": str(exc),
+                    }
+                    invalid_date_records.append(invalid_entry)
+                    contradictions.append({"supplier_id": sup_id, "reason": f"invalid_chronological_date:{exc}"})
+                    continue
+
+            if norm_as_of and norm_eff and norm_eff > norm_as_of:
+                future_excluded.append({
+                    "supplier_id": sup_id,
+                    "revision": rev_num,
+                    "raw_effective_date": it_copy.get(raw_eff_field or "effective_date"),
+                    "effective_date": norm_eff,
+                    "as_of_date": norm_as_of,
+                })
+                continue
+            active_items.append(it_copy)
         if not active_items:
             continue
 
-        # Sort by (revision_number, date_str)
+        # Sort by (revision_number, normalized_date_str)
         def _sort_key(it: Dict[str, Any]) -> Tuple[int, str]:
             rev = int(it.get("revision") or it.get("version") or 1)
-            dt = str(it.get("effective_date") or it.get("date") or it.get("updated_at") or "")
+            dt = str(it.get("normalized_effective_date") or it.get("effective_date") or it.get("date") or it.get("updated_at") or "")
             return (rev, dt)
 
         sorted_items = sorted(active_items, key=_sort_key)
@@ -115,28 +191,30 @@ def resolve_quote_revisions(quotes: List[Dict[str, Any]], as_of_date: Optional[s
         # Check if two quotes have the exact same highest revision/date but different prices/terms
         if len(sorted_items) >= 2:
             prev = sorted_items[-2]
-            if _sort_key(prev) == _sort_key(latest) and prev != latest:
+            prev_cmp = {k: v for k, v in prev.items() if k not in ("normalized_effective_date", "normalized_valid_until")}
+            latest_cmp = {k: v for k, v in latest.items() if k not in ("normalized_effective_date", "normalized_valid_until")}
+            if _sort_key(prev) == _sort_key(latest) and prev_cmp != latest_cmp:
                 contradictions.append({
                     "supplier_id": sup_id,
                     "reason": "unresolved_same_revision_conflict",
-                    "quote_a": prev,
-                    "quote_b": latest,
+                    "quote_a": prev_cmp,
+                    "quote_b": latest_cmp,
                 })
             for old_q in sorted_items[:-1]:
                 superseded_log.append({
                     "supplier_id": sup_id,
                     "superseded_revision": old_q.get("revision", 1),
-                    "superseded_date": old_q.get("effective_date") or old_q.get("date"),
+                    "superseded_date": old_q.get("normalized_effective_date") or old_q.get("effective_date") or old_q.get("date"),
                     "active_revision": latest.get("revision", 1),
                 })
 
-        # Check quote expiration if `as_of_date` and `valid_until` are present
-        if as_of_date and latest.get("valid_until"):
-            if str(latest["valid_until"]) < str(as_of_date):
+        # Check quote expiration if `norm_as_of` and `normalized_valid_until` are present
+        if norm_as_of and latest.get("normalized_valid_until"):
+            if str(latest["normalized_valid_until"]) < norm_as_of:
                 latest["expired"] = True
                 contradictions.append({
                     "supplier_id": sup_id,
-                    "reason": f"quote expired on {latest['valid_until']} (as_of={as_of_date})",
+                    "reason": f"quote expired on {latest['valid_until']} (as_of={norm_as_of})",
                 })
             else:
                 latest["expired"] = False
@@ -145,8 +223,11 @@ def resolve_quote_revisions(quotes: List[Dict[str, Any]], as_of_date: Optional[s
 
     return {
         "schema": "qc.quote_resolution.v1",
+        "effective_as_of_date": norm_as_of,
         "resolved_quotes": resolved,
         "superseded_revisions": superseded_log,
+        "future_revisions_excluded": future_excluded,
+        "invalid_date_records": invalid_date_records,
         "contradictions": contradictions,
     }
 
@@ -305,7 +386,10 @@ def compare_options_against_constraints(
             "ranking_preference": sort_mode,
         },
         "quote_resolution": {
+            "effective_as_of_date": resolution["effective_as_of_date"],
             "superseded_revisions": resolution["superseded_revisions"],
+            "future_revisions_excluded": resolution["future_revisions_excluded"],
+            "invalid_date_records": resolution["invalid_date_records"],
             "contradictions": resolution["contradictions"],
         },
         "evaluated_options": evaluated,
@@ -1564,10 +1648,16 @@ class ToolCatalogue:
 
         if tool_id == "search_and_retrieve_sources":
             from app.services.orchestration import working_memory as wm
+            from app.services.orchestration.evidence_context import parse_chronological_evidence_date
+
             queries = [str(q) for q in (arguments.get("queries") or []) if str(q).strip()]
             project_id = str(arguments.get("project_id") or "").strip()
             as_of_date = str(arguments.get("as_of_date") or "").strip()
-            as_of_cutoff = as_of_date[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", as_of_date) else ""
+            as_of_cutoff = (
+                parse_chronological_evidence_date(as_of_date, field_name="as_of_date")
+                if as_of_date
+                else ""
+            )
             seen_ids: set[str] = set()
             sources: List[Dict[str, Any]] = []
             claims: List[Dict[str, Any]] = []
@@ -1613,7 +1703,17 @@ class ToolCatalogue:
                             or quals.get("as_of_date")
                             or ""
                         ).strip()
-                        item_date = item_date_raw[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", item_date_raw) else ""
+                        item_date = ""
+                        item_date_invalid_err = ""
+                        if item_date_raw:
+                            try:
+                                item_date = parse_chronological_evidence_date(
+                                    item_date_raw,
+                                    field_name="effective_date",
+                                    context_label=f"epistemic_item='{iid}'",
+                                )
+                            except ValueError as exc:
+                                item_date_invalid_err = str(exc)
 
                         entry: Dict[str, Any] = {
                             "id": iid,
@@ -1632,6 +1732,10 @@ class ToolCatalogue:
                             k in quals for k in ("raw_quotes", "workspace_path", "financial_ledger", "dataset_rows", "web_app_bundle")
                         ):
                             excluded_items.append({**entry, "exclusion_reason": "domain_input_configuration"})
+                            continue
+
+                        if item_date_invalid_err:
+                            excluded_items.append({**entry, "exclusion_reason": "invalid_effective_date", "detail": item_date_invalid_err})
                             continue
 
                         # 2. Failed, blocked, or contradictory states NEVER enter supporting sources or claims

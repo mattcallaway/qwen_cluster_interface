@@ -15,8 +15,10 @@ Guarantees:
 """
 from __future__ import annotations
 
+from datetime import date as _iso_date, datetime as _iso_datetime, timezone as _iso_tz
 import hashlib
 import json
+import re
 from typing import Any, Dict, List, Optional, Set
 
 from app.database import db_transaction, get_db_connection
@@ -24,6 +26,89 @@ from app.services.orchestration import artifact_manager, context_manager, intake
 from app.services.orchestration.common import get_run_for_project, jdump, jload, now_iso
 
 DEFAULT_EFFECTIVE_AS_OF_DATE = "2026-11-04"
+_STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_STRICT_ISO_TIMESTAMP_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|z|[+-]\d{2}:\d{2})?$"
+)
+
+
+def validate_iso_as_of_date(raw_date: Any) -> str:
+    """Validate and return a strict ISO-8601 calendar date (`YYYY-MM-DD`), raising `ValueError` otherwise."""
+    if not isinstance(raw_date, str):
+        raise ValueError(f"Invalid as_of_date {raw_date!r}: expected YYYY-MM-DD string.")
+    s = raw_date.strip()
+    if not _STRICT_ISO_DATE_RE.match(s):
+        raise ValueError(f"Invalid as_of_date {raw_date!r}: expected strict YYYY-MM-DD format.")
+    try:
+        _iso_date.fromisoformat(s)
+    except ValueError as exc:
+        raise ValueError(f"Invalid calendar as_of_date {raw_date!r}: {exc}") from exc
+    return s
+
+
+def parse_chronological_evidence_date(
+    raw_value: Any,
+    *,
+    field_name: str = "effective_date",
+    context_label: str = "",
+) -> str:
+    """Parse an evidence chronological field into a canonical UTC ISO-8601 calendar date (`YYYY-MM-DD`).
+
+    Accepted grammar (`DELIB-023` / `D1.2`):
+      1. Strict zero-padded ISO-8601 Gregorian calendar date: `YYYY-MM-DD`.
+      2. Strict zero-padded ISO-8601 timestamp: `YYYY-MM-DD[T ]HH:MM:SS[.f{1..9}][Z|±HH:MM]`
+         (converted to UTC when offset-aware, or interpreted as UTC when naive, and normalized to `YYYY-MM-DD`).
+
+    Rejects non-strings, non-zero-padded dates (e.g. `'2027-1-1'`), locale dates, and impossible Gregorian
+    dates (e.g. `'2026-02-31'`, `'2025-02-29'`) with a specific field-identifying `ValueError`.
+    """
+    ctx_suffix = f" ({context_label})" if context_label else ""
+    if not isinstance(raw_value, str):
+        raise ValueError(
+            f"Invalid {field_name} {raw_value!r}{ctx_suffix}: expected ISO-8601 YYYY-MM-DD or timestamp string."
+        )
+    s = raw_value.strip()
+    if _STRICT_ISO_DATE_RE.match(s):
+        try:
+            _iso_date.fromisoformat(s)
+        except ValueError as exc:
+            raise ValueError(f"Invalid calendar {field_name} {raw_value!r}{ctx_suffix}: {exc}") from exc
+        return s
+
+    ts_m = _STRICT_ISO_TIMESTAMP_RE.match(s)
+    if ts_m:
+        date_part, time_part, frac_part, tz_part = ts_m.groups()
+        try:
+            _iso_date.fromisoformat(date_part)
+        except ValueError as exc:
+            raise ValueError(f"Invalid calendar {field_name} {raw_value!r}{ctx_suffix}: {exc}") from exc
+        frac_norm = f".{frac_part[:6].ljust(6, '0')}" if frac_part else ""
+        tz_norm = "+00:00" if (tz_part in (None, "", "Z", "z")) else tz_part
+        iso_norm = f"{date_part}T{time_part}{frac_norm}{tz_norm}"
+        try:
+            dt = _iso_datetime.fromisoformat(iso_norm)
+        except ValueError as exc:
+            raise ValueError(f"Invalid timestamp {field_name} {raw_value!r}{ctx_suffix}: {exc}") from exc
+        return dt.astimezone(_iso_tz.utc).date().isoformat()
+
+    raise ValueError(
+        f"Invalid {field_name} {raw_value!r}{ctx_suffix}: expected strict ISO-8601 YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS[Z|±HH:MM]."
+    )
+
+
+def validate_quote_chronology_records(quotes: Any) -> None:
+    """Validate explicit chronological fields (`effective_date`, `date`, `valid_until`) on quote payloads."""
+    if not isinstance(quotes, list):
+        return
+    for idx, q in enumerate(quotes):
+        if not isinstance(q, dict):
+            continue
+        sup_label = str(q.get("supplier_id") or q.get("option_id") or q.get("name") or f"index_{idx}")
+        rev_label = q.get("revision", 1)
+        ctx = f"supplier='{sup_label}' revision={rev_label}"
+        for fname in ("effective_date", "date", "valid_until"):
+            if fname in q and q[fname] is not None and str(q[fname]).strip() != "":
+                parse_chronological_evidence_date(q[fname], field_name=fname, context_label=ctx)
 
 INPUT_KIND_TO_TOOLS: Dict[str, Set[str]] = {
     "raw_quotes": {"resolve_quote_revisions", "compare_options_against_constraints"},
@@ -42,6 +127,36 @@ INPUT_KIND_TO_TOOLS: Dict[str, Set[str]] = {
         "search_and_retrieve_sources",
     },
 }
+
+VERIFIER_TO_INPUT_KINDS: Dict[str, Set[str]] = {
+    "verifier:quote_reconciliation_v1": {"raw_quotes", "effective_as_of_date"},
+    "verifier:option_constraint_comparison_v1": {"raw_quotes", "effective_as_of_date"},
+    "verifier:grounded_recommendation_memo_v1": {"raw_quotes", "effective_as_of_date"},
+    "verifier:repo_inspection_and_reproduction_v1": {"workspace_config"},
+    "verifier:protected_repo_bugfix_v1": {"workspace_config"},
+    "verifier:repo_change_summary_v1": {"workspace_config"},
+    "verifier:financial_reconciliation_v1": {"financial_ledger"},
+    "verifier:structured_data_analysis_v1": {"dataset_rows"},
+    "verifier:research_synthesis_v1": {"research_queries", "effective_as_of_date"},
+    "verifier:web_app_verification_v1": {"web_app_bundle"},
+}
+
+
+def resolve_consumed_input_kinds_for_contracts(contracts: Any) -> Set[str]:
+    """Return the exact subset of domain-input kinds actually consumed by `contracts` (DELIB-022 / L1.2)."""
+    consumed: Set[str] = set()
+    for tc in list(contracts or []):
+        if not isinstance(tc, dict):
+            continue
+        tool_id = str(tc.get("selected_tool") or "").strip()
+        ver_id = str(tc.get("verifier_id") or "").strip()
+        if tool_id:
+            for kind, tools in INPUT_KIND_TO_TOOLS.items():
+                if tool_id in tools:
+                    consumed.add(kind)
+        if ver_id and ver_id in VERIFIER_TO_INPUT_KINDS:
+            consumed.update(VERIFIER_TO_INPUT_KINDS[ver_id])
+    return consumed
 
 
 def canonical_input_digest(payload: Any) -> str:
@@ -281,6 +396,7 @@ def record_project_domain_inputs(
         persisted = _scan_persisted_domain_inputs(project_id)
 
     if quotes_data is not None:
+        validate_quote_chronology_records(quotes_data)
         _upsert_kind(
             "raw_quotes",
             quotes_data,
@@ -333,22 +449,32 @@ def record_project_domain_inputs(
             "Attached web application verification bundle.",
         )
 
-    # Effective as_of_date policy: capture once per project unless caller explicitly supplies a new non-default date
+    # Effective as_of_date policy (DELIB-018 / D1):
+    # - Explicit `as_of_date` (`as_of_date is not None`) is ALWAYS validated and revision-recorded
+    #   (even when equal to `DEFAULT_EFFECTIVE_AS_OF_DATE`), deduplicating idempotently if unchanged.
+    # - Omitted `as_of_date` (`as_of_date is None`) preserves the project's pinned `effective_as_of_date`,
+    #   or initializes a brand-new project to `DEFAULT_EFFECTIVE_AS_OF_DATE`.
     existing_date_slot = persisted.get("effective_as_of_date")
-    if existing_date_slot is None or not existing_date_slot.get("active_payload"):
-        pinned_date = str(as_of_date or DEFAULT_EFFECTIVE_AS_OF_DATE)
+    if as_of_date is not None:
+        validated_date = validate_iso_as_of_date(as_of_date)
+        stmt = (
+            f"Pinned project effective as-of date to {validated_date}."
+            if (existing_date_slot is None or not existing_date_slot.get("active_payload"))
+            else f"Updated project effective as-of date to {validated_date}."
+        )
+        _upsert_kind(
+            "effective_as_of_date",
+            validated_date,
+            {"effective_as_of_date": validated_date},
+            stmt,
+        )
+    elif existing_date_slot is None or not existing_date_slot.get("active_payload"):
+        pinned_date = DEFAULT_EFFECTIVE_AS_OF_DATE
         _upsert_kind(
             "effective_as_of_date",
             pinned_date,
             {"effective_as_of_date": pinned_date},
             f"Pinned project effective as-of date to {pinned_date}.",
-        )
-    elif as_of_date is not None and as_of_date != DEFAULT_EFFECTIVE_AS_OF_DATE and as_of_date != existing_date_slot["active_payload"]:
-        _upsert_kind(
-            "effective_as_of_date",
-            str(as_of_date),
-            {"effective_as_of_date": str(as_of_date)},
-            f"Updated project effective as-of date to {as_of_date}.",
         )
 
     return load_active_domain_inputs(project_id)
