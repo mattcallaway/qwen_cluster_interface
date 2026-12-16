@@ -344,3 +344,39 @@ def parse_and_validate_model_action_proposal(
         **val_res,
         "decision_summary": decision_summary,
     }
+
+
+def prepare_step_action_proposal(
+    project_id: str,
+    next_tc: Dict[str, Any],
+    *,
+    revision_number: int,
+    model_selected_override: Optional[Dict[str, Any]],
+    tool_selection_stats: Dict[str, Any],
+) -> tuple[str, Dict[str, Any], Dict[str, Any]]:
+    """Normalize step arguments, record `action_origin` counters, and build the controller validation proposal."""
+    tkey = str(next_tc["task_key"])
+    raw_val_args = dict(next_tc.get("validated_arguments") or {})
+    action_origin = str(raw_val_args.pop("action_origin", "template") or "template")
+    raw_val_args.pop("rebind_scope", None)
+    if model_selected_override is not None:
+        action_origin = "model_proposal"
+        if model_selected_override.get("validated_arguments"):
+            raw_val_args.update(model_selected_override["validated_arguments"])
+    if action_origin not in tool_selection_stats["action_origin_counts"]:
+        action_origin = "template"
+    tool_selection_stats["action_origin_counts"][action_origin] += 1
+    if next_tc.get("selected_tool") == "search_and_retrieve_sources" and raw_val_args and "project_id" not in raw_val_args:
+        raw_val_args["project_id"] = project_id
+
+    proposed_action = {
+        "selected_tool": (model_selected_override or {}).get("selected_tool") or next_tc.get("selected_tool"),
+        "arguments": raw_val_args,
+        "action_origin": action_origin,
+        "decision_summary": (
+            (model_selected_override or {}).get("decision_summary")
+            or f"Execute contract '{tkey}' via tool '{next_tc.get('selected_tool')}' (origin={action_origin}) under revision {revision_number}."
+        ),
+    }
+    tool_selection_stats["total_proposals"] += 1
+    return action_origin, raw_val_args, proposed_action

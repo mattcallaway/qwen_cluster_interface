@@ -465,11 +465,17 @@ def validate_and_apply_mid_project_replan(
         perm_effects = list(dict.fromkeys(["read_only", "write_project_artifact", *list(tool_spec.required_effects)]))
         if ver_id in ("verifier:grounded_recommendation_memo_v1", "verifier:protected_repo_bugfix_v1") and "worker_inference" not in perm_effects:
             perm_effects.append("worker_inference")
+        default_out = "supplier_recommendation.md" if ver_id == "verifier:grounded_recommendation_memo_v1" else f"{tkey}.json"
+        raw_exp_out = str(item.get("expected_output") or "").strip()
+        if ver_id == "verifier:grounded_recommendation_memo_v1" and raw_exp_out in ("", "out.json", f"{tkey}.json"):
+            eff_exp_out = "supplier_recommendation.md"
+        else:
+            eff_exp_out = (raw_exp_out or default_out)[:140]
         proposed_keys.add(tkey)
         proposed_specs.append({
             "task_key": tkey,
             "purpose": str(item.get("purpose") or tkey)[:400],
-            "expected_output": str(item.get("expected_output") or f"{tkey}.json")[:140],
+            "expected_output": eff_exp_out,
             "depends_on_task_keys": deps,
             "selected_tool": tool_id,
             "validated_arguments": val_args,
@@ -607,6 +613,40 @@ def validate_and_apply_mid_project_replan(
     }
 
 
+def find_uncovered_active_requirements(
+    ledger: Any,
+    existing_tcs: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Return active non-optional ledger requirements/deliverables not covered by any non-cancelled contract (`DELIB-027`).
+
+    Distinguishes a genuine revised deliverable or newly steered user requirement (`uncovered != []`)
+    from irrelevant attached project evidence lacking a requirement change (`uncovered == []`).
+    """
+    covered_ids: set[str] = set()
+    for tc in existing_tcs:
+        if tc.get("status") == "cancelled":
+            continue
+        for rid in (tc.get("bound_requirement_ids") or []):
+            covered_ids.add(str(rid))
+
+    uncovered: List[Dict[str, Any]] = []
+    for item in list(getattr(ledger, "items", None) or []):
+        if getattr(item, "status", "") != "active":
+            continue
+        kind_val = getattr(getattr(item, "kind", None), "value", str(getattr(item, "kind", "")))
+        hard_val = getattr(getattr(item, "hardness", None), "value", str(getattr(item, "hardness", "")))
+        if kind_val in ("objective", "deliverable", "success_criterion", "acceptance_criterion") or (
+            kind_val == "constraint" and hard_val == "must"
+        ):
+            if str(item.req_id) not in covered_ids:
+                uncovered.append({
+                    "req_id": str(item.req_id),
+                    "category": kind_val,
+                    "statement": str(getattr(item, "text", getattr(item, "statement", ""))),
+                })
+    return uncovered
+
+
 def attempt_adaptive_mid_project_replan(
     project_id: str,
     *,
@@ -619,7 +659,8 @@ def attempt_adaptive_mid_project_replan(
     native_leases: List[str],
     procedural_guidance: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Propose and validate a bounded mid-project replan when an active workflow hits an unexpected blocker (DELIB-021 / Phase 10)."""
+    """Propose and validate a bounded mid-project replan when an active workflow hits an unexpected blocker
+    or receives a newly steered active requirement/deliverable (`DELIB-021`, `DELIB-027`)."""
     from app.services.orchestration import context_manager, telemetry, working_memory as wm
     from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
 
@@ -653,9 +694,11 @@ def attempt_adaptive_mid_project_replan(
         for tc in existing_tcs
         if tc.get("status") in ("blocked", "failed")
     ]
-    if not blocked_summary:
-        return {"replanned": False, "reason": "no_blocked_contracts"}
+    uncovered_reqs = find_uncovered_active_requirements(ledger, existing_tcs)
+    if not blocked_summary and not uncovered_reqs:
+        return {"replanned": False, "reason": "no_blocked_contracts_or_uncovered_requirements"}
 
+    replan_trigger = "blocked_contract_recovery" if blocked_summary else "uncovered_revised_requirements"
     available_evidence_summary = {
         "has_quotes": bool(domain_inputs.get("quotes")),
         "has_dataset_rows": bool(domain_inputs.get("dataset_rows")),
@@ -692,8 +735,10 @@ def attempt_adaptive_mid_project_replan(
     ]
 
     replan_inputs: Dict[str, Any] = {
+        "replan_trigger": replan_trigger,
         "verified_immutable_contracts": verified_summary,
         "blocked_contracts_requiring_replan": blocked_summary,
+        "uncovered_requirements_requiring_new_contracts": uncovered_reqs,
         "available_evidence_summary": available_evidence_summary,
         "eligible_unexecuted_tool_verifier_options": eligible_unexecuted_catalog or registered_tool_verifier_catalog,
     }
@@ -703,11 +748,14 @@ def attempt_adaptive_mid_project_replan(
 
     replan_prompt = context_manager.build_inference_prompt(
         instruction=(
-            "An active project encountered a blocked task contract. Propose a bounded JSON object "
+            "An active project encountered either a blocked task contract or newly steered uncovered requirements. "
+            "Propose a bounded JSON object "
             "`{\"rationale\": \"...\", \"supersede_blocked_task_keys\": [\"...\"], \"add_or_replace_contracts\": ["
             "{\"task_key\": \"t2_replan_step\", \"purpose\": \"...\", \"expected_output\": \"out.json\", "
             "\"depends_on_task_keys\": [\"...\"], \"selected_tool\": \"...\", \"validated_arguments\": {}, \"verifier_id\": \"...\"}]}` "
-            "containing 1 to 4 replacement contracts chosen ONLY from `eligible_unexecuted_tool_verifier_options` in `<evidence_data>`. "
+            "containing 1 to 4 contracts chosen ONLY from `eligible_unexecuted_tool_verifier_options` in `<evidence_data>`. "
+            "If `blocked_contracts_requiring_replan` is empty, set `supersede_blocked_task_keys` to `[]`. "
+            "If adding supplier recommendation contracts, include the full required upstream chain (`resolve_quote_revisions` -> `compare_options_against_constraints` -> `create_or_revise_artifact` with `verifier:grounded_recommendation_memo_v1`). "
             "Set `validated_arguments` to `{}`. NEVER overwrite any `task_key` in `verified_immutable_contracts`; depend on them via `depends_on_task_keys`."
         ),
         inputs=replan_inputs,
@@ -729,6 +777,7 @@ def attempt_adaptive_mid_project_replan(
     if inf_replan.get("status") != "completed" or not inf_replan.get("response"):
         return {
             "replanned": False,
+            "trigger": replan_trigger,
             "reason": f"worker_unavailable_or_incomplete:{inf_replan.get('status')}",
             "lease_id": inf_replan.get("lease_id"),
         }
@@ -742,11 +791,13 @@ def attempt_adaptive_mid_project_replan(
     if not applied.get("valid"):
         return {
             "replanned": False,
+            "trigger": replan_trigger,
             "reason": f"{applied.get('error_class')}:{applied.get('reason')}",
             "lease_id": inf_replan.get("lease_id"),
         }
     return {
         "replanned": True,
+        "trigger": replan_trigger,
         "lease_id": inf_replan.get("lease_id"),
         "model": inf_replan.get("model"),
         "added_or_replaced_keys": applied["added_or_replaced_keys"],
@@ -755,6 +806,113 @@ def attempt_adaptive_mid_project_replan(
         "stale_dependents": applied["stale_dependents"],
         "rationale": applied["rationale"],
     }
+
+
+def maybe_apply_mid_project_replan(
+    project_id: str,
+    *,
+    domain: str,
+    eff_run_id: Optional[str],
+    ledger: Any,
+    domain_inputs: Dict[str, Any],
+    current_tcs_snapshot: List[Dict[str, Any]],
+    enable_adaptive_planning: bool,
+    use_live_worker: bool,
+    replan_attempts_used: int,
+    preferred_model: str,
+    worker_poll_step: Optional[Any],
+    worker_inference_fn: Any,
+    native_leases: List[str],
+    procedural_guidance: Optional[Dict[str, Any]],
+    adaptive_replan_events: List[Dict[str, Any]],
+    steps_executed: List[Dict[str, Any]],
+    decision_summaries: List[str],
+    last_error_class: str = "",
+) -> tuple[bool, int]:
+    """Check bounded replan eligibility (blocked contract or uncovered steered requirement) and apply if valid."""
+    from app.services.orchestration import working_memory as wm
+
+    if (
+        not enable_adaptive_planning
+        or not use_live_worker
+        or replan_attempts_used >= 1
+        or last_error_class in ("budget_exhausted", "dispatch_stopped", "repeated_unproductive_action")
+        or wm.is_project_dispatch_stopped(project_id)
+    ):
+        return False, replan_attempts_used
+
+    has_blocked = any(tc.get("status") in ("blocked", "failed") for tc in current_tcs_snapshot)
+    has_uncovered = bool(find_uncovered_active_requirements(ledger, current_tcs_snapshot))
+    if not has_blocked and not has_uncovered:
+        return False, replan_attempts_used
+
+    new_attempts = replan_attempts_used + 1
+    rep_out = attempt_adaptive_mid_project_replan(
+        project_id,
+        eff_run_id=eff_run_id,
+        ledger=ledger,
+        domain_inputs=domain_inputs,
+        preferred_model=preferred_model,
+        worker_poll_step=worker_poll_step,
+        worker_inference_fn=worker_inference_fn,
+        native_leases=native_leases,
+        procedural_guidance=procedural_guidance,
+    )
+    adaptive_replan_events.append(rep_out)
+    if rep_out.get("replanned"):
+        sup_set = set(rep_out.get("superseded_keys") or [])
+        for s_prev in steps_executed:
+            if s_prev.get("task_key") in sup_set and s_prev.get("status") == "blocked":
+                s_prev["superseded_by_replan"] = True
+        decision_summaries.append(
+            f"[adaptive_mid_project_replan | domain={domain} | trigger={rep_out.get('trigger')}] "
+            f"Preserved {rep_out['preserved_verified_keys']}, superseded {rep_out['superseded_keys']}, "
+            f"added {rep_out['added_or_replaced_keys']}."
+        )
+        return True, new_attempts
+    return False, new_attempts
+
+
+def rebind_contract_to_ledger_revision(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    next_tc: Dict[str, Any],
+    contracts: Dict[str, Dict[str, Any]],
+    ledger: Any,
+) -> Dict[str, Any]:
+    """Re-register a stale or older-revision runnable contract against `ledger.revision_number`."""
+    from app.services.orchestration import working_memory as wm
+    from app.services.orchestration.domain_resolution import compute_rebound_requirement_ids
+
+    tkey = next_tc["task_key"]
+    if int(next_tc["bound_requirement_revision"]) == int(ledger.revision_number) and next_tc["status"] != "stale":
+        return next_tc
+    rebound_req_ids = compute_rebound_requirement_ids(next_tc, ledger)
+    wm.register_task_contract(
+        project_id,
+        run_id=eff_run_id,
+        task_key=tkey,
+        purpose=next_tc["purpose"],
+        expected_output=next_tc["expected_output"],
+        bound_requirement_revision=ledger.revision_number,
+        bound_requirement_ids=rebound_req_ids,
+        depends_on_task_keys=next_tc["depends_on_task_keys"],
+        acceptance_checks=next_tc["acceptance_checks"],
+        selected_tool=next_tc["selected_tool"],
+        validated_arguments=next_tc["validated_arguments"],
+        expected_observation=next_tc["expected_observation"],
+        verification_method=next_tc["verification_method"],
+        verifier_id=next_tc["verifier_id"],
+        authority_scope=next_tc["authority_scope"],
+        permitted_effects=next_tc["permitted_effects"],
+        checkpoint_refs=next_tc["checkpoint_refs"],
+        max_retries=next_tc.get("max_retries", 2),
+        status="ready",
+    )
+    refreshed = wm.get_task_contract(project_id, tkey) or next_tc
+    contracts[tkey] = refreshed
+    return refreshed
 
 
 def select_contract_with_optional_model_override(

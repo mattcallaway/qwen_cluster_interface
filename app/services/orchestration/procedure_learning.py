@@ -792,3 +792,138 @@ def reinstate_procedure_outcome(
             (restored_status, jdump(attr), now_iso(), procedure_id),
         )
         return cur.rowcount > 0
+
+
+def resolve_initial_procedural_categories(
+    domain: str,
+    component_domains: Optional[List[str]],
+    *,
+    enable_adaptive_planning: bool,
+) -> List[str]:
+    """Resolve candidate procedural learning categories prior to or following contract decomposition."""
+    cats = [
+        c
+        for c in dict.fromkeys([domain, *(component_domains or [])])
+        if c and c != "awaiting_clarification"
+    ]
+    if domain == "awaiting_clarification" and enable_adaptive_planning:
+        return [
+            "composite_deliberation",
+            "supplier_option_evaluation",
+            "financial_reconciliation",
+            "structured_data_analysis",
+            "repository_bugfix",
+            "evidence_grounded_research",
+        ]
+    return cats
+
+
+def prepare_procedural_execution_guidance(
+    *,
+    domain: str,
+    component_domains: Optional[List[str]],
+    enable_procedure_learning: bool,
+    use_live_worker: bool,
+    preferred_model: str,
+    select_model_fn: Any,
+    prior_applied_events: Optional[List[Dict[str, Any]]] = None,
+) -> tuple[Dict[str, Any], str, List[str], List[str]]:
+    """Evaluate 4-stage procedural guidance for active domains and apply verified `model_pre_escalation` (`DELIB-020`, `DELIB-026`)."""
+    active_categories = [c for c in dict.fromkeys([domain, *(component_domains or [])]) if c]
+    proc_guidance = evaluate_procedural_experience_for_execution(
+        candidate_categories=active_categories,
+        enable_procedure_learning=enable_procedure_learning,
+    )
+    if prior_applied_events:
+        proc_guidance["applied_events"] = list(prior_applied_events) + list(proc_guidance.get("applied_events") or [])
+    reused_procedure_ids = list(proc_guidance.get("eligible_procedure_ids") or [])
+    decision_summaries: List[str] = []
+    if reused_procedure_ids:
+        decision_summaries.append(
+            f"[procedure_reuse | domain={domain}] Reused verified procedure(s): {', '.join(reused_procedure_ids[:3])}"
+        )
+
+    effective_preferred_model = preferred_model
+    if enable_procedure_learning and use_live_worker and preferred_model and "1.5b" in preferred_model:
+        failed_mids = list(proc_guidance.get("failed_models") or [])
+        verif_mid = proc_guidance.get("eligible_verified_model")
+        if preferred_model in failed_mids or (verif_mid and "3b" in str(verif_mid)):
+            role_sel = select_model_fn(
+                "complex_reasoning",
+                verified_procedure_model=str(verif_mid or "qwen2.5:3b"),
+            )
+            chosen_up = str(role_sel.get("selected_model") or "")
+            if chosen_up and chosen_up != preferred_model:
+                src_ids: List[str] = []
+                if preferred_model in (proc_guidance.get("failed_model_source_ids") or {}):
+                    src_ids.append(str(proc_guidance["failed_model_source_ids"][preferred_model]))
+                if proc_guidance.get("eligible_verified_model_source_id"):
+                    src_ids.append(str(proc_guidance["eligible_verified_model_source_id"]))
+                proc_guidance.setdefault("applied_events", []).append({
+                    "hook": "model_pre_escalation",
+                    "source_ids": list(dict.fromkeys(src_ids)),
+                    "before_model": preferred_model,
+                    "after_model": chosen_up,
+                    "rationale": role_sel.get("rationale", ""),
+                })
+                effective_preferred_model = chosen_up
+
+    return proc_guidance, effective_preferred_model, reused_procedure_ids, decision_summaries
+
+
+def select_runnable_contracts_with_procedural_ordering(
+    current_tcs_snapshot: List[Dict[str, Any]],
+    *,
+    domain_inputs: Dict[str, Any],
+    proc_guidance: Dict[str, Any],
+    enable_procedure_learning: bool,
+    list_eligible_fn: Any,
+) -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Select eligible runnable contracts while recording `parallel_contract_ordering` applications."""
+    verified_tool_ord = list(proc_guidance.get("verified_tool_order") or []) if enable_procedure_learning else None
+    eligible_tcs, contracts = list_eligible_fn(
+        current_tcs_snapshot,
+        domain_inputs=domain_inputs,
+        verified_tool_order=verified_tool_ord,
+    )
+    if verified_tool_ord and len(eligible_tcs) >= 2:
+        baseline_tcs, _ = list_eligible_fn(
+            current_tcs_snapshot,
+            domain_inputs=domain_inputs,
+            verified_tool_order=None,
+        )
+        if baseline_tcs and eligible_tcs[0]["task_key"] != baseline_tcs[0]["task_key"]:
+            src_ord_id = proc_guidance.get("verified_tool_order_source_id")
+            proc_guidance.setdefault("applied_events", []).append({
+                "hook": "parallel_contract_ordering",
+                "source_ids": [str(src_ord_id)] if src_ord_id else [],
+                "before_task_key": baseline_tcs[0]["task_key"],
+                "after_task_key": eligible_tcs[0]["task_key"],
+            })
+    return eligible_tcs, contracts
+
+
+def build_procedure_learning_telemetry(
+    proc_guidance: Dict[str, Any],
+    *,
+    enable_procedure_learning: bool,
+    establishes_protected_acceptance: bool,
+) -> Dict[str, Any]:
+    """Package 4-stage `procedure_learning_telemetry` (`retrieved -> eligible -> applied -> outcome_verified`)."""
+    applied_events = list(proc_guidance.get("applied_events") or [])
+    applied_source_ids: List[str] = []
+    for ev in applied_events:
+        for sid in (ev.get("source_ids") or []):
+            if sid and sid not in applied_source_ids:
+                applied_source_ids.append(str(sid))
+    return {
+        "enabled": bool(enable_procedure_learning),
+        "retrieved_procedure_ids": list(proc_guidance.get("retrieved_procedure_ids") or []),
+        "retrieved_failure_ids": list(proc_guidance.get("retrieved_failure_ids") or []),
+        "eligible_procedure_ids": list(proc_guidance.get("eligible_procedure_ids") or []),
+        "eligible_failure_ids": list(proc_guidance.get("eligible_failure_ids") or []),
+        "ineligible_reasons": dict(proc_guidance.get("ineligible_reasons") or {}),
+        "applied_source_ids": applied_source_ids,
+        "applied_events": applied_events,
+        "outcome_verified": bool(establishes_protected_acceptance and len(applied_events) > 0),
+    }

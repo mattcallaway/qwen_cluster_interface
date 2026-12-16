@@ -1925,6 +1925,159 @@ class TestPhase101C1AuthoritativeReceiptAndFinalization:
         assert [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_art] == []
 
 
+class TestPhase101RevisedDeliverableVsIrrelevantEvidenceAndCoordinatorAST:
+    """DELIB-026 & DELIB-027: Coordinator AST span reconciliation and revised deliverable vs irrelevant evidence."""
+
+    def test_delib026_coordinator_ast_span_reconciled_below_5ba8e55_baseline(self) -> None:
+        import ast
+
+        dl_path = Path(dl.__file__).resolve()
+        tree = ast.parse(dl_path.read_text(encoding="utf-8"))
+        fn_map = {
+            node.name: (node.end_lineno - node.lineno + 1, sum(1 for n in ast.walk(node) if isinstance(n, ast.If)))
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
+        scoped_span, scoped_ifs = fn_map["_advance_deliberate_project_scoped"]
+        wrapper_span, _ = fn_map["advance_deliberate_project"]
+        # Reconciled below 5ba8e55's 431-line / 30-if baseline and within the 250-450 coordinator target
+        assert scoped_span <= 410, f"Expected _advance_deliberate_project_scoped <= 410 AST lines, got {scoped_span}"
+        assert scoped_ifs <= 26, f"Expected _advance_deliberate_project_scoped <= 26 if-branches, got {scoped_ifs}"
+        assert wrapper_span <= 45
+
+    def test_delib027_revised_deliverable_without_failed_task_vs_irrelevant_attached_evidence(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        def _make_replan_worker(plan_json: str):
+            def _worker(**kw: Any) -> Dict[str, Any]:
+                pid_w = str(kw.get("project_id") or "")
+                lid = f"lease_p102_{uuid.uuid4().hex[:10]}"
+                tid = f"task_p102_{uuid.uuid4().hex[:10]}"
+                idem = f"idem_p102_{uuid.uuid4().hex[:10]}"
+                exec_id = f"exec_p102_{uuid.uuid4().hex[:10]}"
+                ts = now_iso()
+                with db_transaction() as c:
+                    c.execute(
+                        "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-p102', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                        (ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-p102', ?, ?, ?, ?)",
+                        (tid, idem, pid_w, ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-p102', ?, 'completed', ?, ?, ?, ?, ?)",
+                        (lid, tid, idem, ts, ts, ts, ts, ts),
+                    )
+                    c.execute(
+                        "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, created_at) VALUES (?, ?, ?, 'node-p102', ?, 'success', 0, ?, ?, 0.2, ?)",
+                        (exec_id, tid, lid, idem, ts, ts, ts),
+                    )
+                return {
+                    "status": "completed",
+                    "response": plan_json,
+                    "lease_id": lid,
+                    "task_id": tid,
+                    "execution_id": exec_id,
+                    "idempotency_key": idem,
+                    "model": "qwen2.5:3b",
+                    "gen_tokens": 90,
+                    "prompt_tokens": 310,
+                    "truncated": False,
+                }
+            return _worker
+
+        web_bundle = {
+            "html_content": "<html><body><main id='status-board'><button id='ack-btn'>Acknowledge</button></main></body></html>",
+            "required_elements": ["status-board", "ack-btn"],
+        }
+        plan_payload = json.dumps({
+            "rationale": "Stage 1 research succeeded; add web dashboard verification contract for newly steered deliverable.",
+            "supersede_blocked_task_keys": [],
+            "add_or_replace_contracts": [
+                {
+                    "task_key": "t2_steered_web_verification",
+                    "purpose": "Verify interactive status-board DOM selectors for steered deliverable",
+                    "expected_output": "web_verification.json",
+                    "depends_on_task_keys": ["t1_retrieve_and_synthesize_sources"],
+                    "selected_tool": "verify_web_application_behavior",
+                    "validated_arguments": {},
+                    "verifier_id": "verifier:web_app_verification_v1",
+                }
+            ],
+        })
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _make_replan_worker(plan_payload))
+
+        def _seed_completed_research_project(tag: str) -> tuple[str, Dict[str, Any]]:
+            pid, _ = _new_project(f"Search and retrieve RFC 9110 caching sources [{tag}]")
+            wm.record_epistemic_item(
+                pid,
+                epistemic_category="source_observation",
+                statement="RFC 9110 Section 5.2 specifies Cache-Control directives for HTTP caches.",
+                verification_status="observed",
+                source_refs=["https://www.rfc-editor.org/rfc/rfc9110"],
+                qualifiers={"effective_date": "2026-06-01"},
+            )
+            dl.record_project_domain_inputs(pid, research_queries=["RFC 9110 Cache-Control"])
+            r1 = dl.advance_deliberate_project(pid, use_live_worker=False)
+            assert r1["final_cycle_phase"] == "completed"
+            tc1 = wm.get_task_contract(pid, "t1_retrieve_and_synthesize_sources")
+            assert tc1["status"] == "verified"
+            return pid, tc1
+
+        # A. Irrelevant attached evidence (web_app_bundle attached WITHOUT any requirement change):
+        #    Even with enable_adaptive_planning=True, 0 replans and 0 steps occur!
+        pid_irrel, tc1_irrel = _seed_completed_research_project("irrelevant_evidence")
+        dl.record_project_domain_inputs(pid_irrel, web_app_bundle=web_bundle)
+        out_irrel = dl.advance_deliberate_project(pid_irrel, use_live_worker=True, enable_adaptive_planning=True)
+        assert out_irrel["steps_executed"] == []
+        assert out_irrel["adaptive_replan_events"] == []
+        assert out_irrel["final_cycle_phase"] == "completed"
+        assert wm.get_task_contract(pid_irrel, "t1_retrieve_and_synthesize_sources")["verification_receipt"]["signature"] == tc1_irrel["verification_receipt"]["signature"]
+
+        # B1. Revised deliverable steered WITHOUT a failed task in STANDARD mode (`enable_adaptive_planning=False`):
+        #     Preserves Stage 1 verified task, runs 0 replans, and honestly reports partial_progress (not false completed!)
+        pid_std, tc1_std = _seed_completed_research_project("steered_standard")
+        intake_mod.apply_user_steering_update(
+            pid_std,
+            added_deliverables=["Verify the interactive status-board web application bundle DOM controls."],
+            reason="Added status-board web verification deliverable",
+        )
+        dl.record_project_domain_inputs(pid_std, web_app_bundle=web_bundle)
+        out_std = dl.advance_deliberate_project(pid_std, use_live_worker=True, enable_adaptive_planning=False)
+        assert out_std["adaptive_replan_events"] == []
+        assert out_std["final_cycle_phase"] == "execute"
+        assert out_std["verification_scope"] == "partial_progress"
+        assert out_std["establishes_protected_acceptance"] is False
+        assert len(out_std["integration_check"]["uncovered_requirements"]) >= 1
+        assert wm.get_task_contract(pid_std, "t1_retrieve_and_synthesize_sources")["contract_revision"] == tc1_std["contract_revision"]
+
+        # B2. Revised deliverable steered WITHOUT a failed task in ADAPTIVE mode (`enable_adaptive_planning=True`):
+        #     Preserves Stage 1 verified task untouched, replans for uncovered deliverable, verifies Stage 2, and completes!
+        pid_adp, tc1_adp = _seed_completed_research_project("steered_adaptive")
+        intake_mod.apply_user_steering_update(
+            pid_adp,
+            added_deliverables=["Verify the interactive status-board web application bundle DOM controls."],
+            reason="Added status-board web verification deliverable",
+        )
+        dl.record_project_domain_inputs(pid_adp, web_app_bundle=web_bundle)
+        out_adp = dl.advance_deliberate_project(pid_adp, use_live_worker=True, enable_adaptive_planning=True)
+        assert out_adp["final_cycle_phase"] == "completed"
+        assert out_adp["verification_scope"] == "verified_for_scope"
+        assert out_adp["establishes_protected_acceptance"] is True
+        assert len(out_adp["adaptive_replan_events"]) == 1
+        assert out_adp["adaptive_replan_events"][0]["replanned"] is True
+        assert out_adp["adaptive_replan_events"][0]["trigger"] == "uncovered_revised_requirements"
+        tc1_after = wm.get_task_contract(pid_adp, "t1_retrieve_and_synthesize_sources")
+        assert tc1_after["contract_revision"] == tc1_adp["contract_revision"]
+        assert tc1_after["verification_receipt"]["signature"] == tc1_adp["verification_receipt"]["signature"]
+        assert wm.get_task_contract(pid_adp, "t2_steered_web_verification")["status"] == "verified"
+
+
+
 
 
 

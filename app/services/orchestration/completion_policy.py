@@ -1260,3 +1260,113 @@ def persist_deliberate_outcome_and_sync(
             actor="orchestrator",
             reason=f"Deliberate coordinator cycle reached phase '{final_phase}'",
         )
+
+
+def persist_clarification_turn_and_build_response(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    empty_stats: Dict[str, Any],
+    material_gaps: List[str],
+    conflicts: List[Any],
+    domain: Optional[str] = None,
+    include_extended_keys: bool = False,
+) -> Dict[str, Any]:
+    """Persist durable `'clarify'` state, synchronize `AWAITING_CLARIFICATION`, and return turn payload."""
+    import copy
+    from app.services.orchestration import context_manager
+    from app.services.orchestration.common import sync_run_state_with_working_memory
+
+    context_manager.save_project_memory_state(
+        project_id,
+        run_id=eff_run_id,
+        current_cycle_phase="clarify",
+        unresolved_questions=material_gaps,
+        contradictions=conflicts,
+        next_action={"action": "clarify_material_gaps", "gaps": material_gaps},
+    )
+    sync_run_state_with_working_memory(
+        project_id,
+        "AWAITING_CLARIFICATION",
+        actor="orchestrator",
+        reason="Clarification required",
+    )
+    clarify_stats = copy.deepcopy(empty_stats)
+    clarify_stats["action_origin_counts"]["controller_policy"] = 1
+    resp: Dict[str, Any] = {
+        "project_id": project_id,
+        "status": "clarify",
+        "material_gaps": material_gaps,
+        "conflicts": conflicts,
+        "tool_selection_stats": clarify_stats,
+    }
+    if include_extended_keys:
+        resp.update({
+            "run_id": eff_run_id,
+            "domain": domain,
+            "final_cycle_phase": "clarify",
+            "steps_executed": [],
+            "native_worker_lease_ids": [],
+        })
+    return resp
+
+
+def record_coordinator_step_block(
+    project_id: str,
+    *,
+    eff_run_id: Optional[str],
+    error_class: str,
+    reason: str,
+    action_origin: str,
+    proposal_validity: bool,
+    action_appropriateness: bool,
+    steps_executed: List[Dict[str, Any]],
+    tkey: Optional[str] = None,
+    update_contract: bool = False,
+    next_action: Optional[Dict[str, Any]] = None,
+    failed_approaches: Optional[List[Dict[str, Any]]] = None,
+    epistemic_qualifiers: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Persist a controller-gated step block (budget, validation rejection, or unproductive-loop cap)."""
+    from app.database import db_transaction
+    from app.services.orchestration import context_manager, working_memory as wm
+    from app.services.orchestration.common import jdump, now_iso
+
+    if epistemic_qualifiers is not None and tkey:
+        wm.record_epistemic_item(
+            project_id,
+            epistemic_category="verification_failure",
+            statement=f"Controller rejected invalid action proposal for '{tkey}': {reason}",
+            verification_status="blocked",
+            run_id=eff_run_id,
+            task_key=tkey,
+            qualifiers=epistemic_qualifiers,
+        )
+    if update_contract and tkey:
+        with db_transaction() as c:
+            c.execute(
+                "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                (jdump([reason]), now_iso(), project_id, tkey),
+            )
+    if next_action is not None:
+        context_manager.save_project_memory_state(
+            project_id,
+            run_id=eff_run_id,
+            current_cycle_phase="blocked",
+            escalation_step=7,
+            failed_approaches=failed_approaches,
+            next_action=next_action,
+        )
+    step_entry: Dict[str, Any] = {
+        "status": "blocked",
+        "error_class": error_class,
+        "reason": reason,
+        "action_origin": action_origin,
+        "proposal_validity": proposal_validity,
+        "action_appropriateness": action_appropriateness,
+        "execution_outcome": "not_executed",
+        "task_outcome": "blocked",
+    }
+    if tkey:
+        step_entry["task_key"] = tkey
+    steps_executed.append(step_entry)
