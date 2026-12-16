@@ -1713,6 +1713,138 @@ class TestPhase101D1ChronologicalGrammarAndEligibility:
         assert "300.00" not in memo_text
 
 
+class TestPhase101M1PolarityAlternativeAndWordCurrency:
+    """DELIB-024 (`M1.2`): Negated winners, alternative recommendations, and numeric/word currency units."""
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("I recommend SUP-A at $550.00. Actually, the final price is 770 dollars.", False),
+            ("I recommend SUP-A at $550.00. Actually, the final price is seven hundred and seventy dollars.", False),
+            ("I recommend SUP-A at five hundred fifty dollars and ninety-nine cents based on delivery.", False),
+            ("Do not choose SUP-A at $550.00. Go with SUP-B instead.", False),
+            ("SUP-A ($550.00) is not recommended for this contract; SUP-B is our choice.", False),
+            ("Avoid SUP-A at $550.00 and opt for SUP-B ($700.00) for regional coverage.", False),
+            ("SUP-A quoted $550.00 for 10 units and SUP-B quoted $700.00 for 10 units.", False),
+            ("I recommend SUP-A at $550.00. Its delivery takes 3 days.", True),
+            ("I recommend SUP-A at five hundred and fifty dollars instead of SUP-B ($700.00) for 3-day delivery.", True),
+            ("We choose SUP-A at 550 dollars rather than SUP-B at seven hundred dollars under the one thousand dollar budget.", True),
+        ],
+    )
+    def test_m1_2_polarity_alternative_and_word_currency_matrix(self, text: str, expected: bool) -> None:
+        facts = {
+            "expected_supplier": "SUP-A",
+            "expected_total_cost": "550.00",
+            "all_option_costs": {"SUP-A": "550.00", "SUP-B": "700.00"},
+            "max_budget": "1000.00",
+        }
+        checks = cp.evaluate_recommendation_memo_grounding(text, facts)
+        actual = bool(checks) and all(c["passed"] for c in checks)
+        assert actual is expected, f"Expected {expected} for {text!r}, got {checks}"
+
+    def test_m1_2_staged_artifact_and_final_publication_reject_inverted_and_word_contradiction_memos(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import now_iso
+
+        facts = {
+            "expected_supplier": "SUP-A",
+            "expected_total_cost": "550.00",
+            "expected_revision": 1,
+            "disqualified_ids": ["SUP-B"],
+            "all_option_costs": {"SUP-A": "550.00", "SUP-B": "700.00"},
+            "max_budget": "650.00",
+        }
+        bad_staged_md = "Do not choose SUP-A at $550.00. Go with SUP-B instead."
+
+        # 1. Direct staged work-boundary test: staged artifact is marked 'invalid' and contract fails verification
+        pid_stage, run_id_stage = _new_project("Stage memo boundary test")
+        wm.register_task_contract(
+            pid_stage,
+            run_id=run_id_stage,
+            task_key="t3_stage_memo",
+            purpose="Test staged memo rejection",
+            expected_output="supplier_recommendation.md",
+            selected_tool="create_or_revise_artifact",
+            verifier_id="verifier:grounded_recommendation_memo_v1",
+        )
+        res_stage = wm.execute_checkpointed_work_boundary(
+            pid_stage,
+            "t3_stage_memo",
+            lambda _pkt: {
+                "epistemic_category": "derived_result",
+                "statement": "Staged inverted memo",
+                "staged_markdown": bad_staged_md,
+                "authoritative_comparison": facts,
+                "publish_artifact": {
+                    "filename": "supplier_recommendation.md",
+                    "content_bytes": bad_staged_md.encode("utf-8"),
+                },
+            },
+            verifier_fn=dl._verify_grounded_recommendation_memo,
+        )
+        assert res_stage["task_status"] == "failed"
+        staged_arts = am.list_artifacts(pid_stage)
+        assert len(staged_arts) == 1
+        assert staged_arts[0]["validation_state"] == "invalid"
+
+        # 2. Full project finalization path: worker emitting word-currency contradiction blocks cleanly with 0 valid memos & 0 learning
+        def _bad_word_worker(**kw: Any) -> Dict[str, Any]:
+            pid_w = str(kw.get("project_id") or "")
+            lid = f"lease_m12_{uuid.uuid4().hex[:10]}"
+            tid = f"task_m12_{uuid.uuid4().hex[:10]}"
+            idem = f"idem_m12_{uuid.uuid4().hex[:10]}"
+            exec_id = f"exec_m12_{uuid.uuid4().hex[:10]}"
+            ts = now_iso()
+            with db_transaction() as c:
+                c.execute(
+                    "INSERT OR IGNORE INTO infrastructure_nodes (id, name, role, hostname, ip_address, health_status, is_enabled, created_at, updated_at) VALUES ('node-m12', 'Sim', 'vps_worker', 'localhost', '127.0.0.1', 'online', 1, ?, ?)",
+                    (ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO tasks (id, title, description, task_type, status, assigned_worker, idempotency_key, project_id, created_at, updated_at) VALUES (?, 'sim', 'sim', 'inference', 'completed', 'node-m12', ?, ?, ?, ?)",
+                    (tid, idem, pid_w, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_task_leases (id, task_id, worker_id, idempotency_key, status, leased_at, lease_expires_at, heartbeat_at, created_at, updated_at) VALUES (?, ?, 'node-m12', ?, 'completed', ?, ?, ?, ?, ?)",
+                    (lid, tid, idem, ts, ts, ts, ts, ts),
+                )
+                c.execute(
+                    "INSERT INTO worker_executions (id, task_id, lease_id, worker_id, idempotency_key, status, exit_code, started_at, completed_at, runtime_seconds, created_at) VALUES (?, ?, ?, 'node-m12', ?, 'success', 0, ?, ?, 0.2, ?)",
+                    (exec_id, tid, lid, idem, ts, ts, ts),
+                )
+            return {
+                "status": "completed",
+                "response": "I recommend SUP-A at $550.00. Actually, the final price is seven hundred seventy dollars.",
+                "lease_id": lid,
+                "task_id": tid,
+                "execution_id": exec_id,
+                "idempotency_key": idem,
+                "model": "qwen2.5:3b",
+                "gen_tokens": 24,
+                "prompt_tokens": 80,
+                "truncated": False,
+            }
+
+        monkeypatch.setattr(dl, "execute_native_worker_inference", _bad_word_worker)
+        quotes = [
+            {"supplier_id": "SUP-A", "revision": 1, "unit_price": "55.00", "delivery_days": 4, "effective_date": "2026-01-01"},
+            {"supplier_id": "SUP-B", "revision": 1, "unit_price": "70.00", "delivery_days": 6, "effective_date": "2026-01-01"},
+        ]
+        pid_full, _ = _new_project("Evaluate supplier quotes", ["Maximum budget: $650.00"])
+        out_full = dl.advance_deliberate_project(pid_full, quotes_data=quotes, use_live_worker=True, max_steps=5)
+        assert out_full["final_cycle_phase"] == "blocked"
+        assert out_full["establishes_protected_acceptance"] is False
+        valid_memos = [
+            a for a in am.list_artifacts(pid_full)
+            if a.get("filename") == "supplier_recommendation.md" and a.get("validation_state") == "valid"
+        ]
+        assert valid_memos == []
+        assert [r for r in dl.query_verified_procedures("supplier_option_evaluation") if r["project_id"] == pid_full] == []
+
+
+
 
 
 

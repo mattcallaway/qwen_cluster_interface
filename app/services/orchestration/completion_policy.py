@@ -34,25 +34,105 @@ def _contains_token_bounded_id(text: str, identifier: str) -> bool:
 
 
 _MONEY_SPAN_PATTERN = re.compile(
-    r"(?:(?:\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
-    r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s+USD\b"
+    r"(?:(?:US\$\s*|\$\s*|USD\s+)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
+    r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s+(?:US\s+dollars?|dollars?|USD|bucks?)\b(?:\s+and\s+(\d{1,2})\s+cents?\b)?"
     r"|(?<![A-Za-z0-9_.$])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![A-Za-z0-9_.]))",
     re.IGNORECASE,
 )
+
+_NUMBER_WORD_UNITS: Dict[str, int] = {
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+
+_NUMBER_WORD_SCALES: Dict[str, int] = {
+    "hundred": 100,
+    "thousand": 1000,
+    "million": 1000000,
+    "billion": 1000000000,
+}
+
+_WORD_NUM_TOKEN_ALT = "|".join(
+    sorted([*_NUMBER_WORD_UNITS.keys(), *_NUMBER_WORD_SCALES.keys()], key=len, reverse=True)
+)
+
+_WORD_MONEY_SPAN_PATTERN = re.compile(
+    rf"\b((?:(?:{_WORD_NUM_TOKEN_ALT})(?:[-\s]+(?:and\s+)?(?:{_WORD_NUM_TOKEN_ALT}))*))\s+"
+    r"(?:US\s+)?(?:dollars?|USD|bucks?)\b"
+    rf"(?:\s+and\s+((?:{_WORD_NUM_TOKEN_ALT})(?:[-\s]+(?:{_WORD_NUM_TOKEN_ALT}))*|\d{{1,2}})\s+cents?\b)?",
+    re.IGNORECASE,
+)
+
+
+def _parse_english_number_words(phrase: str) -> Optional[int]:
+    """Parse an English cardinal number phrase (e.g. `'seven hundred and seventy'`) into an integer."""
+    tokens = [
+        t
+        for t in re.split(r"[-\s]+", str(phrase or "").strip().lower())
+        if t and t != "and"
+    ]
+    if not tokens:
+        return None
+    total = 0
+    current = 0
+    saw_number = False
+    for tok in tokens:
+        if tok in _NUMBER_WORD_UNITS:
+            current += _NUMBER_WORD_UNITS[tok]
+            saw_number = True
+        elif tok == "hundred":
+            current = (current if current > 0 else 1) * 100
+            saw_number = True
+        elif tok in ("thousand", "million", "billion"):
+            scale = _NUMBER_WORD_SCALES[tok]
+            total += (current if current > 0 else 1) * scale
+            current = 0
+            saw_number = True
+        else:
+            return None
+    return (total + current) if saw_number else None
+
 
 _GENERIC_SUPPLIER_TOKEN_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_-])(?:SUP|OPT|VEN|VENDOR|OPTION|SUPPLIER)-[A-Za-z0-9_-]+(?![A-Za-z0-9_-])"
 )
 
 _CONTRAST_CLAUSE_SPLIT_PATTERN = re.compile(
-    r"(?:;\s*|\b(?:while|whereas|although|though|compared\s+to|versus|vs\.?|unlike|rather\s+than|outperforming)\b)",
+    r"(?:;\s*|\b(?:while|whereas|although|though|compared\s+to|versus|vs\.?|unlike|rather\s+than|instead\s+of|outperforming)\b)",
     re.IGNORECASE,
 )
 
 
 def _extract_monetary_spans(text: str) -> List[Dict[str, Any]]:
-    """Extract monetary mentions with character offsets `(value, start, end, raw)`."""
+    """Extract numeric and word-based monetary mentions with character offsets `(value, start, end, raw)`."""
     spans: List[Dict[str, Any]] = []
+    occupied: List[tuple[int, int]] = []
     for m in _MONEY_SPAN_PATTERN.finditer(text):
         if m.group(1) is not None:
             whole = m.group(1).replace(",", "")
@@ -61,10 +141,16 @@ def _extract_monetary_spans(text: str) -> List[Dict[str, Any]]:
         elif m.group(3) is not None:
             whole = m.group(3).replace(",", "")
             frac = m.group(4)
-            raw_num = f"{whole}.{frac}" if frac is not None else whole
+            cents_extra = m.group(5)
+            if frac is not None:
+                raw_num = f"{whole}.{frac}"
+            elif cents_extra is not None:
+                raw_num = f"{whole}.{int(cents_extra):02d}"
+            else:
+                raw_num = whole
         else:
-            whole = m.group(5).replace(",", "")
-            frac = m.group(6)
+            whole = m.group(6).replace(",", "")
+            frac = m.group(7)
             raw_num = f"{whole}.{frac}"
         try:
             dec = Decimal(raw_num)
@@ -75,8 +161,36 @@ def _extract_monetary_spans(text: str) -> List[Dict[str, Any]]:
                     "end": m.end(),
                     "raw": m.group(0),
                 })
+                occupied.append((m.start(), m.end()))
         except InvalidOperation:
             continue
+
+    for wm_match in _WORD_MONEY_SPAN_PATTERN.finditer(text):
+        s_idx, e_idx = wm_match.start(), wm_match.end()
+        if any(not (e_idx <= os_i or s_idx >= oe_i) for os_i, oe_i in occupied):
+            continue
+        dollars_int = _parse_english_number_words(wm_match.group(1))
+        if dollars_int is None:
+            continue
+        cents_val = 0
+        raw_cents = wm_match.group(2)
+        if raw_cents:
+            if raw_cents.isdigit():
+                cents_val = int(raw_cents)
+            else:
+                parsed_c = _parse_english_number_words(raw_cents)
+                if parsed_c is None or parsed_c >= 100:
+                    continue
+                cents_val = parsed_c
+        dec_val = Decimal(f"{dollars_int}.{cents_val:02d}")
+        spans.append({
+            "value": dec_val,
+            "start": s_idx,
+            "end": e_idx,
+            "raw": wm_match.group(0),
+        })
+
+    spans.sort(key=lambda item: int(item["start"]))
     return spans
 
 
@@ -186,12 +300,13 @@ def _split_into_atomic_clauses(sentence: str, supplier_universe: Set[str]) -> Li
     primary_parts = [p.strip() for p in _CONTRAST_CLAUSE_SPLIT_PATTERN.split(sentence) if p and p.strip()]
     clauses: List[str] = []
     for part in primary_parts:
-        # Further split on ` and ` ONLY when both sides mention a supplier token
-        and_splits = re.split(r"\band\b", part, flags=re.IGNORECASE)
-        if len(and_splits) > 1 and all(bool(_find_supplier_occurrences(seg, supplier_universe)) for seg in and_splits):
-            clauses.extend(seg.strip() for seg in and_splits if seg.strip())
-        else:
-            clauses.append(part)
+        # Further split on ` and ` ONLY when both sides mention a supplier token and `and` is not inside a word-currency phrase
+        if not _WORD_MONEY_SPAN_PATTERN.search(part):
+            and_splits = re.split(r"\band\b", part, flags=re.IGNORECASE)
+            if len(and_splits) > 1 and all(bool(_find_supplier_occurrences(seg, supplier_universe)) for seg in and_splits):
+                clauses.extend(seg.strip() for seg in and_splits if seg.strip())
+                continue
+        clauses.append(part)
     return clauses
 
 
@@ -446,30 +561,53 @@ def evaluate_recommendation_memo_grounding(
     if contradictions:
         cites_cost = False
 
-    # 3. Must never positively recommend/select a disqualified or non-recommended supplier option
+    # 3. Polarity & stance checks: winner must be affirmatively recommended without negation,
+    #    and no non-recommended/disqualified supplier may be positively endorsed (DELIB-024 / M1.2).
     forbidden_ids: Set[str] = {s for s in supplier_universe if s and s != expected_sup}
-    recommends_forbidden = False
-    for fid in sorted(forbidden_ids):
-        pos_rec_pat = re.compile(
-            r"(?<!not\s)(?<!never\s)(?<!cannot\s)(?<!against\s)(?<!neither\s)(?<!nor\s)"
-            r"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s|ing)?|choose|chose|chosen|winner\s+is|award(?:ed)?\s+to)\s+"
-            r"(?:supplier\s*[:\-]?\s*|option\s*[:\-]?\s*|vendor\s*[:\-]?\s*)?"
-            rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])",
-            re.IGNORECASE,
+    nar_pol = _evaluate_recommendation_polarity(
+        narrative,
+        expected_sup=expected_sup,
+        forbidden_ids=forbidden_ids,
+        allow_header_table_fields=bool(header_text),
+    )
+    hdr_pol = (
+        _evaluate_recommendation_polarity(
+            header_text,
+            expected_sup=expected_sup,
+            forbidden_ids=forbidden_ids,
+            allow_header_table_fields=True,
         )
-        if pos_rec_pat.search(narrative) or (header_text and pos_rec_pat.search(header_text)):
-            recommends_forbidden = True
-            break
+        if header_text
+        else None
+    )
+    winner_negations = list(nar_pol["winner_negations"]) + (list(hdr_pol["winner_negations"]) if hdr_pol else [])
+    forbidden_endorsements = list(nar_pol["forbidden_endorsements"]) + (list(hdr_pol["forbidden_endorsements"]) if hdr_pol else [])
+    winner_affirmed_ok = bool(nar_pol["winner_affirmed"] or (hdr_pol and hdr_pol["winner_affirmed"] and not winner_negations))
+    if not header_text:
+        winner_affirmed_ok = bool(nar_pol["winner_affirmed"])
+    recommends_forbidden = len(forbidden_endorsements) > 0
+    rev_contradictions_all = list(nar_sem["revision_contradictions"]) + list((hdr_sem or {}).get("revision_contradictions") or [])
+
+    sup_passed = (
+        cites_sup
+        and winner_affirmed_ok
+        and len(winner_negations) == 0
+        and len(rev_contradictions_all) == 0
+    )
+    if winner_negations:
+        sup_detail = f"Recommended supplier explicitly negated or rejected: {winner_negations}"
+    elif not winner_affirmed_ok:
+        sup_detail = "Memo mentions supplier ID without an affirmative un-negated recommendation"
+    elif rev_contradictions_all:
+        sup_detail = f"Contradictory revision cited: {rev_contradictions_all}"
+    else:
+        sup_detail = "Must affirmatively recommend the exact token-bounded feasible supplier ID (and accurate revision when stated)"
 
     checks = [
         {
             "name": "cites_recommended_supplier",
-            "passed": cites_sup and not bool(nar_sem["revision_contradictions"]) and not bool((hdr_sem or {}).get("revision_contradictions")),
-            "detail": (
-                "Must cite the exact token-bounded feasible recommended supplier ID (and accurate revision when stated)"
-                if not nar_sem["revision_contradictions"]
-                else f"Contradictory revision cited: {nar_sem['revision_contradictions']}"
-            ),
+            "passed": sup_passed,
+            "detail": sup_detail,
         },
         {
             "name": "cites_exact_decimal_cost",
@@ -483,7 +621,11 @@ def evaluate_recommendation_memo_grounding(
         {
             "name": "no_disqualified_supplier_recommended",
             "passed": not recommends_forbidden,
-            "detail": "Must not positively recommend or select a disqualified or non-selected supplier",
+            "detail": (
+                "Must not positively recommend or select a disqualified or non-selected supplier"
+                if not forbidden_endorsements
+                else f"Endorsed non-selected or disqualified supplier: {forbidden_endorsements}"
+            ),
         },
         {
             "name": "non_empty_synthesis",
@@ -492,6 +634,148 @@ def evaluate_recommendation_memo_grounding(
         },
     ]
     return checks
+
+
+def _evaluate_recommendation_polarity(
+    section_text: str,
+    *,
+    expected_sup: str,
+    forbidden_ids: Set[str],
+    allow_header_table_fields: bool = False,
+) -> Dict[str, Any]:
+    """Evaluate affirmative vs negated winner polarity and alternative supplier endorsements (`DELIB-024` / `M1.2`)."""
+    text = str(section_text or "")
+    winner_negations: List[str] = []
+    forbidden_endorsements: List[str] = []
+    winner_affirmed = False
+
+    if expected_sup:
+        esc_w = rf"(?<![A-Za-z0-9_-]){re.escape(expected_sup)}(?![A-Za-z0-9_-])"
+        neg_pre_pats = (
+            re.compile(
+                r"\b(?:do\s+not|don't|never|cannot|can't|should\s+not|shouldn't|must\s+not|mustn't|would\s+not|wouldn't|refuse\s+to|decline\s+to)\s+"
+                r"(?:[A-Za-z]+\s+){0,2}?"
+                r"(?:recommend|select|choose|pick|award|use|take|accept|approve|endorse|favor|prefer|go\s+with|opt\s+for|proceed\s+with|settle\s+on)\b"
+                rf"[^.;!\n]{{0,40}}?{esc_w}",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:reject(?:ed|s|ing)?|disqualif(?:y|ied|ies|ying)|eliminat(?:e|ed|es|ing)|avoid(?:ed|s|ing)?|exclude(?:d|s|ing)?|rule(?:d|s)?\s+out|pass(?:ed|ing)?\s+on|against\s+(?:choosing|selecting|recommending|picking|using))\s+"
+                r"(?:supplier\s*[:\-]?\s*|option\s*[:\-]?\s*|vendor\s*[:\-]?\s*)?"
+                rf"{esc_w}",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                rf"{esc_w}(?:\s*\([^)\n]{{0,45}}\))?\s+"
+                r"(?:is|was|should\s+be|must\s+be|has\s+been|remains|(?:should|must|can|could|would)\s+not\s+be)\s+"
+                r"(?:not\s+(?:recommended|selected|chosen|picked|feasible|viable|eligible|acceptable|preferred)|"
+                r"recommended|selected|chosen|picked|used|awarded|"
+                r"disqualified|rejected|eliminated|infeasible|ineligible|unsuitable|ruled\s+out)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                rf"{esc_w}(?:\s*\([^)\n]{{0,45}}\))?\s+"
+                r"(?:exceed(?:s|ed)|violat(?:es|ed)|fail(?:s|ed))\s+"
+                r"(?:the\s+|our\s+|hard\s+|maximum\s+|max\s+)?(?:budget|ceiling|constraint|delivery|deadline|requirement)",
+                re.IGNORECASE,
+            ),
+        )
+        for idx, npat in enumerate(neg_pre_pats):
+            for nm in npat.finditer(text):
+                matched_frag = nm.group(0)
+                if idx == 2 and not re.search(
+                    r"\b(?:not|disqualified|rejected|eliminated|infeasible|ineligible|unsuitable|ruled\s+out)\b",
+                    matched_frag,
+                    re.IGNORECASE,
+                ):
+                    continue
+                winner_negations.append(matched_frag.strip())
+
+        pos_win_pats = [
+            re.compile(
+                r"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s|ing)?|choose|chose|chosen|pick(?:ed|s|ing)?|"
+                r"go(?:ing)?\s+with|went\s+with|opt(?:ed|s|ing)?\s+for|proceed(?:ed|s|ing)?\s+with|settle(?:d|s)?\s+on|"
+                r"prefer(?:red|s|ring)?|favor(?:ed|s|ing)?|award(?:ed|s|ing)?(?:\s+the\s+\w+)?\s+to|"
+                r"winner(?:\s+is|\s*[:\-])?|(?:best|optimal|top|preferred)\s+(?:supplier|option|vendor|choice))\b"
+                rf"[^.;!\n]{{0,45}}?{esc_w}",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                rf"{esc_w}(?:\s*\([^)\n]{{0,55}}\))?\s+"
+                r"(?:is|was|remains|emerges\s+as|stands\s+out\s+as)\s+"
+                r"(?:our\s+|the\s+|most\s+)?"
+                r"(?:recommended|selected|chosen|preferred|optimal|best|winning|winner|feasible|compliant)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                rf"{esc_w}(?:\s*\([^)\n]{{0,55}}\))?\s+"
+                r"(?:satisfies|meets|complies\s+with)\s+(?:all\s+)?(?:hard\s+|active\s+|budget\s+|delivery\s+)?(?:constraints|requirements)",
+                re.IGNORECASE,
+            ),
+        ]
+        if allow_header_table_fields:
+            pos_win_pats.append(
+                re.compile(rf"Recommended\s+(?:Supplier|Option)[^\n]{{0,40}}?{esc_w}", re.IGNORECASE)
+            )
+        for ppat in pos_win_pats:
+            for pm in ppat.finditer(text):
+                prefix_ctx = text[max(0, pm.start() - 24) : pm.start()]
+                if re.search(
+                    r"\b(?:do\s+not|don't|never|cannot|can't|should\s+not|shouldn't|must\s+not|mustn't|would\s+not|wouldn't|not|neither|nor|against)\s+$",
+                    prefix_ctx,
+                    re.IGNORECASE,
+                ):
+                    continue
+                winner_affirmed = True
+                break
+            if winner_affirmed:
+                break
+
+    for fid in sorted(forbidden_ids):
+        esc_f = rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])"
+        alt_active_pat = re.compile(
+            r"\b(?:recommend(?:ed|s|ing)?|select(?:ed|s|ing)?|choose|chose|chosen|pick(?:ed|s|ing)?|"
+            r"go(?:ing)?\s+with|went\s+with|opt(?:ed|s|ing)?\s+for|proceed(?:ed|s|ing)?\s+with|settle(?:d|s)?\s+on|"
+            r"switch(?:ed|es|ing)?\s+to|use|take|prefer(?:red|s|ring)?|favor(?:ed|s|ing)?|"
+            r"award(?:ed|s|ing)?(?:\s+the\s+\w+)?\s+to|winner\s+is|winner\s*[:\-]|"
+            r"recommended\s+(?:supplier|option|vendor|choice)\s*(?:is|[:\-])|"
+            r"(?:our|the|final|better|best)\s+(?:choice|selection|pick|recommendation)\s+is)\s+"
+            r"(?:supplier\s*[:\-]?\s*|option\s*[:\-]?\s*|vendor\s*[:\-]?\s*)?"
+            rf"{esc_f}",
+            re.IGNORECASE,
+        )
+        for am_match in alt_active_pat.finditer(text):
+            before_f = text[max(0, am_match.start() - 28) : am_match.start()]
+            if re.search(
+                r"\b(?:do\s+not|don't|never|cannot|can't|should\s+not|shouldn't|must\s+not|mustn't|would\s+not|wouldn't|not|neither|nor|against|avoid|reject(?:ed)?)\s+$",
+                before_f,
+                re.IGNORECASE,
+            ):
+                continue
+            forbidden_endorsements.append(am_match.group(0).strip())
+
+        instead_pat = re.compile(rf"{esc_f}\s+instead\b", re.IGNORECASE)
+        for im in instead_pat.finditer(text):
+            before_i = text[max(0, im.start() - 20) : im.start()]
+            if re.search(r"\b(?:instead\s+of|rather\s+than|over)\s+$", before_i, re.IGNORECASE):
+                continue
+            forbidden_endorsements.append(im.group(0).strip())
+
+        alt_passive_pat = re.compile(
+            rf"{esc_f}(?:\s*\([^)\n]{{0,45}}\))?\s+"
+            r"(?:is|was|should\s+be|must\s+be|will\s+be)\s+"
+            r"(?:our\s+|the\s+)?"
+            r"(?:recommended|selected|chosen|preferred|awarded|winning|winner|better\s+choice|best\s+option|optimal\s+choice|choice)\b",
+            re.IGNORECASE,
+        )
+        for pm_f in alt_passive_pat.finditer(text):
+            forbidden_endorsements.append(pm_f.group(0).strip())
+
+    return {
+        "winner_affirmed": winner_affirmed and not winner_negations,
+        "winner_negations": winner_negations,
+        "forbidden_endorsements": forbidden_endorsements,
+    }
 
 
 def verify_grounded_recommendation_memo_payload(
