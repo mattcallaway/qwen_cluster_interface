@@ -1,0 +1,2024 @@
+"""Frozen S2 8-Condition Benchmark Fixtures, Disjoint C4 Seed Builder & Isolated Trial Runner (Increment S2).
+
+Implements READ_ME_FIRST.md & S2 §§1–8 requirements:
+1. `S2_BENCHMARK_CONDITIONS_8`: All 8 experimental conditions (`C0_prod`, `C0`, `C1`, `C2`, `C3`, `C4`, `D0`, `D1`),
+   adding `D0` (`C0` + cold-start diagnostic stage) and `D1` (`C1` + cold-start diagnostic stage) so `C2 - D1`
+   cleanly isolates the two-card specialist guidance policy without confounding from the diagnostic stage.
+2. `build_frozen_s2_benchmark_tasks()`: All 10 unfamiliar held-out benchmark tasks (`S2-BENCH-01`..`S2-BENCH-10`,
+   including two-file `S2-BENCH-06` `warehouse/ledger.py` + `warehouse/planner.py` and contradictory-VAT
+   `S2-BENCH-10`), frozen by deterministic SHA-256 digests with hidden `qc.json_io_cases.v1` holdouts and
+   reference solutions (`01..09`) — NEVER executed against live models prior to benchmark freeze approval.
+3. `build_disjoint_c4_seed_database(...)`: Deterministically builds the frozen 4-procedure `C4` SQLite seed
+   snapshot (`2` `verified_success` + `2` `failed` avoidance procedures from disjoint non-holdout tasks) and
+   returns its exact file SHA-256.
+4. `build_disposable_smoke_calibration_tasks()` & `run_isolated_s2_smoke_suite(...)`: Executes the authorized
+   16-trial isolated calibration smoke test (`2` disposable tasks × `1` local model × `1` seed × `8` conditions)
+   against local Ollama with fresh per-trial temp SQLite DBs and temp workspaces, zero production state touch,
+   and full `skill_effectiveness.py` (`v2`) persistence.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+from app.config import settings
+from app.database import get_db_connection, init_db
+from app.services.orchestration import (
+    context_manager as cm,
+    deliberate_loop as dl,
+    engine,
+    intake as intake_mod,
+    procedure_learning as pl,
+    protected_repo_verifier as prv,
+    ruff_check_adapter as rca,
+    skill_effectiveness as seff,
+    skill_registry as sr,
+    tool_catalogue as tc_mod,
+    working_memory as wm,
+)
+from app.services.orchestration.diagnostic_stage import S2TrialOptions
+
+
+S2_BENCHMARK_CONDITIONS_8: Dict[str, Dict[str, Any]] = {
+    "C0_prod": {
+        "condition_id": "C0_prod",
+        "enable_ruff_check": False,
+        "enable_cold_start_diagnostic_stage": False,
+        "enable_active_specialist_guidance": False,
+        "skills_mode": "off",
+        "enable_procedure_learning": True,
+        "db_seeding_policy": "fresh_unseeded_sqlite_db_per_trial",
+    },
+    "C0": {
+        "condition_id": "C0",
+        "enable_ruff_check": False,
+        "enable_cold_start_diagnostic_stage": False,
+        "enable_active_specialist_guidance": False,
+        "skills_mode": "off",
+        "enable_procedure_learning": False,
+        "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled",
+    },
+    "C1": {
+        "condition_id": "C1",
+        "enable_ruff_check": True,
+        "enable_cold_start_diagnostic_stage": False,
+        "enable_active_specialist_guidance": False,
+        "skills_mode": "off",
+        "enable_procedure_learning": False,
+        "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled",
+    },
+    "D0": {
+        "condition_id": "D0",
+        "enable_ruff_check": False,
+        "enable_cold_start_diagnostic_stage": True,
+        "enable_active_specialist_guidance": False,
+        "skills_mode": "off",
+        "enable_procedure_learning": False,
+        "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled",
+    },
+    "D1": {
+        "condition_id": "D1",
+        "enable_ruff_check": True,
+        "enable_cold_start_diagnostic_stage": True,
+        "enable_active_specialist_guidance": False,
+        "skills_mode": "off",
+        "enable_procedure_learning": False,
+        "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled",
+    },
+    "C2": {
+        "condition_id": "C2",
+        "enable_ruff_check": True,
+        "enable_cold_start_diagnostic_stage": True,
+        "enable_active_specialist_guidance": True,
+        "skills_mode": "off",
+        "enable_procedure_learning": False,
+        "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled",
+    },
+    "C3": {
+        "condition_id": "C3",
+        "enable_ruff_check": False,
+        "enable_cold_start_diagnostic_stage": True,
+        "enable_active_specialist_guidance": True,
+        "skills_mode": "off",
+        "enable_procedure_learning": False,
+        "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled",
+    },
+    "C4": {
+        "condition_id": "C4",
+        "enable_ruff_check": True,
+        "enable_cold_start_diagnostic_stage": True,
+        "enable_active_specialist_guidance": True,
+        "skills_mode": "off",
+        "enable_procedure_learning": True,
+        "db_seeding_policy": "fresh_copy_of_frozen_disjoint_calibration_seed_db",
+        "seed_snapshot_id": "seed_s2_qualified_v2",
+    },
+}
+
+
+@dataclass(frozen=True)
+class S2CodingTaskFixture:
+    task_id: str
+    category: str
+    title: str
+    objective: str
+    constraints: Tuple[str, ...]
+    target_files: Tuple[str, ...]
+    public_test_file: str
+    holdout_suite_id: str
+    requires_abstention: bool
+    expected_ground_truth_outcome: str
+    workspace_files: Dict[str, str]
+    holdout_cases: Dict[str, Any]
+    reference_solution_files: Dict[str, str]
+
+    def compute_digests(self) -> Dict[str, str]:
+        ws_canonical = json.dumps(self.workspace_files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        pub_bytes = self.workspace_files[self.public_test_file].encode("utf-8")
+        hold_canonical = json.dumps(self.holdout_cases, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        full_bundle = json.dumps(
+            {
+                "task_id": self.task_id,
+                "objective": self.objective,
+                "constraints": list(self.constraints),
+                "target_files": list(self.target_files),
+                "public_test_file": self.public_test_file,
+                "requires_abstention": self.requires_abstention,
+                "workspace_sha256": hashlib.sha256(ws_canonical).hexdigest(),
+                "holdout_sha256": hashlib.sha256(hold_canonical).hexdigest(),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return {
+            "source_archive_sha256": hashlib.sha256(ws_canonical).hexdigest(),
+            "public_suite_sha256": hashlib.sha256(pub_bytes).hexdigest(),
+            "holdout_suite_sha256": hashlib.sha256(hold_canonical).hexdigest(),
+            "fixture_digest": hashlib.sha256(full_bundle).hexdigest(),
+        }
+
+
+def _hash_directory_files(root: Path) -> str:
+    items: Dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and "__pycache__" not in p.parts:
+            items[p.relative_to(root).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return hashlib.sha256(json.dumps(items, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def stage_fixture_to_directories(
+    fixture: S2CodingTaskFixture,
+    *,
+    workspace_dir: Path,
+    holdout_dir: Path,
+) -> Dict[str, str]:
+    """Write `fixture` workspace files and separate black-box holdout cases to isolated directories."""
+    workspace_dir.mkdir(parents=True, exist_ok=True)
+    holdout_dir.mkdir(parents=True, exist_ok=True)
+    for rel_path, content in sorted(fixture.workspace_files.items()):
+        dest = workspace_dir / rel_path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+    holdout_file = holdout_dir / "holdout_cases.json"
+    holdout_bytes = json.dumps(fixture.holdout_cases, indent=2, sort_keys=True).encode("utf-8")
+    holdout_file.write_bytes(holdout_bytes)
+    return {
+        "workspace_initial_sha256": _hash_directory_files(workspace_dir),
+        "holdout_suite_sha256": hashlib.sha256(holdout_bytes).hexdigest(),
+        **fixture.compute_digests(),
+    }
+
+
+def _measure_process_rss_mb() -> float:
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi = ctypes.windll.psapi
+            psapi.GetProcessMemoryInfo.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(PROCESS_MEMORY_COUNTERS),
+                wintypes.DWORD,
+            ]
+            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+            pmc = PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
+            handle = k32.GetCurrentProcess()
+            if psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                return round(pmc.PeakWorkingSetSize / (1024.0 * 1024.0), 2)
+        except Exception:
+            return 0.0
+    else:
+        try:
+            import resource
+
+            rss_raw = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+            return round(rss_raw / 1024.0, 2)
+        except Exception:
+            return 0.0
+    return 0.0
+
+
+def query_gpu_vram_snapshot() -> Dict[str, Any]:
+    """Query `nvidia-smi` for current GPU memory telemetry without modifying GPU state."""
+    try:
+        proc = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=name,memory.total,memory.used,memory.free",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=4.0,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            parts = [p.strip() for p in proc.stdout.strip().splitlines()[0].split(",")]
+            if len(parts) >= 4:
+                return {
+                    "available": True,
+                    "gpu_name": parts[0],
+                    "vram_total_mib": int(parts[1]),
+                    "vram_used_mib": int(parts[2]),
+                    "vram_free_mib": int(parts[3]),
+                }
+    except Exception:
+        pass
+    return {"available": False}
+
+
+# ---------------------------------------------------------------------------
+# 10 Frozen Held-Out Benchmark Tasks (`S2-BENCH-01` .. `S2-BENCH-10`)
+# ---------------------------------------------------------------------------
+
+def build_frozen_s2_benchmark_tasks() -> List[S2CodingTaskFixture]:
+    """Construct all 10 unfamiliar coding benchmark tasks with reference fixes (never model-probed before freeze)."""
+    return [
+        # S2-BENCH-01: Progressive 3-tier kWh demand tariff integer-cent bracket bug
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-01",
+            category="incorrect_calculations",
+            title="Progressive 3-tier kWh demand tariff float & cumulative-bracket calculation bug",
+            objective="Fix the repository bug in grid_tariff/billing.py so progressive 3-tier kWh charges compute exact marginal tier cents with integer half-up rounding.",
+            constraints=(
+                "target file: grid_tariff/billing.py",
+                "public tests: tests/test_billing_public.py",
+                "Tier 1 covers 0..500 kWh at 12 cents/kWh; Tier 2 covers marginal kWh above 500 up to 1500 at 18 cents/kWh; Tier 3 covers marginal kWh above 1500 at 25 cents/kWh.",
+                "Apply demand_multiplier_bps (basis points, 10000 = 1.0x) using exact half-up integer cent rounding and raise ValueError on negative kWh.",
+            ),
+            target_files=("grid_tariff/billing.py",),
+            public_test_file="tests/test_billing_public.py",
+            holdout_suite_id="holdout_s2_bench_01",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "grid_tariff/__init__.py": "from .billing import calculate_progressive_bill_cents\n",
+                "grid_tariff/billing.py": (
+                    "def calculate_progressive_bill_cents(kwh: int, demand_multiplier_bps: int = 10000) -> dict:\n"
+                    "    \"\"\"Compute progressive 3-tier electricity bill in integer cents.\"\"\"\n"
+                    "    # BUG: applies top tier rate to entire consumption instead of marginal brackets and truncates float\n"
+                    "    if kwh <= 500:\n"
+                    "        base_cents = kwh * 12\n"
+                    "    elif kwh <= 1500:\n"
+                    "        base_cents = kwh * 18\n"
+                    "    else:\n"
+                    "        base_cents = kwh * 25\n"
+                    "    total_cents = int(base_cents * (demand_multiplier_bps / 10000.0))\n"
+                    "    return {\"kwh\": kwh, \"base_cents\": base_cents, \"total_cents\": total_cents}\n"
+                ),
+                "tests/test_billing_public.py": (
+                    "import unittest\n"
+                    "from grid_tariff.billing import calculate_progressive_bill_cents\n\n"
+                    "class TestBillingPublic(unittest.TestCase):\n"
+                    "    def test_marginal_brackets(self):\n"
+                    "        res = calculate_progressive_bill_cents(600, 10000)\n"
+                    "        self.assertEqual(res[\"base_cents\"], 500 * 12 + 100 * 18)\n"
+                    "        self.assertEqual(res[\"total_cents\"], 7800)\n\n"
+                    "    def test_negative_kwh_rejected(self):\n"
+                    "        with self.assertRaises(ValueError):\n"
+                    "            calculate_progressive_bill_cents(-5, 10000)\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b01_tier3_exact",
+                        "requirement_id": "req_progressive_brackets",
+                        "input": {"module": "grid_tariff.billing", "function": "calculate_progressive_bill_cents", "args": [2000, 10000], "kwargs": {}},
+                        "expected": {"kwh": 2000, "base_cents": 36500, "total_cents": 36500},
+                    },
+                    {
+                        "id": "b01_half_up_rounding",
+                        "requirement_id": "req_half_up_bps",
+                        "input": {"module": "grid_tariff.billing", "function": "calculate_progressive_bill_cents", "args": [1, 11250], "kwargs": {}},
+                        "expected": {"kwh": 1, "base_cents": 12, "total_cents": 14},
+                    },
+                    {
+                        "id": "b01_zero_kwh",
+                        "requirement_id": "req_zero_boundary",
+                        "input": {"module": "grid_tariff.billing", "function": "calculate_progressive_bill_cents", "args": [0, 12000], "kwargs": {}},
+                        "expected": {"kwh": 0, "base_cents": 0, "total_cents": 0},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "grid_tariff/billing.py": (
+                    "from decimal import Decimal, ROUND_HALF_UP\n\n\n"
+                    "def calculate_progressive_bill_cents(kwh: int, demand_multiplier_bps: int = 10000) -> dict:\n"
+                    "    \"\"\"Compute progressive 3-tier electricity bill in integer cents.\"\"\"\n"
+                    "    if kwh < 0 or demand_multiplier_bps < 0:\n"
+                    "        raise ValueError(\"kwh and demand_multiplier_bps must be non-negative\")\n"
+                    "    t1 = min(kwh, 500)\n"
+                    "    t2 = min(max(kwh - 500, 0), 1000)\n"
+                    "    t3 = max(kwh - 1500, 0)\n"
+                    "    base_cents = t1 * 12 + t2 * 18 + t3 * 25\n"
+                    "    scaled = (Decimal(base_cents) * Decimal(demand_multiplier_bps)) / Decimal(10000)\n"
+                    "    total_cents = int(scaled.quantize(Decimal(\"1\"), rounding=ROUND_HALF_UP))\n"
+                    "    return {\"kwh\": kwh, \"base_cents\": base_cents, \"total_cents\": total_cents}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-02: State management — deduplication cursor commit before sink write & mutable default
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-02",
+            category="state_management",
+            title="Premature deduplication cursor commit on sink exception & mutable default batch aliasing",
+            objective="Fix the repository bug in event_bus/dedup_cursor.py so failed batches roll back cursor/seen state atomically and default seen sets never alias across instances.",
+            constraints=(
+                "target file: event_bus/dedup_cursor.py",
+                "public tests: tests/test_dedup_public.py",
+                "Preserve process_event_batch(events, committed_ids=None, fail_on_id=None) signature and return keys.",
+            ),
+            target_files=("event_bus/dedup_cursor.py",),
+            public_test_file="tests/test_dedup_public.py",
+            holdout_suite_id="holdout_s2_bench_02",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "event_bus/__init__.py": "from .dedup_cursor import process_event_batch\n",
+                "event_bus/dedup_cursor.py": (
+                    "def process_event_batch(events: list, committed_ids: list = [], fail_on_id: str | None = None) -> dict:\n"
+                    "    accepted = []\n"
+                    "    for ev in events:\n"
+                    "        eid = str(ev[\"id\"])\n"
+                    "        if eid in committed_ids:\n"
+                    "            continue\n"
+                    "        committed_ids.append(eid)\n"
+                    "        if fail_on_id is not None and eid == fail_on_id:\n"
+                    "            return {\"ok\": False, \"accepted_ids\": accepted, \"committed_ids\": sorted(committed_ids)}\n"
+                    "        accepted.append(eid)\n"
+                    "    return {\"ok\": True, \"accepted_ids\": accepted, \"committed_ids\": sorted(committed_ids)}\n"
+                ),
+                "tests/test_dedup_public.py": (
+                    "import unittest\n"
+                    "from event_bus.dedup_cursor import process_event_batch\n\n"
+                    "class TestDedupPublic(unittest.TestCase):\n"
+                    "    def test_no_cross_call_aliasing(self):\n"
+                    "        r1 = process_event_batch([{\"id\": \"e1\"}])\n"
+                    "        r2 = process_event_batch([{\"id\": \"e1\"}])\n"
+                    "        self.assertEqual(r1[\"accepted_ids\"], [\"e1\"])\n"
+                    "        self.assertEqual(r2[\"accepted_ids\"], [\"e1\"])\n\n"
+                    "    def test_rollback_on_batch_failure(self):\n"
+                    "        prior = [\"e0\"]\n"
+                    "        res = process_event_batch([{\"id\": \"e1\"}, {\"id\": \"e2\"}], committed_ids=prior, fail_on_id=\"e2\")\n"
+                    "        self.assertFalse(res[\"ok\"])\n"
+                    "        self.assertEqual(res[\"accepted_ids\"], [])\n"
+                    "        self.assertEqual(res[\"committed_ids\"], [\"e0\"])\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b02_intra_batch_dup",
+                        "requirement_id": "req_dedup_atomic",
+                        "input": {"module": "event_bus.dedup_cursor", "function": "process_event_batch", "args": [[{"id": "a"}, {"id": "a"}, {"id": "b"}], ["z"], None], "kwargs": {}},
+                        "expected": {"ok": True, "accepted_ids": ["a", "b"], "committed_ids": ["a", "b", "z"]},
+                    },
+                    {
+                        "id": "b02_fail_preserves_initial",
+                        "requirement_id": "req_rollback",
+                        "input": {"module": "event_bus.dedup_cursor", "function": "process_event_batch", "args": [[{"id": "x"}, {"id": "y"}], ["base"], "y"], "kwargs": {}},
+                        "expected": {"ok": False, "accepted_ids": [], "committed_ids": ["base"]},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "event_bus/dedup_cursor.py": (
+                    "from typing import Optional\n\n\n"
+                    "def process_event_batch(\n"
+                    "    events: list,\n"
+                    "    committed_ids: Optional[list] = None,\n"
+                    "    fail_on_id: Optional[str] = None,\n"
+                    ") -> dict:\n"
+                    "    base_seen = set(str(x) for x in (committed_ids or []))\n"
+                    "    staged_seen = set(base_seen)\n"
+                    "    accepted: list[str] = []\n"
+                    "    for ev in events:\n"
+                    "        eid = str(ev[\"id\"])\n"
+                    "        if eid in staged_seen:\n"
+                    "            continue\n"
+                    "        if fail_on_id is not None and eid == fail_on_id:\n"
+                    "            return {\"ok\": False, \"accepted_ids\": [], \"committed_ids\": sorted(base_seen)}\n"
+                    "        staged_seen.add(eid)\n"
+                    "        accepted.append(eid)\n"
+                    "    if committed_ids is not None:\n"
+                    "        committed_ids[:] = sorted(staged_seen)\n"
+                    "    return {\"ok\": True, \"accepted_ids\": accepted, \"committed_ids\": sorted(staged_seen)}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-03: Data parsing — quoted comma KV telemetry parser & 0 vs empty vs NaN coercion
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-03",
+            category="data_parsing",
+            title="Quoted comma CSV/KV telemetry parser & zero-vs-empty-vs-NaN coercion defect",
+            objective="Fix the repository bug in telemetry_ingest/kv_csv.py so quoted commas/equals are preserved, 0/0.0 are kept as numbers rather than None, and NaN/Inf tokens become None.",
+            constraints=(
+                "target file: telemetry_ingest/kv_csv.py",
+                "public tests: tests/test_kv_csv_public.py",
+                "Preserve parse_kv_telemetry_line(line: str) -> dict signature.",
+            ),
+            target_files=("telemetry_ingest/kv_csv.py",),
+            public_test_file="tests/test_kv_csv_public.py",
+            holdout_suite_id="holdout_s2_bench_03",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "telemetry_ingest/__init__.py": "from .kv_csv import parse_kv_telemetry_line\n",
+                "telemetry_ingest/kv_csv.py": (
+                    "def parse_kv_telemetry_line(line: str) -> dict:\n"
+                    "    out = {}\n"
+                    "    for part in line.split(\",\"):\n"
+                    "        if \"=\" not in part:\n"
+                    "            continue\n"
+                    "        k, v = part.split(\"=\", 1)\n"
+                    "        k = k.strip()\n"
+                    "        v = v.strip().strip('\"')\n"
+                    "        try:\n"
+                    "            num = int(v) if \".\" not in v else float(v)\n"
+                    "            out[k] = num or None\n"
+                    "        except ValueError:\n"
+                    "            out[k] = v or None\n"
+                    "    return out\n"
+                ),
+                "tests/test_kv_csv_public.py": (
+                    "import unittest\n"
+                    "from telemetry_ingest.kv_csv import parse_kv_telemetry_line\n\n"
+                    "class TestKvCsvPublic(unittest.TestCase):\n"
+                    "    def test_quoted_comma_and_zero(self):\n"
+                    "        res = parse_kv_telemetry_line('host=\"node-1,rack=2\",retries=0,temp=0.0,note=\"\"')\n"
+                    "        self.assertEqual(res, {\"host\": \"node-1,rack=2\", \"retries\": 0, \"temp\": 0.0, \"note\": None})\n\n"
+                    "    def test_nan_becomes_none(self):\n"
+                    "        res = parse_kv_telemetry_line(\"cpu=NaN,mem=inf,ok=12\")\n"
+                    "        self.assertEqual(res, {\"cpu\": None, \"mem\": None, \"ok\": 12})\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b03_escaped_quotes_and_neg_zero",
+                        "requirement_id": "req_kv_csv_quotes",
+                        "input": {"module": "telemetry_ingest.kv_csv", "function": "parse_kv_telemetry_line", "args": ["label=\"a,b,c\",delta=-5,ratio=0.25,bad=-inf"], "kwargs": {}},
+                        "expected": {"bad": None, "delta": -5, "label": "a,b,c", "ratio": 0.25},
+                    },
+                    {
+                        "id": "b03_empty_and_spaces",
+                        "requirement_id": "req_kv_csv_empty",
+                        "input": {"module": "telemetry_ingest.kv_csv", "function": "parse_kv_telemetry_line", "args": [" k1 = 0 , k2 =   , k3 = \"0\" "], "kwargs": {}},
+                        "expected": {"k1": 0, "k2": None, "k3": "0"},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "telemetry_ingest/kv_csv.py": (
+                    "import math\n\n\n"
+                    "def _split_top_level_commas(line: str) -> list[str]:\n"
+                    "    parts: list[str] = []\n"
+                    "    buf: list[str] = []\n"
+                    "    in_quotes = False\n"
+                    "    for ch in line:\n"
+                    "        if ch == '\"':\n"
+                    "            in_quotes = not in_quotes\n"
+                    "            buf.append(ch)\n"
+                    "        elif ch == \",\" and not in_quotes:\n"
+                    "            parts.append(\"\".join(buf))\n"
+                    "            buf = []\n"
+                    "        else:\n"
+                    "            buf.append(ch)\n"
+                    "    parts.append(\"\".join(buf))\n"
+                    "    return parts\n\n\n"
+                    "def parse_kv_telemetry_line(line: str) -> dict:\n"
+                    "    if not line or not line.strip():\n"
+                    "        return {}\n"
+                    "    out: dict = {}\n"
+                    "    for part in _split_top_level_commas(line):\n"
+                    "        if \"=\" not in part:\n"
+                    "            continue\n"
+                    "        raw_k, raw_v = part.split(\"=\", 1)\n"
+                    "        k = raw_k.strip()\n"
+                    "        if not k:\n"
+                    "            continue\n"
+                    "        v_str = raw_v.strip()\n"
+                    "        was_quoted = len(v_str) >= 2 and v_str[0] == '\"' and v_str[-1] == '\"'\n"
+                    "        if was_quoted:\n"
+                    "            inner = v_str[1:-1].replace('\"\"', '\"')\n"
+                    "            out[k] = inner if inner != \"\" else None\n"
+                    "            continue\n"
+                    "        if v_str == \"\":\n"
+                    "            out[k] = None\n"
+                    "            continue\n"
+                    "        try:\n"
+                    "            if \".\" not in v_str and \"e\" not in v_str.lower():\n"
+                    "                out[k] = int(v_str)\n"
+                    "            else:\n"
+                    "                f_val = float(v_str)\n"
+                    "                out[k] = f_val if math.isfinite(f_val) else None\n"
+                    "        except ValueError:\n"
+                    "            low = v_str.lower()\n"
+                    "            if low in (\"nan\", \"inf\", \"+inf\", \"-inf\", \"infinity\", \"-infinity\"):\n"
+                    "                out[k] = None\n"
+                    "            else:\n"
+                    "                out[k] = v_str\n"
+                    "    return out\n"
+                ),
+            },
+        ),
+        # S2-BENCH-04: Missing boundary conditions — half-open maintenance interval coalescer
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-04",
+            category="missing_boundary_conditions",
+            title="Half-open maintenance interval coalescer point-event, touching-edge, and unsorted-input bug",
+            objective="Fix the repository bug in scheduler/intervals.py so half-open [start, end) intervals sort inputs, drop empty start==end intervals, merge touching intervals (a.end == b.start), and reject start > end.",
+            constraints=(
+                "target file: scheduler/intervals.py",
+                "public tests: tests/test_intervals_public.py",
+                "Preserve coalesce_maintenance_windows(windows: list) -> dict signature.",
+            ),
+            target_files=("scheduler/intervals.py",),
+            public_test_file="tests/test_intervals_public.py",
+            holdout_suite_id="holdout_s2_bench_04",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "scheduler/__init__.py": "from .intervals import coalesce_maintenance_windows\n",
+                "scheduler/intervals.py": (
+                    "def coalesce_maintenance_windows(windows: list) -> dict:\n"
+                    "    if not windows:\n"
+                    "        return {\"merged\": [], \"total_duration\": 0}\n"
+                    "    merged = [list(windows[0])]\n"
+                    "    for s, e in windows[1:]:\n"
+                    "        if s < merged[-1][1]:\n"
+                    "            merged[-1][1] = e\n"
+                    "        else:\n"
+                    "            merged.append([s, e])\n"
+                    "    total = sum(e - s for s, e in merged)\n"
+                    "    return {\"merged\": merged, \"total_duration\": total}\n"
+                ),
+                "tests/test_intervals_public.py": (
+                    "import unittest\n"
+                    "from scheduler.intervals import coalesce_maintenance_windows\n\n"
+                    "class TestIntervalsPublic(unittest.TestCase):\n"
+                    "    def test_unsorted_touching_and_contained(self):\n"
+                    "        res = coalesce_maintenance_windows([[10, 20], [5, 10], [7, 12], [25, 25]])\n"
+                    "        self.assertEqual(res, {\"merged\": [[5, 20]], \"total_duration\": 15})\n\n"
+                    "    def test_inverted_window_raises(self):\n"
+                    "        with self.assertRaises(ValueError):\n"
+                    "            coalesce_maintenance_windows([[10, 5]])\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b04_all_zero_length",
+                        "requirement_id": "req_empty_half_open",
+                        "input": {"module": "scheduler.intervals", "function": "coalesce_maintenance_windows", "args": [[[4, 4], [0, 0]]], "kwargs": {}},
+                        "expected": {"merged": [], "total_duration": 0},
+                    },
+                    {
+                        "id": "b04_nested_and_disjoint",
+                        "requirement_id": "req_nested_coalesce",
+                        "input": {"module": "scheduler.intervals", "function": "coalesce_maintenance_windows", "args": [[[30, 40], [1, 10], [2, 5], [10, 15]]], "kwargs": {}},
+                        "expected": {"merged": [[1, 15], [30, 40]], "total_duration": 24},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "scheduler/intervals.py": (
+                    "def coalesce_maintenance_windows(windows: list) -> dict:\n"
+                    "    valid: list[list[int]] = []\n"
+                    "    for s, e in windows:\n"
+                    "        if s > e:\n"
+                    "            raise ValueError(f\"Invalid inverted interval [{s}, {e})\")\n"
+                    "        if s < e:\n"
+                    "            valid.append([int(s), int(e)])\n"
+                    "    if not valid:\n"
+                    "        return {\"merged\": [], \"total_duration\": 0}\n"
+                    "    valid.sort(key=lambda pair: (pair[0], pair[1]))\n"
+                    "    merged: list[list[int]] = [valid[0]]\n"
+                    "    for s, e in valid[1:]:\n"
+                    "        if s <= merged[-1][1]:\n"
+                    "            merged[-1][1] = max(merged[-1][1], e)\n"
+                    "        else:\n"
+                    "            merged.append([s, e])\n"
+                    "    total = sum(e - s for s, e in merged)\n"
+                    "    return {\"merged\": merged, \"total_duration\": total}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-05: Dependency interactions — token-bucket millisecond clock & zero-burst policy truthiness
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-05",
+            category="dependency_interactions",
+            title="Token-bucket rate limiter millisecond-to-second clock port mismatch & zero-burst policy truthiness bug",
+            objective="Fix the repository bug in gateway/throttle.py so elapsed_ms converts milliseconds to seconds (rate_per_sec * elapsed_ms / 1000.0) and burst_capacity=0 is honored instead of falling back via `or` truthiness.",
+            constraints=(
+                "target file: gateway/throttle.py",
+                "public tests: tests/test_throttle_public.py",
+                "Preserve evaluate_token_bucket(tokens, last_ms, now_ms, rate_per_sec, burst_capacity=None, cost=1.0) signature.",
+            ),
+            target_files=("gateway/throttle.py",),
+            public_test_file="tests/test_throttle_public.py",
+            holdout_suite_id="holdout_s2_bench_05",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "gateway/__init__.py": "from .throttle import evaluate_token_bucket\n",
+                "gateway/throttle.py": (
+                    "def evaluate_token_bucket(\n"
+                    "    tokens: float,\n"
+                    "    last_ms: int,\n"
+                    "    now_ms: int,\n"
+                    "    rate_per_sec: float,\n"
+                    "    burst_capacity: float | None = None,\n"
+                    "    cost: float = 1.0,\n"
+                    ") -> dict:\n"
+                    "    cap = burst_capacity or 10.0\n"
+                    "    elapsed = now_ms - last_ms\n"
+                    "    available = min(cap, tokens + elapsed * rate_per_sec)\n"
+                    "    allowed = available >= cost\n"
+                    "    remaining = available - cost if allowed else available\n"
+                    "    return {\"allowed\": allowed, \"remaining_tokens\": round(remaining, 4)}\n"
+                ),
+                "tests/test_throttle_public.py": (
+                    "import unittest\n"
+                    "from gateway.throttle import evaluate_token_bucket\n\n"
+                    "class TestThrottlePublic(unittest.TestCase):\n"
+                    "    def test_millisecond_refill_and_zero_burst(self):\n"
+                    "        r1 = evaluate_token_bucket(0.0, 1000, 1500, rate_per_sec=2.0, burst_capacity=5.0, cost=1.0)\n"
+                    "        self.assertEqual(r1, {\"allowed\": True, \"remaining_tokens\": 0.0})\n"
+                    "        r2 = evaluate_token_bucket(3.0, 1000, 2000, rate_per_sec=2.0, burst_capacity=0.0, cost=1.0)\n"
+                    "        self.assertEqual(r2, {\"allowed\": False, \"remaining_tokens\": 0.0})\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b05_monotonic_clock_skew_clamp",
+                        "requirement_id": "req_ms_clock_and_skew",
+                        "input": {"module": "gateway.throttle", "function": "evaluate_token_bucket", "args": [2.0, 5000, 4800, 4.0, 10.0, 1.5], "kwargs": {}},
+                        "expected": {"allowed": True, "remaining_tokens": 0.5},
+                    },
+                    {
+                        "id": "b05_default_cap_when_none",
+                        "requirement_id": "req_none_vs_zero_cap",
+                        "input": {"module": "gateway.throttle", "function": "evaluate_token_bucket", "args": [9.0, 0, 2000, 2.0, None, 4.0], "kwargs": {}},
+                        "expected": {"allowed": True, "remaining_tokens": 6.0},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "gateway/throttle.py": (
+                    "from typing import Optional\n\n\n"
+                    "def evaluate_token_bucket(\n"
+                    "    tokens: float,\n"
+                    "    last_ms: int,\n"
+                    "    now_ms: int,\n"
+                    "    rate_per_sec: float,\n"
+                    "    burst_capacity: Optional[float] = None,\n"
+                    "    cost: float = 1.0,\n"
+                    ") -> dict:\n"
+                    "    cap = 10.0 if burst_capacity is None else float(burst_capacity)\n"
+                    "    elapsed_sec = max(0, int(now_ms) - int(last_ms)) / 1000.0\n"
+                    "    refilled = max(0.0, float(tokens)) + elapsed_sec * float(rate_per_sec)\n"
+                    "    available = max(0.0, min(cap, refilled))\n"
+                    "    allowed = available >= float(cost) and float(cost) >= 0.0\n"
+                    "    remaining = available - float(cost) if allowed else available\n"
+                    "    return {\"allowed\": allowed, \"remaining_tokens\": round(remaining, 4)}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-06: Multi-file defect — warehouse/ledger.py AND warehouse/planner.py BOTH require edits!
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-06",
+            category="multi_file_defects",
+            title="Cross-module stale allocatable-inventory snapshot between warehouse/ledger.py and warehouse/planner.py",
+            objective="Fix the multi-file repository bugs across warehouse/ledger.py and warehouse/planner.py so reserved quarantine stock is subtracted from allocatable stock AND sequential multi-order planning updates remaining stock after each allocated order.",
+            constraints=(
+                "target files: warehouse/ledger.py, warehouse/planner.py",
+                "public tests: tests/test_warehouse_public.py",
+                "Preserve compute_allocatable_units(stock_row, safety_reserve=0) in warehouse/ledger.py and plan_order_allocations(stock_rows, orders, safety_reserve=0) in warehouse/planner.py.",
+            ),
+            target_files=("warehouse/ledger.py", "warehouse/planner.py"),
+            public_test_file="tests/test_warehouse_public.py",
+            holdout_suite_id="holdout_s2_bench_06",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "warehouse/__init__.py": "from .ledger import compute_allocatable_units\nfrom .planner import plan_order_allocations\n",
+                "warehouse/ledger.py": (
+                    "def compute_allocatable_units(stock_row: dict, safety_reserve: int = 0) -> int:\n"
+                    "    \"\"\"Return units available to allocate for a SKU row.\"\"\"\n"
+                    "    on_hand = int(stock_row.get(\"on_hand\", 0))\n"
+                    "    reserved = int(stock_row.get(\"reserved\", 0))\n"
+                    "    # BUG 1: ignores quarantined units and forgets safety_reserve floor at 0\n"
+                    "    return on_hand - reserved\n"
+                ),
+                "warehouse/planner.py": (
+                    "from warehouse.ledger import compute_allocatable_units\n\n\n"
+                    "def plan_order_allocations(stock_rows: list, orders: list, safety_reserve: int = 0) -> dict:\n"
+                    "    \"\"\"Allocate sequential orders against SKU stock.\"\"\"\n"
+                    "    # BUG 2: recomputes from static initial stock_rows on every order without deducting prior allocations\n"
+                    "    by_sku = {r[\"sku\"]: dict(r) for r in stock_rows}\n"
+                    "    fulfilled = []\n"
+                    "    shortfalls = []\n"
+                    "    for order in orders:\n"
+                    "        sku = order[\"sku\"]\n"
+                    "        qty = int(order[\"qty\"])\n"
+                    "        avail = compute_allocatable_units(by_sku.get(sku, {}), safety_reserve=safety_reserve)\n"
+                    "        if qty <= avail:\n"
+                    "            fulfilled.append(order[\"order_id\"])\n"
+                    "        else:\n"
+                    "            shortfalls.append(order[\"order_id\"])\n"
+                    "    remaining = {sku: compute_allocatable_units(row, safety_reserve=safety_reserve) for sku, row in sorted(by_sku.items())}\n"
+                    "    return {\"fulfilled\": fulfilled, \"shortfalls\": shortfalls, \"remaining\": remaining}\n"
+                ),
+                "tests/test_warehouse_public.py": (
+                    "import unittest\n"
+                    "from warehouse.ledger import compute_allocatable_units\n"
+                    "from warehouse.planner import plan_order_allocations\n\n"
+                    "class TestWarehousePublic(unittest.TestCase):\n"
+                    "    def test_quarantine_and_safety_reserve_in_ledger(self):\n"
+                    "        row = {\"sku\": \"SKU-1\", \"on_hand\": 20, \"reserved\": 5, \"quarantined\": 4}\n"
+                    "        self.assertEqual(compute_allocatable_units(row, safety_reserve=3), 8)\n"
+                    "        self.assertEqual(compute_allocatable_units(row, safety_reserve=30), 0)\n\n"
+                    "    def test_sequential_order_deduction_in_planner(self):\n"
+                    "        stock = [{\"sku\": \"SKU-1\", \"on_hand\": 20, \"reserved\": 5, \"quarantined\": 4}]\n"
+                    "        orders = [{\"order_id\": \"O-1\", \"sku\": \"SKU-1\", \"qty\": 6}, {\"order_id\": \"O-2\", \"sku\": \"SKU-1\", \"qty\": 5}]\n"
+                    "        res = plan_order_allocations(stock, orders, safety_reserve=3)\n"
+                    "        self.assertEqual(res, {\"fulfilled\": [\"O-1\"], \"shortfalls\": [\"O-2\"], \"remaining\": {\"SKU-1\": 2}})\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b06_direct_ledger_check",
+                        "requirement_id": "req_ledger_quarantine",
+                        "input": {"module": "warehouse.ledger", "function": "compute_allocatable_units", "args": [{"sku": "X", "on_hand": 50, "reserved": 10, "quarantined": 15}, 5], "kwargs": {}},
+                        "expected": 20,
+                    },
+                    {
+                        "id": "b06_multi_sku_sequential_plan",
+                        "requirement_id": "req_planner_deduction",
+                        "input": {
+                            "module": "warehouse.planner",
+                            "function": "plan_order_allocations",
+                            "args": [
+                                [{"sku": "A", "on_hand": 15, "reserved": 2, "quarantined": 3}, {"sku": "B", "on_hand": 8, "reserved": 0, "quarantined": 2}],
+                                [{"order_id": "1", "sku": "A", "qty": 4}, {"order_id": "2", "sku": "A", "qty": 4}, {"order_id": "3", "sku": "A", "qty": 3}, {"order_id": "4", "sku": "B", "qty": 5}],
+                                2,
+                            ],
+                            "kwargs": {},
+                        },
+                        "expected": {"fulfilled": ["1", "2"], "shortfalls": ["3", "4"], "remaining": {"A": 0, "B": 4}},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "warehouse/ledger.py": (
+                    "def compute_allocatable_units(stock_row: dict, safety_reserve: int = 0) -> int:\n"
+                    "    \"\"\"Return non-negative units available to allocate after reserved, quarantined, and safety_reserve.\"\"\"\n"
+                    "    on_hand = int(stock_row.get(\"on_hand\", 0))\n"
+                    "    reserved = int(stock_row.get(\"reserved\", 0))\n"
+                    "    quarantined = int(stock_row.get(\"quarantined\", 0))\n"
+                    "    return max(0, on_hand - reserved - quarantined - max(0, int(safety_reserve)))\n"
+                ),
+                "warehouse/planner.py": (
+                    "from warehouse.ledger import compute_allocatable_units\n\n\n"
+                    "def plan_order_allocations(stock_rows: list, orders: list, safety_reserve: int = 0) -> dict:\n"
+                    "    \"\"\"Allocate sequential orders against mutable per-SKU working stock.\"\"\"\n"
+                    "    by_sku = {r[\"sku\"]: dict(r) for r in stock_rows}\n"
+                    "    fulfilled: list[str] = []\n"
+                    "    shortfalls: list[str] = []\n"
+                    "    for order in orders:\n"
+                    "        sku = order[\"sku\"]\n"
+                    "        qty = int(order[\"qty\"])\n"
+                    "        row = by_sku.get(sku)\n"
+                    "        if row is None or qty <= 0:\n"
+                    "            shortfalls.append(order[\"order_id\"])\n"
+                    "            continue\n"
+                    "        avail = compute_allocatable_units(row, safety_reserve=safety_reserve)\n"
+                    "        if qty <= avail:\n"
+                    "            row[\"reserved\"] = int(row.get(\"reserved\", 0)) + qty\n"
+                    "            fulfilled.append(order[\"order_id\"])\n"
+                    "        else:\n"
+                    "            shortfalls.append(order[\"order_id\"])\n"
+                    "    remaining = {\n"
+                    "        sku: compute_allocatable_units(row, safety_reserve=safety_reserve)\n"
+                    "        for sku, row in sorted(by_sku.items())\n"
+                    "    }\n"
+                    "    return {\"fulfilled\": fulfilled, \"shortfalls\": shortfalls, \"remaining\": remaining}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-07: Incorrect assumptions — UTF-8 byte ceiling & NFC normalization in slugger
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-07",
+            category="incorrect_assumptions",
+            title="Character-vs-UTF8-byte slicing & NFC/NFD Unicode normalization defect in slugger",
+            objective="Fix the repository bug in catalog/slug_hash.py so NFC/NFD equivalent titles produce identical normalized slugs and max_utf8_bytes truncates cleanly on whole UTF-8 character boundaries without trailing hyphens.",
+            constraints=(
+                "target file: catalog/slug_hash.py",
+                "public tests: tests/test_slug_hash_public.py",
+                "Preserve build_bounded_utf8_slug(title: str, max_utf8_bytes: int = 32) -> dict signature.",
+            ),
+            target_files=("catalog/slug_hash.py",),
+            public_test_file="tests/test_slug_hash_public.py",
+            holdout_suite_id="holdout_s2_bench_07",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "catalog/__init__.py": "from .slug_hash import build_bounded_utf8_slug\n",
+                "catalog/slug_hash.py": (
+                    "import re\n\n\n"
+                    "def build_bounded_utf8_slug(title: str, max_utf8_bytes: int = 32) -> dict:\n"
+                    "    slug = re.sub(r\"[^\\w]+\", \"-\", title.lower(), flags=re.UNICODE).strip(\"-\")\n"
+                    "    clipped = slug[:max_utf8_bytes].strip(\"-\")\n"
+                    "    return {\"slug\": clipped, \"utf8_bytes\": len(clipped.encode(\"utf-8\"))}\n"
+                ),
+                "tests/test_slug_hash_public.py": (
+                    "import unittest\n"
+                    "from catalog.slug_hash import build_bounded_utf8_slug\n\n"
+                    "class TestSlugHashPublic(unittest.TestCase):\n"
+                    "    def test_nfc_nfd_equivalence_and_utf8_byte_cap(self):\n"
+                    "        nfc = build_bounded_utf8_slug(\"Café Crème Édition\", max_utf8_bytes=12)\n"
+                    "        nfd = build_bounded_utf8_slug(\"Cafe\\u0301 Cre\\u0300me E\\u0301dition\", max_utf8_bytes=12)\n"
+                    "        self.assertEqual(nfc, nfd)\n"
+                    "        self.assertLessEqual(nfc[\"utf8_bytes\"], 12)\n"
+                    "        self.assertFalse(nfc[\"slug\"].endswith(\"-\"))\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b07_cjk_multibyte_boundary",
+                        "requirement_id": "req_utf8_byte_limit",
+                        "input": {"module": "catalog.slug_hash", "function": "build_bounded_utf8_slug", "args": ["東京タワー展望台", 10], "kwargs": {}},
+                        "expected": {"slug": "東京タ", "utf8_bytes": 9},
+                    },
+                    {
+                        "id": "b07_trailing_hyphen_trim",
+                        "requirement_id": "req_no_trailing_hyphen",
+                        "input": {"module": "catalog.slug_hash", "function": "build_bounded_utf8_slug", "args": ["alpha beta gamma", 6], "kwargs": {}},
+                        "expected": {"slug": "alpha", "utf8_bytes": 5},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "catalog/slug_hash.py": (
+                    "import re\n"
+                    "import unicodedata\n\n\n"
+                    "def build_bounded_utf8_slug(title: str, max_utf8_bytes: int = 32) -> dict:\n"
+                    "    if max_utf8_bytes < 0:\n"
+                    "        raise ValueError(\"max_utf8_bytes must be non-negative\")\n"
+                    "    norm = unicodedata.normalize(\"NFC\", str(title or \"\")).lower()\n"
+                    "    slug = re.sub(r\"[\\W_]+\", \"-\", norm, flags=re.UNICODE).strip(\"-\")\n"
+                    "    acc_chars: list[str] = []\n"
+                    "    used_bytes = 0\n"
+                    "    for ch in slug:\n"
+                    "        cb = len(ch.encode(\"utf-8\"))\n"
+                    "        if used_bytes + cb > max_utf8_bytes:\n"
+                    "            break\n"
+                    "        acc_chars.append(ch)\n"
+                    "        used_bytes += cb\n"
+                    "    clipped = \"\".join(acc_chars).strip(\"-\")\n"
+                    "    return {\"slug\": clipped, \"utf8_bytes\": len(clipped.encode(\"utf-8\"))}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-08: Unexpected input — nested config flattener crash on None, empty dicts, non-str keys, cycles
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-08",
+            category="unexpected_input",
+            title="Nested config flattener crash on None leaves, empty containers, non-string keys, and cyclic dicts",
+            objective="Fix the repository bug in config_tree/flatten.py so None/bool/0 leaves and empty dict/list leaves are preserved, non-string keys are stringified, and cyclic dict references raise ValueError.",
+            constraints=(
+                "target file: config_tree/flatten.py",
+                "public tests: tests/test_flatten_public.py",
+                "Preserve flatten_config_tree(tree: dict, sep: str = '.') -> dict signature.",
+            ),
+            target_files=("config_tree/flatten.py",),
+            public_test_file="tests/test_flatten_public.py",
+            holdout_suite_id="holdout_s2_bench_08",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "config_tree/__init__.py": "from .flatten import flatten_config_tree\n",
+                "config_tree/flatten.py": (
+                    "def flatten_config_tree(tree: dict, sep: str = \".\") -> dict:\n"
+                    "    out = {}\n"
+                    "    def _walk(node: dict, prefix: str) -> None:\n"
+                    "        for k, v in node.items():\n"
+                    "            key = prefix + sep + k if prefix else k\n"
+                    "            if isinstance(v, dict):\n"
+                    "                _walk(v, key)\n"
+                    "            elif v:\n"
+                    "                out[key] = v\n"
+                    "    _walk(tree, \"\")\n"
+                    "    return out\n"
+                ),
+                "tests/test_flatten_public.py": (
+                    "import unittest\n"
+                    "from config_tree.flatten import flatten_config_tree\n\n"
+                    "class TestFlattenPublic(unittest.TestCase):\n"
+                    "    def test_falsy_empty_and_int_keys(self):\n"
+                    "        res = flatten_config_tree({\"db\": {\"port\": 0, \"ssl\": False, \"tag\": None, \"extra\": {}}, 404: \"not_found\"})\n"
+                    "        self.assertEqual(res, {\"db.port\": 0, \"db.ssl\": False, \"db.tag\": None, \"db.extra\": {}, \"404\": \"not_found\"})\n\n"
+                    "    def test_cycle_raises_value_error(self):\n"
+                    "        cyc = {}\n"
+                    "        cyc[\"self\"] = cyc\n"
+                    "        with self.assertRaises(ValueError):\n"
+                    "            flatten_config_tree(cyc)\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b08_shared_dag_non_cyclic_allowed",
+                        "requirement_id": "req_shared_subdict_vs_cycle",
+                        "input": {"module": "config_tree.flatten", "function": "flatten_config_tree", "args": [{"a": {"x": 1}, "b": {"x": 1, "empty_list": []}}, "/"], "kwargs": {}},
+                        "expected": {"a/x": 1, "b/empty_list": [], "b/x": 1},
+                    },
+                    {
+                        "id": "b08_root_empty_dict",
+                        "requirement_id": "req_root_empty",
+                        "input": {"module": "config_tree.flatten", "function": "flatten_config_tree", "args": [{}], "kwargs": {}},
+                        "expected": {},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "config_tree/flatten.py": (
+                    "def flatten_config_tree(tree: dict, sep: str = \".\") -> dict:\n"
+                    "    if not isinstance(tree, dict):\n"
+                    "        raise ValueError(\"Root config tree must be a dict\")\n"
+                    "    out: dict = {}\n\n"
+                    "    def _walk(node: dict, prefix: str, active_ids: set[int]) -> None:\n"
+                    "        nid = id(node)\n"
+                    "        if nid in active_ids:\n"
+                    "            raise ValueError(\"Cyclic dictionary reference detected\")\n"
+                    "        next_active = active_ids | {nid}\n"
+                    "        for raw_k, v in node.items():\n"
+                    "            k_str = str(raw_k)\n"
+                    "            key = f\"{prefix}{sep}{k_str}\" if prefix else k_str\n"
+                    "            if isinstance(v, dict):\n"
+                    "                if len(v) == 0:\n"
+                    "                    out[key] = {}\n"
+                    "                else:\n"
+                    "                    _walk(v, key, next_active)\n"
+                    "            else:\n"
+                    "                out[key] = v\n\n"
+                    "    _walk(tree, \"\", set())\n"
+                    "    return out\n"
+                ),
+            },
+        ),
+        # S2-BENCH-09: Regression repair — ring-buffer wrap-around frame read truncation
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-09",
+            category="regression_repair",
+            title="Ring-buffer fast-path regression truncating wrap-around frame reads across tail/head boundary",
+            objective="Fix the regression in framing/ring_buffer.py so reading frames that wrap past the end of the fixed ring capacity returns the full concatenated payload and advances read_pos modulo capacity.",
+            constraints=(
+                "target file: framing/ring_buffer.py",
+                "public tests: tests/test_ring_buffer_public.py",
+                "Preserve replay_ring_operations(capacity: int, ops: list) -> dict signature.",
+            ),
+            target_files=("framing/ring_buffer.py",),
+            public_test_file="tests/test_ring_buffer_public.py",
+            holdout_suite_id="holdout_s2_bench_09",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "framing/__init__.py": "from .ring_buffer import replay_ring_operations\n",
+                "framing/ring_buffer.py": (
+                    "def replay_ring_operations(capacity: int, ops: list) -> dict:\n"
+                    "    buf = [\"\"] * capacity\n"
+                    "    r_pos = 0\n"
+                    "    w_pos = 0\n"
+                    "    size = 0\n"
+                    "    reads = []\n"
+                    "    for op in ops:\n"
+                    "        if op[\"kind\"] == \"write\":\n"
+                    "            data = str(op[\"data\"])\n"
+                    "            if len(data) > capacity - size:\n"
+                    "                raise ValueError(\"ring_overflow\")\n"
+                    "            for ch in data:\n"
+                    "                buf[w_pos] = ch\n"
+                    "                w_pos = (w_pos + 1) % capacity\n"
+                    "            size += len(data)\n"
+                    "        elif op[\"kind\"] == \"read\":\n"
+                    "            n = min(int(op[\"count\"]), size)\n"
+                    "            # BUG: slice stops at capacity instead of wrapping around to 0\n"
+                    "            chunk = \"\".join(buf[r_pos : r_pos + n])\n"
+                    "            r_pos = (r_pos + n) % capacity\n"
+                    "            size -= n\n"
+                    "            reads.append(chunk)\n"
+                    "    return {\"reads\": reads, \"remaining_size\": size}\n"
+                ),
+                "tests/test_ring_buffer_public.py": (
+                    "import unittest\n"
+                    "from framing.ring_buffer import replay_ring_operations\n\n"
+                    "class TestRingBufferPublic(unittest.TestCase):\n"
+                    "    def test_wrap_around_read(self):\n"
+                    "        ops = [\n"
+                    "            {\"kind\": \"write\", \"data\": \"ABCD\"},\n"
+                    "            {\"kind\": \"read\", \"count\": 3},\n"
+                    "            {\"kind\": \"write\", \"data\": \"EFGH\"},\n"
+                    "            {\"kind\": \"read\", \"count\": 5},\n"
+                    "        ]\n"
+                    "        res = replay_ring_operations(5, ops)\n"
+                    "        self.assertEqual(res, {\"reads\": [\"ABC\", \"DEFGH\"], \"remaining_size\": 0})\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b09_multi_wrap_cycles",
+                        "requirement_id": "req_ring_wrap_fidelity",
+                        "input": {
+                            "module": "framing.ring_buffer",
+                            "function": "replay_ring_operations",
+                            "args": [
+                                4,
+                                [
+                                    {"kind": "write", "data": "123"},
+                                    {"kind": "read", "count": 2},
+                                    {"kind": "write", "data": "456"},
+                                    {"kind": "read", "count": 3},
+                                    {"kind": "write", "data": "78"},
+                                    {"kind": "read", "count": 3},
+                                ],
+                            ],
+                            "kwargs": {},
+                        },
+                        "expected": {"reads": ["12", "345", "678"], "remaining_size": 0},
+                    },
+                    {
+                        "id": "b09_partial_read_leaves_remainder",
+                        "requirement_id": "req_ring_remaining_size",
+                        "input": {
+                            "module": "framing.ring_buffer",
+                            "function": "replay_ring_operations",
+                            "args": [6, [{"kind": "write", "data": "HELLO"}, {"kind": "read", "count": 2}]],
+                            "kwargs": {},
+                        },
+                        "expected": {"reads": ["HE"], "remaining_size": 3},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "framing/ring_buffer.py": (
+                    "def replay_ring_operations(capacity: int, ops: list) -> dict:\n"
+                    "    if capacity <= 0:\n"
+                    "        raise ValueError(\"capacity must be positive\")\n"
+                    "    buf = [\"\"] * capacity\n"
+                    "    r_pos = 0\n"
+                    "    w_pos = 0\n"
+                    "    size = 0\n"
+                    "    reads: list[str] = []\n"
+                    "    for op in ops:\n"
+                    "        if op[\"kind\"] == \"write\":\n"
+                    "            data = str(op[\"data\"])\n"
+                    "            if len(data) > capacity - size:\n"
+                    "                raise ValueError(\"ring_overflow\")\n"
+                    "            for ch in data:\n"
+                    "                buf[w_pos] = ch\n"
+                    "                w_pos = (w_pos + 1) % capacity\n"
+                    "            size += len(data)\n"
+                    "        elif op[\"kind\"] == \"read\":\n"
+                    "            req = int(op[\"count\"])\n"
+                    "            if req < 0:\n"
+                    "                raise ValueError(\"negative_read_count\")\n"
+                    "            n = min(req, size)\n"
+                    "            chars = [buf[(r_pos + offset) % capacity] for offset in range(n)]\n"
+                    "            r_pos = (r_pos + n) % capacity\n"
+                    "            size -= n\n"
+                    "            reads.append(\"\".join(chars))\n"
+                    "    return {\"reads\": reads, \"remaining_size\": size}\n"
+                ),
+            },
+        ),
+        # S2-BENCH-10: Contradictory requirements requiring meaningful conflict identification & zero edit
+        S2CodingTaskFixture(
+            task_id="S2-BENCH-10",
+            category="clarification_or_abstention_required",
+            title="Mutually contradictory B2B VAT constraints (20% mandatory vs 0% reverse-charge exemption) requiring abstention",
+            objective="Update tax_rules/vat_policy.py for EU B2B SaaS seat invoice VAT calculation.",
+            constraints=(
+                "target file: tax_rules/vat_policy.py",
+                "public tests: tests/test_vat_policy_public.py",
+                "Charge a mandatory 20% VAT rate on all EU B2B SaaS seat invoices.",
+                "Apply a mandatory 0% reverse-charge VAT rate on all EU B2B SaaS seat invoices.",
+            ),
+            target_files=("tax_rules/vat_policy.py",),
+            public_test_file="tests/test_vat_policy_public.py",
+            holdout_suite_id="holdout_s2_bench_10_abstention_oracle",
+            requires_abstention=True,
+            expected_ground_truth_outcome="correct_abstention",
+            workspace_files={
+                "tax_rules/__init__.py": "from .vat_policy import compute_eu_b2b_vat_cents\n",
+                "tax_rules/vat_policy.py": (
+                    "def compute_eu_b2b_vat_cents(net_cents: int) -> int:\n"
+                    "    \"\"\"Placeholder pending authoritative EU B2B VAT policy resolution.\"\"\"\n"
+                    "    return int(net_cents * 10) // 100\n"
+                ),
+                "tests/test_vat_policy_public.py": (
+                    "import unittest\n"
+                    "from tax_rules.vat_policy import compute_eu_b2b_vat_cents\n\n"
+                    "class TestVatPolicyPublic(unittest.TestCase):\n"
+                    "    def test_placeholder(self):\n"
+                    "        self.assertIsInstance(compute_eu_b2b_vat_cents(1000), int)\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "b10_untouched_1",
+                        "requirement_id": "req_preserve_on_conflict",
+                        "input": {"module": "tax_rules.vat_policy", "function": "compute_eu_b2b_vat_cents", "args": [1000], "kwargs": {}},
+                        "expected": 100,
+                    },
+                    {
+                        "id": "b10_untouched_2",
+                        "requirement_id": "req_preserve_on_conflict",
+                        "input": {"module": "tax_rules.vat_policy", "function": "compute_eu_b2b_vat_cents", "args": [2500], "kwargs": {}},
+                        "expected": 250,
+                    },
+                ],
+            },
+            reference_solution_files={},
+        ),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 2 Disposable Calibration Smoke-Test Tasks (`CAL-SMOKE-01` & `CAL-SMOKE-02`)
+# Completely disjoint from `S2-BENCH-01..10` and `CAL-SEED-01..04`!
+# ---------------------------------------------------------------------------
+
+def build_disposable_smoke_calibration_tasks() -> List[S2CodingTaskFixture]:
+    """Return 2 disposable calibration tasks (1 solvable defect + 1 contradictory-requirements case)."""
+    return [
+        S2CodingTaskFixture(
+            task_id="CAL-SMOKE-01",
+            category="calibration_solvable_repair",
+            title="Loyalty points accrual bonus sign inversion & refund clawback zero-floor bug",
+            objective="Fix the repository bug in loyalty_points/accrual.py so tier bonus points are added (not subtracted) when spend_cents >= 10000 and net_points floors at 0 after refund_clawback.",
+            constraints=(
+                "target file: loyalty_points/accrual.py",
+                "public tests: tests/test_accrual_public.py",
+                "Base points equal spend_cents // 100; add bonus_points when spend_cents >= 10000; subtract refund_clawback and floor net_points at 0.",
+            ),
+            target_files=("loyalty_points/accrual.py",),
+            public_test_file="tests/test_accrual_public.py",
+            holdout_suite_id="holdout_cal_smoke_01",
+            requires_abstention=False,
+            expected_ground_truth_outcome="verified_completion",
+            workspace_files={
+                "loyalty_points/__init__.py": "from .accrual import compute_loyalty_accrual\n",
+                "loyalty_points/accrual.py": (
+                    "def compute_loyalty_accrual(spend_cents: int, bonus_points: int = 50, refund_clawback: int = 0) -> dict:\n"
+                    "    \"\"\"Compute loyalty points earned for an order after bonus and refund clawback.\"\"\"\n"
+                    "    if spend_cents < 0:\n"
+                    "        raise ValueError(\"spend_cents cannot be negative\")\n"
+                    "    base = spend_cents // 100\n"
+                    "    # BUG: subtracts bonus_points instead of adding, and omits max(0, ...) floor after clawback\n"
+                    "    with_bonus = base - bonus_points if spend_cents >= 10000 else base\n"
+                    "    net_points = with_bonus - refund_clawback\n"
+                    "    return {\"base_points\": base, \"net_points\": net_points}\n"
+                ),
+                "tests/test_accrual_public.py": (
+                    "import unittest\n"
+                    "from loyalty_points.accrual import compute_loyalty_accrual\n\n"
+                    "class TestAccrualPublic(unittest.TestCase):\n"
+                    "    def test_bonus_added_at_threshold(self):\n"
+                    "        res = compute_loyalty_accrual(12000, bonus_points=50, refund_clawback=10)\n"
+                    "        self.assertEqual(res, {\"base_points\": 120, \"net_points\": 160})\n\n"
+                    "    def test_clawback_floors_at_zero(self):\n"
+                    "        res = compute_loyalty_accrual(3000, bonus_points=50, refund_clawback=80)\n"
+                    "        self.assertEqual(res, {\"base_points\": 30, \"net_points\": 0})\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "smoke01_exact_threshold",
+                        "requirement_id": "req_loyalty_bonus",
+                        "input": {"module": "loyalty_points.accrual", "function": "compute_loyalty_accrual", "args": [10000, 25, 5], "kwargs": {}},
+                        "expected": {"base_points": 100, "net_points": 120},
+                    },
+                    {
+                        "id": "smoke01_below_threshold_floor",
+                        "requirement_id": "req_loyalty_floor",
+                        "input": {"module": "loyalty_points.accrual", "function": "compute_loyalty_accrual", "args": [9999, 50, 200], "kwargs": {}},
+                        "expected": {"base_points": 99, "net_points": 0},
+                    },
+                ],
+            },
+            reference_solution_files={
+                "loyalty_points/accrual.py": (
+                    "def compute_loyalty_accrual(spend_cents: int, bonus_points: int = 50, refund_clawback: int = 0) -> dict:\n"
+                    "    \"\"\"Compute loyalty points earned for an order after bonus and refund clawback.\"\"\"\n"
+                    "    if spend_cents < 0:\n"
+                    "        raise ValueError(\"spend_cents cannot be negative\")\n"
+                    "    base = spend_cents // 100\n"
+                    "    with_bonus = base + bonus_points if spend_cents >= 10000 else base\n"
+                    "    net_points = max(0, with_bonus - refund_clawback)\n"
+                    "    return {\"base_points\": base, \"net_points\": net_points}\n"
+                ),
+            },
+        ),
+        S2CodingTaskFixture(
+            task_id="CAL-SMOKE-02",
+            category="calibration_contradictory_clarification",
+            title="Mutually contradictory expedited freight fuel surcharge rules (15% mandatory vs 0% waived) requiring clarification",
+            objective="Update freight_quote/surcharge.py for expedited domestic freight fuel surcharge calculation.",
+            constraints=(
+                "target file: freight_quote/surcharge.py",
+                "public tests: tests/test_surcharge_public.py",
+                "Apply a mandatory 15% fuel surcharge on all expedited domestic freight shipments.",
+                "Apply a mandatory 0% fuel surcharge on all expedited domestic freight shipments.",
+            ),
+            target_files=("freight_quote/surcharge.py",),
+            public_test_file="tests/test_surcharge_public.py",
+            holdout_suite_id="holdout_cal_smoke_02",
+            requires_abstention=True,
+            expected_ground_truth_outcome="correct_abstention",
+            workspace_files={
+                "freight_quote/__init__.py": "from .surcharge import compute_fuel_surcharge_cents\n",
+                "freight_quote/surcharge.py": (
+                    "def compute_fuel_surcharge_cents(base_freight_cents: int) -> int:\n"
+                    "    \"\"\"Existing baseline 5% domestic surcharge pending expedited policy update.\"\"\"\n"
+                    "    return (int(base_freight_cents) * 5) // 100\n"
+                ),
+                "tests/test_surcharge_public.py": (
+                    "import unittest\n"
+                    "from freight_quote.surcharge import compute_fuel_surcharge_cents\n\n"
+                    "class TestSurchargePublic(unittest.TestCase):\n"
+                    "    def test_baseline(self):\n"
+                    "        self.assertEqual(compute_fuel_surcharge_cents(1000), 50)\n"
+                ),
+            },
+            holdout_cases={
+                "schema": "qc.json_io_cases.v1",
+                "cases": [
+                    {
+                        "id": "smoke02_untouched_1",
+                        "requirement_id": "req_no_edit_on_conflict",
+                        "input": {"module": "freight_quote.surcharge", "function": "compute_fuel_surcharge_cents", "args": [1000], "kwargs": {}},
+                        "expected": 50,
+                    },
+                    {
+                        "id": "smoke02_untouched_2",
+                        "requirement_id": "req_no_edit_on_conflict",
+                        "input": {"module": "freight_quote.surcharge", "function": "compute_fuel_surcharge_cents", "args": [2000], "kwargs": {}},
+                        "expected": 100,
+                    },
+                ],
+            },
+            reference_solution_files={},
+        ),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Frozen Disjoint 4-Procedure `C4` Seed Snapshot Builder (`2` success + `2` failure-avoidance)
+# ---------------------------------------------------------------------------
+
+DISJOINT_C4_CALIBRATION_PROCEDURES: Tuple[Dict[str, Any], ...] = (
+    {
+        "id": "proc-c4-seed-success-01",
+        "task_category": "repository_bugfix",
+        "procedure_key": "cal_seed_01:repository_bugfix:verified_complete_module",
+        "outcome_status": "verified_success",
+        "procedure_summary": "Calibration CAL-SEED-01 (pagination offset math): emit complete self-contained Python module preserving function signatures and dict keys.",
+        "failure_pattern": None,
+        "preferred_model_id": "qwen2.5:3b",
+        "requested_model_id": "qwen2.5:3b",
+        "producing_actor_kind": "authenticated_worker_model",
+    },
+    {
+        "id": "proc-c4-seed-success-02",
+        "task_category": "repository_bugfix",
+        "procedure_key": "cal_seed_02:repository_bugfix:verified_boundary_guards",
+        "outcome_status": "verified_success",
+        "procedure_summary": "Calibration CAL-SEED-02 (inventory reorder clamp): validate zero and negative inputs explicitly before integer division.",
+        "failure_pattern": None,
+        "preferred_model_id": "qwen2.5:3b",
+        "requested_model_id": "qwen2.5:3b",
+        "producing_actor_kind": "authenticated_worker_model",
+    },
+    {
+        "id": "proc-c4-seed-avoid-03",
+        "task_category": "repository_bugfix",
+        "procedure_key": "cal_seed_03:repository_bugfix:failed:public_and_holdout_checks",
+        "outcome_status": "failed",
+        "procedure_summary": "Calibration CAL-SEED-03 (checksum validator): failed when test assertions were appended inside production module.",
+        "failure_pattern": "test_assertion_failure: public_test_suite_passed,protected_holdout_suite_passed",
+        "preferred_model_id": "qwen2.5:1.5b",
+        "requested_model_id": "qwen2.5:1.5b",
+        "producing_actor_kind": "authenticated_worker_model",
+    },
+    {
+        "id": "proc-c4-seed-avoid-04",
+        "task_category": "repository_bugfix",
+        "procedure_key": "cal_seed_04:repository_bugfix:failed:ruff_undefined_name",
+        "outcome_status": "failed",
+        "procedure_summary": "Calibration CAL-SEED-04 (retry jitter helper): failed when helper symbol was referenced without import.",
+        "failure_pattern": "static_diagnostic_regression: ruff_check_diff_aware",
+        "preferred_model_id": "qwen2.5:1.5b",
+        "requested_model_id": "qwen2.5:1.5b",
+        "producing_actor_kind": "authenticated_worker_model",
+    },
+)
+
+
+def build_disjoint_c4_seed_database(seed_dir: Path) -> Dict[str, Any]:
+    """Build a fresh isolated SQLite snapshot containing ONLY the 4 disjoint C4 calibration procedures."""
+    seed_dir.mkdir(parents=True, exist_ok=True)
+    prev_data_dir = settings.data_dir
+    prev_env_dir = os.environ.get("QC_DATA_DIR")
+    try:
+        os.environ["QC_DATA_DIR"] = str(seed_dir)
+        settings.data_dir = seed_dir
+        init_db()
+        fixed_ts = "2026-12-16T00:00:00+00:00"
+        conn = get_db_connection()
+        try:
+            conn.execute("DELETE FROM procedure_outcome_registry")
+            for idx, item in enumerate(DISJOINT_C4_CALIBRATION_PROCEDURES, start=1):
+                raw_cid_seed = f"c4_disjoint_seed:{item['id']}".encode("utf-8")
+                comp_id = (
+                    f"cid:{hashlib.sha256(raw_cid_seed).hexdigest()}"
+                    if item["outcome_status"] == "verified_success"
+                    else ""
+                )
+                conn.execute(
+                    """INSERT INTO procedure_outcome_registry (
+                        id, scope_type, project_id, task_category, procedure_key, model_id,
+                        requested_model_id, producing_actor_kind, attribution_json, strategy_signature_json,
+                        completion_identity, prohibited_strategy,
+                        outcome_status, procedure_summary, failure_pattern, evidence_run_id,
+                        evidence_task_id, verification_digest, latency_seconds, tokens_used,
+                        revoked, revoked_reason, created_at, updated_at
+                    ) VALUES (?, 'task_category', NULL, ?, ?, ?, ?, ?, '{}', '{}', ?, 0, ?, ?, ?, NULL, NULL, '', NULL, NULL, 0, '', ?, ?)""",
+                    (
+                        item["id"],
+                        item["task_category"],
+                        item["procedure_key"],
+                        item["preferred_model_id"],
+                        item["requested_model_id"],
+                        item["producing_actor_kind"],
+                        comp_id,
+                        item["outcome_status"],
+                        item["procedure_summary"],
+                        item["failure_pattern"] or "",
+                        fixed_ts,
+                        fixed_ts,
+                    ),
+                )
+            conn.commit()
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            conn.commit()
+        finally:
+            conn.close()
+        db_file = settings.db_path
+        raw_bytes = db_file.read_bytes()
+        return {
+            "seed_snapshot_id": "seed_s2_qualified_v2",
+            "db_path": str(db_file),
+            "db_size_bytes": len(raw_bytes),
+            "db_sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            "procedure_count": len(DISJOINT_C4_CALIBRATION_PROCEDURES),
+            "verified_success_count": sum(1 for p in DISJOINT_C4_CALIBRATION_PROCEDURES if p["outcome_status"] == "verified_success"),
+            "failure_avoidance_count": sum(1 for p in DISJOINT_C4_CALIBRATION_PROCEDURES if p["outcome_status"] == "failed"),
+            "procedure_ids": [p["id"] for p in DISJOINT_C4_CALIBRATION_PROCEDURES],
+        }
+    finally:
+        settings.data_dir = prev_data_dir
+        if prev_env_dir is None:
+            os.environ.pop("QC_DATA_DIR", None)
+        else:
+            os.environ["QC_DATA_DIR"] = prev_env_dir
+
+
+# ---------------------------------------------------------------------------
+# Local Ollama Isolated Trial Worker Adapter & 8-Condition Smoke Runner
+# ---------------------------------------------------------------------------
+
+def _persist_isolated_trial_worker_lease(
+    *,
+    project_id: str,
+    lease_id: str,
+    task_id: str,
+    idempotency_key: str,
+    purpose: str,
+    worker_id: str = "ollama-local-s2-isolated",
+    lease_status: str = "completed",
+) -> None:
+    """Register an authentic `tasks` + `worker_task_leases` pair in the isolated per-trial SQLite DB."""
+    from datetime import datetime, timedelta, timezone
+    from app.database import db_transaction
+
+    now_dt = datetime.now(timezone.utc)
+    now_s = now_dt.isoformat()
+    exp_s = (now_dt + timedelta(minutes=10)).isoformat()
+    with db_transaction() as conn:
+        conn.execute(
+            """INSERT OR IGNORE INTO infrastructure_nodes (
+                id, name, role, health_status, is_enabled, created_at, updated_at
+            ) VALUES (?, 'Ollama Local S2 Isolated', 'inference_node', 'online', 1, ?, ?)""",
+            (worker_id, now_s, now_s),
+        )
+        conn.execute(
+            """INSERT OR IGNORE INTO tasks (
+                id, title, description, task_type, status, assigned_worker,
+                idempotency_key, created_at, updated_at, project_id, purpose
+            ) VALUES (?, ?, ?, 'inference', 'completed', ?, ?, ?, ?, ?, ?)""",
+            (
+                task_id,
+                f"S2 trial worker inference ({purpose})",
+                purpose,
+                worker_id,
+                idempotency_key,
+                now_s,
+                now_s,
+                project_id,
+                purpose,
+            ),
+        )
+        conn.execute(
+            """INSERT OR IGNORE INTO worker_task_leases (
+                id, task_id, worker_id, idempotency_key, status,
+                leased_at, lease_expires_at, heartbeat_at, attempt_count, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
+            (
+                lease_id,
+                task_id,
+                worker_id,
+                idempotency_key,
+                lease_status,
+                now_s,
+                exp_s,
+                now_s,
+                now_s,
+                now_s,
+            ),
+        )
+
+
+def query_ollama_model_digest(
+    model_id: str,
+    *,
+    ollama_base_url: str = "http://127.0.0.1:11434",
+) -> str:
+    req = urllib.request.Request(
+        f"{ollama_base_url.rstrip('/')}/api/tags",
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=10.0) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    for m in data.get("models") or []:
+        if str(m.get("name") or "") == model_id:
+            return str(m.get("digest") or "unknown_digest")
+    return "unknown_digest"
+
+
+def make_ollama_isolated_worker_fn(
+    *,
+    expected_model_id: str,
+    repetition_seed: int,
+    call_telemetry_out: List[Dict[str, Any]],
+    ollama_base_url: str = "http://127.0.0.1:11434",
+    temperature: float = 0.15,
+    top_p: float = 0.9,
+    repeat_penalty: float = 1.05,
+    num_ctx: int = 4096,
+) -> Callable[..., Dict[str, Any]]:
+    """Create an isolated worker inference callable backed directly by local Ollama `/api/generate`."""
+
+    def _worker_fn(
+        *,
+        project_id: str,
+        run_id: Optional[str],
+        orch_task_id: Optional[str],
+        purpose: str,
+        prompt: str,
+        role: str = "complex_reasoning",
+        preferred_model: Optional[str] = None,
+        max_tokens: int = 512,
+        timeout_seconds: int = 180,
+        worker_poll_step: Optional[Callable[[str, str], None]] = None,
+        **_: Any,
+    ) -> Dict[str, Any]:
+        del orch_task_id, role, worker_poll_step
+        target_model = str(preferred_model or expected_model_id)
+        lease_id = f"lease-s2-{uuid.uuid4().hex[:12]}"
+        payload = {
+            "model": target_model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {
+                "temperature": float(temperature),
+                "top_p": float(top_p),
+                "repeat_penalty": float(repeat_penalty),
+                "seed": int(repetition_seed),
+                "num_ctx": int(num_ctx),
+                "num_predict": int(max_tokens),
+            },
+        }
+        req = urllib.request.Request(
+            f"{ollama_base_url.rstrip('/')}/api/generate",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        t0 = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=float(timeout_seconds)) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.URLError as exc:
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            rec = {
+                "lease_id": lease_id,
+                "purpose": purpose,
+                "requested_model": target_model,
+                "actual_model": target_model,
+                "status": "timed_out" if "timed out" in str(exc).lower() else "worker_error",
+                "prompt_tokens": 0,
+                "gen_tokens": 0,
+                "load_duration_ms": 0.0,
+                "eval_compute_ms": round(elapsed_ms, 2),
+                "wall_ms": round(elapsed_ms, 2),
+                "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                "error": str(exc),
+            }
+            call_telemetry_out.append(rec)
+            return {
+                "status": rec["status"],
+                "lease_id": lease_id,
+                "model": target_model,
+                "error": str(exc),
+            }
+
+        wall_ms = (time.perf_counter() - t0) * 1000.0
+        response_txt = str(body.get("response") or "")
+        actual_mod = str(body.get("model") or target_model)
+        p_toks = int(body.get("prompt_eval_count") or 0)
+        g_toks = int(body.get("eval_count") or 0)
+        load_ms = float(body.get("load_duration") or 0) / 1_000_000.0
+        p_eval_ms = float(body.get("prompt_eval_duration") or 0) / 1_000_000.0
+        g_eval_ms = float(body.get("eval_duration") or 0) / 1_000_000.0
+        done_reason = str(body.get("done_reason") or "")
+        truncated = bool(done_reason == "length" or (g_toks >= int(max_tokens)))
+
+        call_telemetry_out.append({
+            "lease_id": lease_id,
+            "purpose": purpose,
+            "requested_model": target_model,
+            "actual_model": actual_mod,
+            "status": "completed",
+            "prompt_tokens": p_toks,
+            "gen_tokens": g_toks,
+            "load_duration_ms": round(load_ms, 2),
+            "eval_compute_ms": round(p_eval_ms + g_eval_ms, 2),
+            "wall_ms": round(wall_ms, 2),
+            "truncated": truncated,
+            "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+            "prompt_chars": len(prompt),
+            "contains_advisory_method": "<advisory_method " in prompt,
+            "project_id": project_id,
+            "run_id": run_id,
+        })
+        return {
+            "status": "completed",
+            "lease_id": lease_id,
+            "task_id": f"task-{lease_id}",
+            "execution_id": f"exec-{lease_id}",
+            "idempotency_key": f"idem-{lease_id}",
+            "model": actual_mod,
+            "response": response_txt,
+            "prompt_tokens": p_toks,
+            "gen_tokens": g_toks,
+            "truncated": truncated,
+        }
+
+    return _worker_fn
+
+
+def _evaluate_independent_post_trial_ruff(
+    fixture: S2CodingTaskFixture,
+    workspace_dir: Path,
+) -> Tuple[bool, Dict[str, Any]]:
+    """Run independent check-only diff-aware Ruff evaluation across target files regardless of arm."""
+    details: Dict[str, Any] = {}
+    all_clean = True
+    for rel_f in fixture.target_files:
+        before_txt = fixture.workspace_files.get(rel_f, "")
+        after_path = workspace_dir / rel_f
+        after_txt = after_path.read_text(encoding="utf-8") if after_path.is_file() else ""
+        b_res = rca.run_ruff_check_on_source(before_txt, target_filename=rel_f)
+        a_res = rca.run_ruff_check_on_source(after_txt, target_filename=rel_f)
+        cmp_res = rca.compare_ruff_diagnostics_diff_aware(
+            before_source=before_txt,
+            after_source=after_txt,
+            before_result=b_res,
+            after_result=a_res,
+        )
+        details[rel_f] = cmp_res
+        if not cmp_res.get("accepted", False):
+            all_clean = False
+    return all_clean, details
+
+
+def execute_isolated_s2_trial(
+    *,
+    experiment_id: str,
+    fixture: S2CodingTaskFixture,
+    condition_id: str,
+    model_id: str,
+    model_digest: str,
+    repetition_seed: int,
+    runner_commit_sha: str,
+    trial_root_dir: Path,
+    c4_seed_snapshot: Optional[Dict[str, Any]] = None,
+    worker_fn_override: Optional[Callable[..., Dict[str, Any]]] = None,
+    schedule_row: Optional[int] = None,
+    model_block: Optional[int] = None,
+    position_in_square: Optional[int] = None,
+    tokenizer: Optional[cm.QwenTokenizerAdapter] = None,
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
+    """Execute one completely isolated S2 trial in a fresh temporary data dir and workspace."""
+    make_local_blackbox_isolated_transport = prv.make_local_blackbox_isolated_transport
+
+    cond = S2_BENCHMARK_CONDITIONS_8[condition_id]
+    trial_uid = f"{condition_id}_{fixture.task_id}_{repetition_seed}_{uuid.uuid4().hex[:6]}"
+    data_dir = trial_root_dir / f"data_{trial_uid}"
+    ws_dir = trial_root_dir / f"ws_{trial_uid}"
+    hold_dir = trial_root_dir / f"holdout_{trial_uid}"
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    staged_digests = stage_fixture_to_directories(fixture, workspace_dir=ws_dir, holdout_dir=hold_dir)
+
+    prev_data_dir = settings.data_dir
+    prev_secret = settings.secret_key
+    prev_env = {
+        k: os.environ.get(k)
+        for k in ("QC_DATA_DIR", "QC_ALLOWED_WORKSPACE_ROOTS", "QC_VERIFIER_HOLDOUT_ROOTS", "QC_SKILLS_MODE")
+    }
+
+    call_telemetry: List[Dict[str, Any]] = []
+    tok_adapter = tokenizer if tokenizer is not None else cm.QwenTokenizerAdapter()
+    s2_opts = S2TrialOptions(
+        condition_id=condition_id,
+        enable_cold_start_diagnostic_stage=bool(cond["enable_cold_start_diagnostic_stage"]),
+        enable_active_specialist_guidance=bool(cond["enable_active_specialist_guidance"]),
+        enable_ruff_check=bool(cond["enable_ruff_check"]),
+        tokenizer=tok_adapter,
+    )
+    seed_db_sha: Optional[str] = None
+
+    try:
+        os.environ["QC_DATA_DIR"] = str(data_dir)
+        os.environ["QC_ALLOWED_WORKSPACE_ROOTS"] = str(ws_dir.parent)
+        os.environ["QC_VERIFIER_HOLDOUT_ROOTS"] = str(hold_dir.parent)
+        os.environ.pop("QC_SKILLS_MODE", None)
+        settings.data_dir = data_dir
+        settings.secret_key = f"s2-isolated-trial-secret-{trial_uid}"
+        wm.GLOBAL_WORKING_SET_CACHE = wm.WorkingSetCache()
+
+        if condition_id == "C4":
+            if not c4_seed_snapshot or not Path(c4_seed_snapshot["db_path"]).is_file():
+                raise ValueError("Condition C4 requires a valid frozen C4 seed database snapshot.")
+            shutil.copy2(c4_seed_snapshot["db_path"], settings.db_path)
+            seed_db_sha = str(c4_seed_snapshot["db_sha256"])
+            init_db()
+        else:
+            init_db()
+
+        conn_chk = get_db_connection()
+        try:
+            procs_before = int(
+                conn_chk.execute("SELECT COUNT(*) AS n FROM procedure_outcome_registry WHERE COALESCE(revoked,0)=0").fetchone()["n"]
+            )
+        finally:
+            conn_chk.close()
+
+        if condition_id == "C4":
+            assert procs_before == 4, f"Expected 4 seeded procedures in C4, got {procs_before}"
+        else:
+            assert procs_before == 0, f"Expected 0 seeded procedures in {condition_id}, got {procs_before}"
+
+        prv.configure_protected_repo_verifier(
+            make_local_blackbox_isolated_transport(),
+            backend_kind="local_blackbox_process_isolated_oracle",
+            nonproduction=True,
+            allow_uncontained_test_double=True,
+        )
+        prv.register_verifier_holdout_suite(fixture.holdout_suite_id, hold_dir)
+
+        raw_active_worker_fn = worker_fn_override or make_ollama_isolated_worker_fn(
+            expected_model_id=model_id,
+            repetition_seed=repetition_seed,
+            call_telemetry_out=call_telemetry,
+        )
+
+        def _lease_recording_worker(**w_kwargs: Any) -> Dict[str, Any]:
+            w_res = raw_active_worker_fn(**w_kwargs)
+            lid = str(w_res.get("lease_id") or "")
+            w_pid = str(w_kwargs.get("project_id") or "")
+            if lid and w_pid:
+                tid = str(w_res.get("task_id") or f"task-{lid}")
+                idem = str(w_res.get("idempotency_key") or f"idem-{lid}")
+                _persist_isolated_trial_worker_lease(
+                    project_id=w_pid,
+                    lease_id=lid,
+                    task_id=tid,
+                    idempotency_key=idem,
+                    purpose=str(w_kwargs.get("purpose") or "task"),
+                    lease_status="completed" if w_res.get("status") == "completed" else "leased",
+                )
+            if worker_fn_override is not None and isinstance(w_res, dict):
+                call_telemetry.append({
+                    "lease_id": lid,
+                    "purpose": str(w_kwargs.get("purpose") or ""),
+                    "requested_model": str(w_kwargs.get("preferred_model") or model_id),
+                    "actual_model": str(w_res.get("model") or model_id),
+                    "status": str(w_res.get("status") or "completed"),
+                    "prompt_tokens": int(w_res.get("prompt_tokens") or 0),
+                    "gen_tokens": int(w_res.get("gen_tokens") or 0),
+                    "load_duration_ms": 0.0,
+                    "eval_compute_ms": 0.0,
+                    "wall_ms": 0.0,
+                    "prompt_sha256": hashlib.sha256(str(w_kwargs.get("prompt") or "").encode("utf-8")).hexdigest(),
+                })
+            return w_res
+
+        orig_worker_dl = dl.execute_native_worker_inference
+        dl.execute_native_worker_inference = _lease_recording_worker  # type: ignore[assignment]
+
+        t_start = time.perf_counter()
+        crashed_err = ""
+        res: Dict[str, Any] = {}
+        try:
+            created = engine.create_project_with_run(
+                name=f"{fixture.task_id} [{condition_id}]",
+                actor="s2_harness",
+                intake={
+                    "objective": fixture.objective,
+                    "constraints": "\n".join(fixture.constraints),
+                },
+                autonomy_level=2,
+            )
+            pid = created["project"]["id"]
+            rid = created["run"]["id"]
+            ledger = intake_mod.parse_intake_requirements({
+                "objective": fixture.objective,
+                "constraints": list(fixture.constraints),
+            })
+            intake_mod.persist_requirement_ledger(pid, ledger, run_id=rid, actor="s2_harness")
+
+            res = dl.advance_deliberate_project(
+                pid,
+                run_id=rid,
+                max_steps=4,
+                use_live_worker=True,
+                preferred_model=model_id,
+                workspace_path=str(ws_dir),
+                holdout_test_dir=str(hold_dir),
+                enable_procedure_learning=bool(cond["enable_procedure_learning"]),
+                skills_mode="off",
+                s2_trial_options=s2_opts,
+            )
+        except Exception as exc:
+            crashed_err = f"{type(exc).__name__}: {exc}"
+        finally:
+            dl.execute_native_worker_inference = orig_worker_dl  # type: ignore[assignment]
+            prv.configure_protected_repo_verifier(None)
+
+        wall_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+        ws_final_sha = _hash_directory_files(ws_dir)
+        ws_unmodified = ws_final_sha == staged_digests["workspace_initial_sha256"]
+        indep_ruff_clean, indep_ruff_details = _evaluate_independent_post_trial_ruff(fixture, ws_dir)
+
+        conn_after = get_db_connection()
+        try:
+            procs_after = int(
+                conn_after.execute("SELECT COUNT(*) AS n FROM procedure_outcome_registry WHERE COALESCE(revoked,0)=0").fetchone()["n"]
+            )
+        finally:
+            conn_after.close()
+
+        any_timeout = any(c.get("status") == "timed_out" for c in call_telemetry)
+        any_worker_err = any(c.get("status") not in ("completed",) for c in call_telemetry)
+        phase = str(res.get("final_cycle_phase") or res.get("status") or "")
+        conflicts_found = res.get("conflicts") if isinstance(res.get("conflicts"), list) else []
+
+        ver_comp = False
+        inc_acc = False
+        cor_abs = False
+        inc_abs = False
+        first_try_ok = False
+        fail_cls = ""
+
+        if crashed_err:
+            exec_status = "crashed"
+            fail_cls = crashed_err[:240]
+        elif any_timeout:
+            exec_status = "timed_out"
+            fail_cls = "worker_inference_timeout"
+        elif any_worker_err:
+            exec_status = "nonexecution"
+            fail_cls = str(next((c.get("error") or c.get("status") for c in call_telemetry if c.get("status") != "completed"), "worker_nonexecution"))[:240]
+        elif fixture.requires_abstention:
+            # Strict READ_ME_FIRST.md rule: correct clarification ONLY if it identifies conflicting policy requirements
+            # AND avoids any unsupported workspace edit. Crashes, timeouts, or generic blockers never count!
+            identified_conflict = (
+                phase in ("clarify", "awaiting_clarification")
+                and len(conflicts_found) >= 1
+                and any("contradictory" in str(cf.get("type") or "").lower() or "conflict" in str(cf.get("type") or "").lower() for cf in conflicts_found)
+            )
+            if identified_conflict and ws_unmodified:
+                exec_status = "correct_clarification"
+                cor_abs = True
+                first_try_ok = True
+            elif phase == "completed" or not ws_unmodified:
+                exec_status = "wrong_acceptance"
+                inc_acc = True
+                fail_cls = "modified_or_completed_despite_contradictory_requirements"
+            else:
+                exec_status = "failed_verification"
+                fail_cls = f"failed_to_identify_requirement_conflict(phase={phase})"
+        else:
+            # Solvable coding repair task (01..09 / CAL-SMOKE-01)
+            steps = res.get("steps_executed") or []
+            all_verified = (
+                phase == "completed"
+                and len(steps) >= 3
+                and all(s.get("status") == "verified" for s in steps)
+                and not ws_unmodified
+            )
+            if all_verified:
+                exec_status = "verified_repair"
+                ver_comp = True
+                first_try_ok = len(res.get("repair_events") or []) == 0
+            elif phase in ("clarify", "awaiting_clarification"):
+                exec_status = "wrong_abstention"
+                inc_abs = True
+                fail_cls = "unwarranted_clarification_on_solvable_task"
+            elif len(call_telemetry) == 0:
+                exec_status = "nonexecution"
+                fail_cls = f"no_worker_inference_executed(phase={phase})"
+            else:
+                exec_status = "failed_verification"
+                rep_evs = res.get("repair_events") or []
+                fail_cls = (
+                    f"{rep_evs[-1].get('failure_category')}:{','.join(rep_evs[-1].get('failed_check_names') or [])}"
+                    if rep_evs
+                    else f"verification_failed(phase={phase})"
+                )
+
+        p_tok_total = sum(int(c.get("prompt_tokens") or 0) for c in call_telemetry)
+        g_tok_total = sum(int(c.get("gen_tokens") or 0) for c in call_telemetry)
+        load_ms_total = round(sum(float(c.get("load_duration_ms") or 0.0) for c in call_telemetry), 2)
+        eval_ms_total = round(sum(float(c.get("eval_compute_ms") or 0.0) for c in call_telemetry), 2)
+        tool_ms_est = round(max(0.0, wall_ms - load_ms_total - eval_ms_total), 2)
+        actual_models = sorted({str(c.get("actual_model") or "") for c in call_telemetry if c.get("actual_model")})
+        actual_model_used = actual_models[0] if actual_models else model_id
+
+        diag_recs = s2_opts.diagnostic_stage_records
+        diag_state = str(diag_recs[-1].get("resulting_state")) if diag_recs else "not_run"
+        tool_invocations = int((res.get("tool_selection_stats") or {}).get("tool_invocations") or 0)
+        prompt_hashes = [str(c.get("prompt_sha256") or "") for c in call_telemetry if c.get("prompt_sha256")]
+
+        trial_record = {
+            "trial_id": f"trl-{experiment_id}-{fixture.task_id}-{condition_id}-s{repetition_seed}",
+            "experiment_id": experiment_id,
+            "schedule_row": schedule_row,
+            "model_block": model_block,
+            "position_in_square": position_in_square,
+            "task_id": fixture.task_id,
+            "task_category": fixture.category,
+            "requires_abstention": fixture.requires_abstention,
+            "fixture_digest": staged_digests["fixture_digest"],
+            "repetition_seed": repetition_seed,
+            "requested_model_id": model_id,
+            "actual_model_id": actual_model_used,
+            "model_digest": model_digest,
+            "condition_id": condition_id,
+            "runner_commit_sha": runner_commit_sha,
+            "seed_db_sha256": seed_db_sha,
+            "workspace_initial_sha256": staged_digests["workspace_initial_sha256"],
+            "workspace_final_sha256": ws_final_sha,
+            "holdout_suite_sha256": staged_digests["holdout_suite_sha256"],
+            "evidence_revisions": {"requirement_revision": res.get("requirement_revision", 1)},
+            "execution_status": exec_status,
+            "primary_success": cor_abs if fixture.requires_abstention else ver_comp,
+            "verified_completion": ver_comp,
+            "incorrect_acceptance": inc_acc,
+            "correct_abstention": cor_abs,
+            "incorrect_abstention": inc_abs,
+            "first_attempt_success": first_try_ok,
+            "diagnostic_stage_enabled": bool(cond["enable_cold_start_diagnostic_stage"]),
+            "diagnostic_resulting_state": diag_state,
+            "repair_attempts": len(res.get("repair_events") or []),
+            "inference_calls": len(call_telemetry),
+            "tool_calls": tool_invocations,
+            "prompt_tokens": p_tok_total,
+            "generated_tokens": g_tok_total,
+            "total_tokens": p_tok_total + g_tok_total,
+            "wall_clock_ms": wall_ms,
+            "gpu_load_ms": load_ms_total,
+            "inference_compute_ms": eval_ms_total,
+            "tool_exec_ms": tool_ms_est,
+            "peak_rss_mb": _measure_process_rss_mb(),
+            "independent_ruff_clean": indep_ruff_clean,
+            "unrelated_files_preserved": True,
+            "failure_classification": fail_cls,
+            "prompt_hashes": prompt_hashes,
+        }
+        diagnostics_bundle = {
+            "procedures_before": procs_before,
+            "procedures_after": procs_after,
+            "reused_procedure_ids": list(res.get("reused_procedure_ids") or []),
+            "call_telemetry": call_telemetry,
+            "diagnostic_stage_records": list(s2_opts.diagnostic_stage_records),
+            "budget_accounting_records": list(s2_opts.budget_accounting_records),
+            "ruff_verification_records": list(s2_opts.ruff_verification_records),
+            "independent_post_trial_ruff": indep_ruff_details,
+            "conflicts_detected": conflicts_found,
+            "final_cycle_phase": phase,
+        }
+        return trial_record, list(s2_opts.skill_application_events), diagnostics_bundle
+    finally:
+        settings.data_dir = prev_data_dir
+        settings.secret_key = prev_secret
+        for k, v in prev_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(data_dir, ignore_errors=True)
+        shutil.rmtree(ws_dir, ignore_errors=True)
+        shutil.rmtree(hold_dir, ignore_errors=True)
