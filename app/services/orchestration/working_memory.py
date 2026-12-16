@@ -2171,7 +2171,15 @@ def execute_checkpointed_work_boundary(
                     jdump(verified_art_vers),
                     jdump(blockers_keys),
                     jdump({"action": next_act_str}),
-                    jdump({"completed_task": task_key, "published_artifact_id": published_artifact_id, "task_status": new_task_status}),
+                    jdump(
+                        {
+                            "completed_task": task_key,
+                            "published_artifact_id": published_artifact_id,
+                            "task_status": new_task_status,
+                            "verified_contract_revision_before": expected_contract_rev,
+                            "verified_contract_revision_after": expected_contract_rev + 1,
+                        }
+                    ),
                     now,
                 ),
             )
@@ -2225,7 +2233,8 @@ def reconcile_crash_publication_journal(project_id: str) -> Dict[str, Any]:
       - If the revision fence holds but there is no valid verification receipt, the journal entry is marked
         `'rejected_unverified'` and the task/artifact remain unverified (`'completed'` / `'pending'`).
     """
-    reconciled: List[str] = []
+    reconciled_revs: Dict[str, Dict[str, int]] = {}
+    reconciled_tkeys: List[str] = []
     rolled_back: List[str] = []
     rejected_stale: List[str] = []
     rejected_unverified: List[str] = []
@@ -2322,6 +2331,7 @@ def reconcile_crash_publication_journal(project_id: str) -> Dict[str, Any]:
                        SET status = 'verified',
                            output_artifact_ids_json = ?,
                            verification_receipt_json = ?,
+                           contract_revision = contract_revision + 1,
                            updated_at = ?
                      WHERE project_id = ? AND task_key = ?""",
                     (jdump([aid]), jdump(receipt), now, project_id, tkey),
@@ -2330,7 +2340,11 @@ def reconcile_crash_publication_journal(project_id: str) -> Dict[str, Any]:
                     "UPDATE project_artifact_publication_journal SET journal_state = 'reconciled_after_crash', updated_at = ? WHERE id = ?",
                     (now, jid),
                 )
-                reconciled.append(jid)
+                reconciled_revs[tkey] = {
+                    "before": int(live_snap["contract_revision"]),
+                    "after": int(live_snap["contract_revision"]) + 1,
+                }
+                reconciled_tkeys.append(tkey)
             else:
                 c.execute(
                     "UPDATE artifact_metadata SET validation_state = 'pending', validation_detail = ? WHERE id = ?",
@@ -2346,18 +2360,33 @@ def reconcile_crash_publication_journal(project_id: str) -> Dict[str, Any]:
                 )
                 rejected_unverified.append(jid)
 
-    if reconciled:
-        create_working_checkpoint(
+    reconciled = list(reconciled_tkeys)
+    if reconciled_revs:
+        rec_ckpt = create_working_checkpoint(
             project_id,
             boundary_type="manual",
             delta_summary={
-                "crash_reconciled_journal_ids": reconciled,
+                "crash_reconciled_tasks": reconciled_tkeys,
+                "contract_revisions_reconciled": reconciled_revs,
                 "rolled_back_journal_ids": rolled_back,
                 "rejected_stale_journal_ids": rejected_stale,
                 "rejected_unverified_journal_ids": rejected_unverified,
             },
             created_by="crash_recovery",
         )
+        with db_transaction() as c:
+            for tk_rec in reconciled_tkeys:
+                row_tc = c.execute(
+                    "SELECT checkpoint_refs_json FROM project_task_contracts WHERE project_id = ? AND task_key = ?",
+                    (project_id, tk_rec),
+                ).fetchone()
+                refs = list(jload(row_tc["checkpoint_refs_json"], [])) if row_tc else []
+                if rec_ckpt["checkpoint_id"] not in refs:
+                    refs.append(rec_ckpt["checkpoint_id"])
+                c.execute(
+                    "UPDATE project_task_contracts SET checkpoint_refs_json = ? WHERE project_id = ? AND task_key = ?",
+                    (jdump(refs), project_id, tk_rec),
+                )
     return {
         "project_id": project_id,
         "reconciled": len(reconciled),

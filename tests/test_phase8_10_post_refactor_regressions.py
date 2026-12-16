@@ -1844,6 +1844,88 @@ class TestPhase101M1PolarityAlternativeAndWordCurrency:
         assert [r for r in dl.query_verified_procedures("supplier_option_evaluation") if r["project_id"] == pid_full] == []
 
 
+class TestPhase101C1AuthoritativeReceiptAndFinalization:
+    """DELIB-025 (`C1.2`): Authoritative checkpoint contract-revision, signature, and artifact binding."""
+
+    def test_c1_2_helper_and_real_finalization_reject_stale_contract_missing_sig_and_stale_artifact(
+        self, isolated_db: Path
+    ) -> None:
+        from app.database import db_transaction
+        from app.services.orchestration.common import jdump
+
+        # 1. Baseline legitimate completion (issuance at rev 1 -> atomic CAS commit to rev 2)
+        pid_ok, _ = _new_project("Analyze structured dataset")
+        dl.record_project_domain_inputs(pid_ok, dataset_rows=[{"x": 10}, {"x": 20}], value_field="x")
+        out_ok = dl.advance_deliberate_project(pid_ok, use_live_worker=False)
+        assert out_ok["final_cycle_phase"] == "completed"
+        assert out_ok["establishes_protected_acceptance"] is True
+
+        tc = wm.list_task_contracts(pid_ok)[0]
+        assert tc["contract_revision"] == 2
+        assert cp._evaluate_contract_receipt_obligation(tc) is None
+
+        # Helper-level synthetic +10 contract revision drift rejected against authoritative checkpoint
+        stale_snap_ob = cp._evaluate_contract_receipt_obligation({**tc, "contract_revision": tc["contract_revision"] + 10})
+        assert stale_snap_ob is not None
+        assert "stale_contract_revision" in stale_snap_ob
+
+        # 2. Real finalization path: stale contract revision persisted in SQLite after verification
+        pid_c, _ = _new_project("Analyze structured dataset")
+        dl.record_project_domain_inputs(pid_c, dataset_rows=[{"x": 1}, {"x": 3}], value_field="x")
+        assert dl.advance_deliberate_project(pid_c, use_live_worker=False, enable_procedure_learning=False)["final_cycle_phase"] == "completed"
+        with db_transaction() as c:
+            c.execute(
+                "UPDATE project_task_contracts SET contract_revision = contract_revision + 10 WHERE project_id = ?",
+                (pid_c,),
+            )
+        fin_stale_c = dl.advance_deliberate_project(pid_c, use_live_worker=False)
+        assert fin_stale_c["final_cycle_phase"] == "verify"
+        assert fin_stale_c["verification_scope"] == "unverified_or_stale_receipt"
+        assert fin_stale_c["establishes_protected_acceptance"] is False
+        assert any("stale_contract_revision" in ob for ob in fin_stale_c["open_obligations"])
+        assert [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_c] == []
+
+        # 3. Real finalization path: stripped signature on persisted verification_receipt
+        pid_sig, _ = _new_project("Analyze structured dataset")
+        dl.record_project_domain_inputs(pid_sig, dataset_rows=[{"x": 4}, {"x": 8}], value_field="x")
+        assert dl.advance_deliberate_project(pid_sig, use_live_worker=False, enable_procedure_learning=False)["final_cycle_phase"] == "completed"
+        tc_sig = wm.list_task_contracts(pid_sig)[0]
+        unsigned_rec = {k: v for k, v in tc_sig["verification_receipt"].items() if k != "signature"}
+        with db_transaction() as c:
+            c.execute(
+                "UPDATE project_task_contracts SET verification_receipt_json = ? WHERE project_id = ?",
+                (jdump(unsigned_rec), pid_sig),
+            )
+        fin_unsigned = dl.advance_deliberate_project(pid_sig, use_live_worker=False)
+        assert fin_unsigned["final_cycle_phase"] == "verify"
+        assert fin_unsigned["verification_scope"] == "unverified_or_stale_receipt"
+        assert fin_unsigned["establishes_protected_acceptance"] is False
+        assert any("unsigned_verification_receipt" in ob for ob in fin_unsigned["open_obligations"])
+        assert [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_sig] == []
+
+        # 4. Real finalization path: output artifact invalidated or SHA-256 mutated after receipt issuance
+        pid_art, _ = _new_project("Analyze structured dataset")
+        dl.record_project_domain_inputs(pid_art, dataset_rows=[{"x": 5}, {"x": 9}], value_field="x")
+        assert dl.advance_deliberate_project(pid_art, use_live_worker=False, enable_procedure_learning=False)["final_cycle_phase"] == "completed"
+        tc_art = wm.list_task_contracts(pid_art)[0]
+        art_id = tc_art["output_artifact_ids"][-1]
+        with db_transaction() as c:
+            c.execute(
+                "UPDATE artifact_metadata SET sha256 = ? WHERE id = ?",
+                ("0" * 64, art_id),
+            )
+        fin_art = dl.advance_deliberate_project(pid_art, use_live_worker=False)
+        assert fin_art["final_cycle_phase"] == "verify"
+        assert fin_art["verification_scope"] == "unverified_or_stale_receipt"
+        assert fin_art["establishes_protected_acceptance"] is False
+        assert any(
+            ("corrupted_or_tampered_artifact_bytes" in ob or "artifact_sha256_mismatch" in ob)
+            for ob in fin_art["open_obligations"]
+        )
+        assert [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_art] == []
+
+
+
 
 
 

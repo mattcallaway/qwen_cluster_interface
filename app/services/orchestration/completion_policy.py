@@ -817,9 +817,18 @@ def verify_grounded_recommendation_memo_payload(
 
 
 def _evaluate_contract_receipt_obligation(tc: Dict[str, Any]) -> Optional[str]:
-    """Validate receipt presence, revision binding, and signature when `verification_receipt` is attached to `tc`."""
+    """Validate receipt presence, authoritative checkpoint revision binding, artifact integrity, and signature (`DELIB-025` / `C1.2`).
+
+    Never derives the expected `contract_revision` from `verification_receipt` itself; instead validates against
+    authoritative `project_working_checkpoints` state, post-CAS `tc['contract_revision']`, and live `artifact_metadata`.
+    """
+    from pathlib import Path
+    from app.database import get_db_connection
+    from app.services.orchestration.common import jload
+
     tkey = str(tc.get("task_key") or "task")
-    if "verification_receipt" not in tc:
+    proj_id = str(tc.get("project_id") or "").strip()
+    if "verification_receipt" not in tc and not proj_id:
         return None
     rec = tc.get("verification_receipt")
     if not isinstance(rec, dict) or not rec:
@@ -831,16 +840,114 @@ def _evaluate_contract_receipt_obligation(tc: Dict[str, Any]) -> Optional[str]:
         return f"{tkey}:mismatched_receipt_task_key"
     if rec.get("overall_passed") is False or str(rec.get("verified_status") or "").lower() in ("failed", "blocked", "stale"):
         return f"{tkey}:failed_verification_receipt"
-    if rec.get("signature") and tc.get("project_id"):
+
+    if proj_id or "signature" in rec:
+        sig = str(rec.get("signature") or "").strip()
+        if not sig:
+            return f"{tkey}:unsigned_verification_receipt"
+        if not proj_id:
+            return f"{tkey}:missing_contract_project_id"
+
         from app.services.orchestration import working_memory as wm
 
-        expected_contract_rev = int(rec.get("contract_revision") or max(1, int(tc.get("contract_revision", 1)) - 1))
+        tc_rev = int(tc.get("contract_revision") or 0)
+        ckpt_refs = [str(x) for x in (tc.get("checkpoint_refs") or []) if str(x).strip()]
+        out_arts = [str(a) for a in (tc.get("output_artifact_ids") or []) if str(a).strip()]
+
+        conn = get_db_connection()
+        try:
+            ckpt_row = None
+            if ckpt_refs:
+                ckpt_row = conn.execute(
+                    "SELECT * FROM project_working_checkpoints WHERE project_id = ? AND id = ? LIMIT 1",
+                    (proj_id, ckpt_refs[-1]),
+                ).fetchone()
+            if ckpt_row is None:
+                ckpt_row = conn.execute(
+                    """SELECT * FROM project_working_checkpoints
+                        WHERE project_id = ? AND active_task_key = ?
+                        ORDER BY checkpoint_seq DESC LIMIT 1""",
+                    (proj_id, tkey),
+                ).fetchone()
+            if ckpt_row is None:
+                return f"{tkey}:missing_authoritative_checkpoint"
+
+            completed_at_ckpt = jload(ckpt_row["completed_task_keys_json"], [])
+            if tkey not in completed_at_ckpt:
+                return f"{tkey}:task_not_verified_at_checkpoint"
+
+            ckpt_req_rev = int(ckpt_row["requirement_revision"] or 1)
+            bound_req_rev = int(tc.get("bound_requirement_revision") or ckpt_req_rev)
+            if bound_req_rev != ckpt_req_rev:
+                return f"{tkey}:stale_bound_requirement_revision:{bound_req_rev}!=checkpoint:{ckpt_req_rev}"
+
+            delta = jload(ckpt_row["delta_summary_json"], {})
+            if not isinstance(delta, dict):
+                delta = {}
+            reconciled_map = delta.get("contract_revisions_reconciled")
+            if (
+                delta.get("completed_task") == tkey
+                and delta.get("verified_contract_revision_after") is not None
+                and delta.get("verified_contract_revision_before") is not None
+            ):
+                ckpt_before = int(delta["verified_contract_revision_before"])
+                ckpt_after = int(delta["verified_contract_revision_after"])
+                if tc_rev != ckpt_after:
+                    return f"{tkey}:stale_contract_revision:{tc_rev}!=checkpoint:{ckpt_after}"
+                independent_expected_contract_rev = ckpt_before
+            elif isinstance(reconciled_map, dict) and isinstance(reconciled_map.get(tkey), dict):
+                ckpt_before = int(reconciled_map[tkey]["before"])
+                ckpt_after = int(reconciled_map[tkey]["after"])
+                if tc_rev != ckpt_after:
+                    return f"{tkey}:stale_contract_revision:{tc_rev}!=checkpoint:{ckpt_after}"
+                independent_expected_contract_rev = ckpt_before
+            else:
+                # Legacy checkpoint row prior to delta revision metadata: post-CAS commit revision is strictly R + 1
+                if tc_rev < 2:
+                    return f"{tkey}:uncommitted_contract_revision:{tc_rev}"
+                independent_expected_contract_rev = tc_rev - 1
+
+            expected_art_id: Optional[str] = None
+            live_art_sha: Optional[str] = None
+            if out_arts or rec.get("artifact_id"):
+                if out_arts and rec.get("artifact_id") and str(rec["artifact_id"]) != out_arts[-1]:
+                    return f"{tkey}:mismatched_contract_output_artifact"
+                expected_art_id = out_arts[-1] if out_arts else str(rec.get("artifact_id"))
+                art_row = conn.execute(
+                    "SELECT id, sha256, storage_path, validation_state FROM artifact_metadata WHERE id = ? LIMIT 1",
+                    (expected_art_id,),
+                ).fetchone()
+                if art_row is None:
+                    art_row = conn.execute(
+                        "SELECT id, checksum_sha256 AS sha256, NULL AS storage_path, validation_status AS validation_state FROM artifacts WHERE id = ? LIMIT 1",
+                        (expected_art_id,),
+                    ).fetchone()
+                if art_row is None:
+                    return f"{tkey}:missing_output_artifact:{expected_art_id}"
+                v_state = str(art_row["validation_state"] or "").lower()
+                if v_state != "valid":
+                    return f"{tkey}:unvalidated_or_invalid_output_artifact:{v_state}"
+                live_art_sha = str(art_row["sha256"] or "")
+                sp_raw = art_row["storage_path"]
+                if sp_raw:
+                    sp = Path(str(sp_raw))
+                    if sp.is_file():
+                        disk_sha = hashlib.sha256(sp.read_bytes()).hexdigest()
+                        if disk_sha != live_art_sha:
+                            return f"{tkey}:corrupted_or_tampered_artifact_bytes"
+                        live_art_sha = disk_sha
+        finally:
+            conn.close()
+
         check = wm.verify_trusted_receipt(
             rec,
-            project_id=str(tc["project_id"]),
+            project_id=proj_id,
             task_key=tkey,
-            current_requirement_revision=int(tc.get("bound_requirement_revision") or rec.get("requirement_revision") or 1),
-            current_contract_revision=expected_contract_rev,
+            current_requirement_revision=ckpt_req_rev,
+            current_contract_revision=independent_expected_contract_rev,
+            actual_artifact_id=expected_art_id,
+            actual_artifact_version=1 if expected_art_id else None,
+            actual_artifact_sha256=live_art_sha,
         )
         if not check.get("valid"):
             return f"{tkey}:invalid_receipt_signature_or_revision:{check.get('reason')}"
