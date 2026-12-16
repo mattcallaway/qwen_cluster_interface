@@ -32,15 +32,17 @@ Every prerequisite declared in `manifest.json` (`requires` + `evidence_prerequis
 | `failure_observed` | Symptom report or unverified error note | — | `failure`, `failing_test`, `diagnosis` |
 | `failure_reproduced` | Bounded test-runner observation/artifact/receipt with `tests_run > 0` and `failures > 0` at current workspace revision | `failure`, `failing_test` | **`diagnosis`** (*reproduced failure never implies supported root cause*) |
 | `suspected_cause` | Unverified hypothesis lacking `cited_symbol` + `supporting_observation_ref` | — | **`diagnosis`** |
-| `diagnosis_supported` | Epistemic record / diagnostic artifact / receipt citing concrete `cited_symbol` + `supporting_observation_ref` at current `requirement_revision` & `workspace_config` revision | `diagnosis` | `repair_independently_verified` |
+| `diagnosis_supported` | Non-model epistemic record (`supported_claim` / `derived_result` / `source_observation`, never an uncorroborated `model_proposal`) citing a concrete `cited_symbol` + a `supporting_observation_ref` that resolves via `resolve_supporting_observation` to an actual existing, same-project, task-or-ancestor-scoped, positively provenanced observation, validated on-disk artifact, or cryptographically verified contract receipt (`completion_policy._evaluate_contract_receipt_obligation`) — with BOTH observation and diagnosis independently current at active `requirement_revision` & `workspace_config` revision | `diagnosis` | `repair_independently_verified` |
 | `repair_proposed` | Candidate patch (`model_proposal` with `code_sha256`), unverified | — | Acceptance / completion |
 | `repair_independently_verified` | Valid HMAC controller receipt (`verifier:protected_repo_bugfix_v1`) | Task verification | — |
 
-### 2.2 Domain-General Freshness & Anti-Inference Rules
-- **Staleness Rejection**: Any evidence record whose `bound_requirement_revision` or `input_revision` / `input_digest` lags active project revisions (or whose status is `superseded`, `withdrawn`, or `invalidated`) is rejected with `freshness="stale"`.
-- **`rendered_view`**: Raw `html_content` string is classified as `static_source_only` (`satisfied=False`); `rendered_view_observed` requires an actual viewport observation (`viewport` metadata).
-- **`as_of_date`**: Requires an explicit ISO-8601 date passing `parse_chronological_evidence_date`; implicit wall-clock dates are rejected.
-- **`claims`**: Raw `research_queries` strings are classified as `queries_only` (`satisfied=False`); `claims_extracted` requires actual extracted/candidate claim records.
+### 2.2 Domain-General Freshness, Reference Resolution & Anti-Inference Rules (`S1.1`)
+- **Strict Supporting-Reference & Receipt Resolution**: `resolve_supporting_observation` verifies same-project ownership, transitive `depends_on_task_keys` ancestry (`compute_eligible_task_keys`), non-self-reference, positive non-model provenance, and real HMAC/checkpoint receipt validity (`_validate_contract_receipt` -> `_evaluate_contract_receipt_obligation`; synthetic unpersisted receipts such as `{'passed': True, 'signature': 'hmac_ok'}` are rejected).
+- **Zero Model Self-Certification & Non-Masking Candidate Ranking**: `epistemic_category == "model_proposal"` records are capped at `suspected_cause` regardless of `verification_status` or guessed references. `_select_best_candidate` ranks `(freshness=="current", STATE_RANK, CONFIDENCE_RANK, recency)` so stale or lower-qualified earlier records never mask a valid newer record, while active same-revision contradictions fail closed.
+- **Independent Freshness Checks**: Both the supporting observation/receipt and the dependent diagnosis/claim are checked separately against `bound_requirement_revision` / `requirement_revision` and `input_revision` / `input_digest`, as well as `superseded_by_id`, `stale_reason`, and `INVALID_VERIFICATION_STATUSES`.
+- **`rendered_view`**: Raw `html_content` string is classified as `static_source_only` (`satisfied=False`); `rendered_view_observed` requires an actual non-model viewport observation or validated viewport artifact.
+- **`quotes` & `as_of_date`**: `quotes` runs `tool_catalogue.resolve_quote_revisions` to reject same-revision price contradictions or empty post-filter sets. `as_of_date` requires `as_of_date_explicit=True` and valid `parse_chronological_evidence_date` (implicit `DEFAULT_EFFECTIVE_AS_OF_DATE` initialization when `as_of_date=None` is rejected as `implicit_wall_clock_date`).
+- **`sources` vs `claims`**: Internal `domain_input_kind` snapshots are filtered out; raw `source_observation` records satisfy `sources` only, never `claims` (`claims_extracted` requires distinct claim records whose optional `supporting_observation_ref` also resolves).
 
 ---
 
@@ -101,19 +103,27 @@ Every prerequisite declared in `manifest.json` (`requires` + `evidence_prerequis
 - Toggling `skills_mode` between `"off"` and `"shadow"`, bumping a card from `0.1.0` to `0.2.0`, revoking a card via `QC_REVOKED_SKILLS`, or refreshing `manifest.json` on completed work **never** alters `cid:<sha256>`, never emits duplicate `procedure_outcome_registry` rows, and never resurrects revoked procedures.
 - In `S2+`, when active skill guidance is opted in, `applied_skill_id` and `applied_skill_sha256` will be recorded purely inside `attribution_json` (observational metadata), never inside `compute_completion_identity`.
 
+### 3.3 Fault-Isolated Shadow Evaluation Hook (`S1.1` Workstream B)
+`evaluate_coordinator_step_shadow_skill` isolates optional shadow evaluation from core project execution:
+- **Strict Guards Preserved**: Unsupported modes (`skills_mode="active"`) raise `ValueError` at coordinator entry (`normalize_s1_skills_mode`), CI/manifest validation (`SkillRegistry.validate_all_cards`, CIS Check #10) remains strict, and genuine `sqlite3.Error` database exceptions are **never** suppressed.
+- **Graceful Shadow Fault Isolation**: Any optional registry load failure, malformed manifest JSON, missing card file, SHA-256 mismatch, malformed frontmatter, malformed context-budget estimate, or unexpected selector exception logs a structured warning and emits `decision="abstain_evaluation_error"` (or `"abstain_integrity_error"`) with a bounded `error: {error_class, reason_code, stage, detail}` payload (`error_count` and `errors` surfaced in `qc.skill_shadow_telemetry.v1`), allowing ordinary validated execution to complete with 100% 9-dimension parity against `skills_mode="off"`.
+
 ---
 
-## 4. Expanded `C0`–`C4` Benchmark Architecture
+## 4. Reconciled `C0_prod` & `C0`–`C4` Benchmark Architecture (`S1.1` Workstream D)
 
-Defined in `app/services/orchestration/skills_eval_harness.py` (`BENCHMARK_CONDITIONS` + `build_held_out_30_task_catalog()`):
+Defined in `app/services/orchestration/skills_eval_harness.py` (`BENCHMARK_CONDITIONS`, `build_benchmark_trial_provenance`, and `build_held_out_30_task_catalog()`):
 
-| Arm | Deterministic Check Tools | Specialist Skill Card | Qualified Procedural Experience | Isolation Rule |
+| Arm | Deterministic Check Tools | Specialist Skill Card | `enable_procedure_learning` | Database Seeding & Provenance Rule |
 |---|---|---|---|---|
-| **`C0`** | Off (baseline app) | Off | Off | Fresh temp SQLite DB per run; `enable_procedure_learning=False` |
-| **`C1`** | **On** (`Ruff` in `S2`; Playwright+`axe` in `S3`) | Off | Off | Measures tool-only contribution independently of prompt cards |
-| **`C2`** | **On** | **On** (single matched card) | Off | Measures additive gain of card + tool (`C2 - C1`) |
-| **`C3`** | Off | **On** (single matched card) | Off | Measures standalone prompt-method effect (`C3 - C0`) without new tools |
-| **`C4`** | **On** | **On** | **On** (seeded verified procedures in isolated temp DB) | Tests interaction between static method cards and learned procedural memory without polluting live DB |
+| **`C0_prod`** | Off (production default) | Off (`skills_mode="off"`) | **`True`** (production default) | Fresh unseeded isolated SQLite DB; measures actual production-default application behavior and discloses any natural procedural accumulation |
+| **`C0`** | Off (controlled ablation) | Off (`skills_mode="off"`) | **`False`** (no-experience baseline) | Fresh empty SQLite DB (`0` seeded procedures, learning writes disabled on both success and failure paths via `DELIB-030`) |
+| **`C1`** | **On** (`Ruff` in `S2`; Playwright+`axe` in `S3`) | Off | `False` | Isolates deterministic tool contribution (`C1 - C0`) without procedural-memory confounding |
+| **`C2`** | **On** | **On** (single matched card) | `False` | Isolates additive gain of card + tool (`C2 - C1`) |
+| **`C3`** | Off | **On** (single matched card) | `False` | Isolates standalone prompt-method effect (`C3 - C0`) without new tools |
+| **`C4`** | **On** | **On** | **`True`** (explicitly seeded) | Isolated temp DB with explicit qualified procedural seed manifest; compares against both `C2` and `C0_prod` |
+
+Every benchmark trial emits a `qc.skills_benchmark_trial_provenance.v1` record (`build_benchmark_trial_provenance`) reporting configured/effective `enable_procedure_learning`, `reused_procedure_ids`, `seeded_procedure_ids`, `active_procedures_before`/`after`, `model_ids`, `prompt_chars`, `prompt_tokens`, `gen_tokens`, and `total_tokens`.
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "schema": "qc.skills_upstream_candidate_register.v2",
-  "increment": "S1_and_S0.2",
+  "increment": "S1.1_and_S0.2_reconciled",
   "generated_at": "2026-12-16T01:30:00Z",
   "hardware_and_model_envelope": {
     "gpu": "NVIDIA GeForce GTX 1650 SUPER (4096 MiB VRAM, Driver 560.94, CUDA 7.5)",
@@ -27,7 +27,12 @@
         "LICENSE": "993da3f8d330d69108e521636555f7783ef81d46b904394c59ec5ff651331fe5",
         "docs/LICENSE": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
         "docs/specification.mdx": "b9079c0c10b7930e8c6a20ff2bc10cda2a3343c55185120e3f1116a1a529b220"
-      }
+      },
+      "canonical_capability_areas": [
+        "prompt_optimization",
+        "technical_writing"
+      ],
+      "provenance_kind": "git_commit_and_verified_files"
     },
     {
       "id": "obra-superpowers",
@@ -44,7 +49,12 @@
         "LICENSE": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
         "skills/systematic-debugging/SKILL.md": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8",
         "skills/test-driven-development/SKILL.md": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
-      }
+      },
+      "canonical_capability_areas": [
+        "software_engineering",
+        "advanced_debugging"
+      ],
+      "provenance_kind": "git_commit_and_verified_files"
     },
     {
       "id": "pbakaus-impeccable",
@@ -63,7 +73,12 @@
         ".agents/skills/impeccable/SKILL.md": "13a9adb502237d409e1341df034d020df6206bd44f6879d80b4ded48d751d20b",
         ".agents/skills/impeccable/reference/critique.md": "c2701c41d54fe44de34d0abf083a34695e587a14ac74111f4bd3ef48ab883aa1",
         ".agents/skills/impeccable/reference/critique-rubric.md": "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866"
-      }
+      },
+      "canonical_capability_areas": [
+        "technical_writing",
+        "data_visualization"
+      ],
+      "provenance_kind": "git_commit_and_verified_files"
     },
     {
       "id": "anthropics-skills",
@@ -79,7 +94,12 @@
         "THIRD_PARTY_NOTICES.md": "a8ff7a84dee9dfb42ab448de281784387ceafdf63881b7c070ee2de7f6ed865c",
         "skills/frontend-design/LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
         "skills/webapp-testing/LICENSE.txt": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
-      }
+      },
+      "canonical_capability_areas": [
+        "prompt_optimization",
+        "software_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_files"
     }
   ],
   "tool_and_library_candidates": [
@@ -101,7 +121,11 @@
       ],
       "acceptance_criteria": "Zero false-positive rejections on shifted pre-existing warnings; catches 100% of seeded F821/E9/B006 defects in <100 ms; C1/C2 pass rate >= C0 on CODE-01..10 without latency > +0.3s/step.",
       "recommendation": "approved_for_s2_trial",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "software_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "playwright-python",
@@ -125,7 +149,12 @@
       ],
       "acceptance_criteria": "100% external network block verified; serialized outside Ollama GPU calls; detects real 360px overflow and keyboard focus defects across UI-01..10.",
       "recommendation": "approved_for_s3_trial",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "software_engineering",
+        "data_visualization"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "axe-core",
@@ -145,7 +174,11 @@
       ],
       "acceptance_criteria": "Unmodified file SHA-256 verified at load; detects seeded WCAG contrast, missing button-name, and ARIA role defects on UI-01..10.",
       "recommendation": "approved_for_s3_trial",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "software_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "aider-chat",
@@ -167,7 +200,11 @@
       ],
       "acceptance_criteria": "Never installed as a dependency; any first-party SEARCH/REPLACE edit parser must pass 100% of existing repository bugfix holdouts with <400 token prompt overhead on qwen2.5:3b.",
       "recommendation": "architectural_reference_only_do_not_install",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "software_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "pyright",
@@ -190,7 +227,12 @@
       ],
       "acceptance_criteria": "Offline invocation (`--skipunannotated` off, zero runtime npm/nodeenv downloads) detects return-type and `Optional`/None dereference bugs missed by Ruff on multi-file studio bundles within <2.0s.",
       "recommendation": "candidate_post_s2_type_verification",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "type_checking",
+        "software_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "hypothesis",
@@ -211,8 +253,14 @@
         "Controller-authored invariant strategies (`@settings(max_examples=50, deadline=200, database=None, derandomize=True)`) inside bounded WindowsJob test runners"
       ],
       "acceptance_criteria": "MPL-2.0 library imported unmodified; deterministic `derandomize=True` mode catches seeded boundary/rounding counterexamples missed by 3-example unit tests in <1.0s.",
-      "recommendation": "candidate_s4_invariant_testing",
-      "status": "disabled"
+      "recommendation": "priority_offline_ci_invariant_testing_evaluation_proposal",
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "property_based_testing",
+        "software_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact",
+      "evaluation_proposal_doc": "docs/engineering/deliberation/16_HYPOTHESIS_PROPERTY_TESTING_PROPOSAL.md"
     },
     {
       "id": "z3-solver",
@@ -232,7 +280,12 @@
       ],
       "acceptance_criteria": "100% exact SAT/UNSAT + minimal UNSAT core attribution on 10 multi-constraint scheduling/allocation tasks where 3B prose reasoning fails.",
       "recommendation": "candidate_s4_constraint_and_scheduling_solver",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "formal_constraint_solving",
+        "planning_and_scheduling"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "sympy",
@@ -254,7 +307,11 @@
       ],
       "acceptance_criteria": "Zero `eval`-based `sympify` calls; verifies algebraic equivalence and rate/unit formulas on held-out STEM/engineering tasks.",
       "recommendation": "candidate_post_s4_symbolic_math",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "mathematical_reasoning"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "dspy",
@@ -276,7 +333,11 @@
       ],
       "acceptance_criteria": "Never installed in runtime `.venv`; any offline-tuned card revision must ship as an immutable static `SKILL.md` version (`0.2.0`) evaluated on unseen holdout tasks.",
       "recommendation": "offline_reference_only_do_not_install",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "prompt_optimization"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "markitdown",
@@ -302,7 +363,11 @@
       ],
       "acceptance_criteria": "Only considered if specific Office formats (`.pptx`/`.docx`) are required; every extracted chunk must pass `inspect_untrusted_source_for_directive_injection`.",
       "recommendation": "defer_prefer_lightweight_format_extractors",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "document_processing"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "sqlglot",
@@ -322,7 +387,11 @@
       ],
       "acceptance_criteria": "Zero external dependencies; blocks 100% of mutating or multi-statement SQL ASTs and flags unknown schema columns before execution.",
       "recommendation": "high_value_zero_dep_candidate_post_s3",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "database_engineering"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "duckdb",
@@ -342,7 +411,12 @@
       ],
       "acceptance_criteria": "Must enforce `enable_external_access=false` and `memory_limit='256MB'`; built-in `sqlite3` (:memory:) suffices for <100k-row relational verification first.",
       "recommendation": "defer_use_stdlib_sqlite3_first",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "database_engineering",
+        "spreadsheet_analysis"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "openpyxl",
@@ -364,7 +438,13 @@
       ],
       "acceptance_criteria": "Streaming `read_only=True` bounded by row/cell caps; detects formula-vs-value discrepancies and off-by-one `SUM` ranges on held-out `.xlsx` workbooks.",
       "recommendation": "high_value_lightweight_candidate_post_s4",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "spreadsheet_analysis",
+        "document_processing"
+      ],
+      "provenance_kind": "pypi_wheel_artifact_only_mercurial_upstream_no_git_sha",
+      "vcs_type": "mercurial_heptapod"
     },
     {
       "id": "networkx",
@@ -384,7 +464,11 @@
       ],
       "acceptance_criteria": "Do not duplicate `task_graph.py`; adopt only if general critical-path/flow tasks demonstrate need beyond stdlib `graphlib` + `task_graph.py`.",
       "recommendation": "defer_existing_task_graph_covers_core_dags",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "planning_and_scheduling"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "matplotlib",
@@ -413,7 +497,11 @@
       ],
       "acceptance_criteria": "Every plotted series value must be verified against upstream `analyze_structured_dataset` / `Decimal` outputs (axis-scale & zero-truncation check).",
       "recommendation": "defer_prefer_declarative_svg_plus_playwright_first",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "data_visualization"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "markdown-it-py",
@@ -435,7 +523,12 @@
       ],
       "acceptance_criteria": "Zero package installation required (uses installed `4.2.0`); verifies heading hierarchy, balanced code fences, and citation anchors in <10 ms.",
       "recommendation": "ready_in_venv_for_s4_deliverable_structure_checks",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "technical_writing",
+        "document_processing"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "rank-bm25",
@@ -457,7 +550,12 @@
       ],
       "acceptance_criteria": "Existing SQLite FTS5 `bm25()` outperforms Python-level BM25 with 0 extra dependencies and 0 MiB VRAM.",
       "recommendation": "rejected_superseded_by_existing_sqlite_fts5",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "local_knowledge_retrieval",
+        "research_and_source_reconciliation"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     },
     {
       "id": "pysnooper",
@@ -477,7 +575,190 @@
       ],
       "acceptance_criteria": "Bounded trace summary (`<= 600` chars) pinpoints first variable divergence line on failing tests without modifying target source or installing external tracers.",
       "recommendation": "prefer_stdlib_sys_monitoring_bounded_tracer",
-      "status": "disabled"
+      "status": "disabled",
+      "canonical_capability_areas": [
+        "advanced_debugging"
+      ],
+      "provenance_kind": "git_commit_and_verified_artifact"
     }
-  ]
+  ],
+  "capability_area_taxonomy_reconciliation": {
+    "total_register_entries": 22,
+    "skill_and_spec_repository_count": 4,
+    "tool_and_library_candidate_count": 18,
+    "canonical_high_level_area_count": 15,
+    "canonical_high_level_areas": [
+      "software_engineering",
+      "advanced_debugging",
+      "property_based_testing",
+      "type_checking",
+      "mathematical_reasoning",
+      "formal_constraint_solving",
+      "research_and_source_reconciliation",
+      "database_engineering",
+      "spreadsheet_analysis",
+      "document_processing",
+      "data_visualization",
+      "technical_writing",
+      "planning_and_scheduling",
+      "prompt_optimization",
+      "local_knowledge_retrieval"
+    ],
+    "entries_by_canonical_area": {
+      "software_engineering": [
+        "obra-superpowers",
+        "anthropics-skills",
+        "ruff",
+        "playwright-python",
+        "axe-core",
+        "aider-chat",
+        "pyright",
+        "hypothesis"
+      ],
+      "advanced_debugging": [
+        "obra-superpowers",
+        "pysnooper"
+      ],
+      "property_based_testing": [
+        "hypothesis"
+      ],
+      "type_checking": [
+        "pyright"
+      ],
+      "mathematical_reasoning": [
+        "sympy"
+      ],
+      "formal_constraint_solving": [
+        "z3-solver"
+      ],
+      "research_and_source_reconciliation": [
+        "rank-bm25"
+      ],
+      "database_engineering": [
+        "sqlglot",
+        "duckdb"
+      ],
+      "spreadsheet_analysis": [
+        "duckdb",
+        "openpyxl"
+      ],
+      "document_processing": [
+        "markitdown",
+        "openpyxl",
+        "markdown-it-py"
+      ],
+      "data_visualization": [
+        "pbakaus-impeccable",
+        "playwright-python",
+        "matplotlib"
+      ],
+      "technical_writing": [
+        "agentskills-spec",
+        "pbakaus-impeccable",
+        "markdown-it-py"
+      ],
+      "planning_and_scheduling": [
+        "z3-solver",
+        "networkx"
+      ],
+      "prompt_optimization": [
+        "agentskills-spec",
+        "anthropics-skills",
+        "dspy"
+      ],
+      "local_knowledge_retrieval": [
+        "rank-bm25"
+      ]
+    },
+    "granular_label_to_canonical_areas": {
+      "skill_packaging_specification": [
+        "prompt_optimization",
+        "technical_writing"
+      ],
+      "software_engineering_and_advanced_debugging": [
+        "software_engineering",
+        "advanced_debugging"
+      ],
+      "design_critique_and_interface_polish": [
+        "technical_writing",
+        "data_visualization"
+      ],
+      "packaging_and_evaluation_reference": [
+        "prompt_optimization",
+        "software_engineering"
+      ],
+      "software_engineering": [
+        "software_engineering"
+      ],
+      "web_interaction_and_visual_verification": [
+        "software_engineering",
+        "data_visualization"
+      ],
+      "accessibility_verification": [
+        "software_engineering"
+      ],
+      "software_engineering_and_repo_mapping": [
+        "software_engineering"
+      ],
+      "type_checking": [
+        "type_checking",
+        "software_engineering"
+      ],
+      "property_based_testing": [
+        "property_based_testing",
+        "software_engineering"
+      ],
+      "formal_constraint_solving_and_planning_scheduling": [
+        "formal_constraint_solving",
+        "planning_and_scheduling"
+      ],
+      "mathematical_reasoning": [
+        "mathematical_reasoning"
+      ],
+      "prompt_optimization": [
+        "prompt_optimization"
+      ],
+      "document_processing": [
+        "document_processing"
+      ],
+      "database_engineering": [
+        "database_engineering"
+      ],
+      "database_engineering_and_analytical_sql": [
+        "database_engineering",
+        "spreadsheet_analysis"
+      ],
+      "spreadsheet_analysis": [
+        "spreadsheet_analysis",
+        "document_processing"
+      ],
+      "planning_and_scheduling": [
+        "planning_and_scheduling"
+      ],
+      "data_visualization": [
+        "data_visualization"
+      ],
+      "technical_writing": [
+        "technical_writing",
+        "document_processing"
+      ],
+      "local_knowledge_retrieval_and_research_reconciliation": [
+        "local_knowledge_retrieval",
+        "research_and_source_reconciliation"
+      ],
+      "advanced_debugging": [
+        "advanced_debugging"
+      ]
+    },
+    "artifact_only_candidates_without_git_sha": [
+      {
+        "id": "openpyxl",
+        "vcs_type": "mercurial_heptapod",
+        "repository_url": "https://foss.heptapod.net/openpyxl/openpyxl",
+        "artifact": "openpyxl-3.1.5-py2.py3-none-any.whl",
+        "artifact_sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+        "status": "disabled"
+      }
+    ]
+  }
 }

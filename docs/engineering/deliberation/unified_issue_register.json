@@ -7,7 +7,12 @@
     "location": "app/services/orchestration/evidence_context.py; app/services/orchestration/deliberate_loop.py; app/routes/chat.py",
     "evidence": "resume_before.json: Call 2 supplies SUP-A rev 2 ($77), comparison computes $770.00, but stored epistemic snapshot stays rev 1 ($55) due to static idempotency_key intake:raw_quotes:<pid>.",
     "root_cause": "Project-only idempotency_key causes working_memory.record_epistemic_item to deduplicate and discard updated inputs; no input_revision tracking or selective downstream invalidation on input replacement.",
-    "dependencies": ["working_memory.py", "app/routes/chat.py", "DELIB-004", "DELIB-006"],
+    "dependencies": [
+      "working_memory.py",
+      "app/routes/chat.py",
+      "DELIB-004",
+      "DELIB-006"
+    ],
     "proposed_correction": "Implement immutable ordered input snapshot revisions (input_kind, input_revision, canonical_sha256, effective_as_of_date) with idempotent retry dedup within active revision, A->B->A 3-revision preservation, superseding old snapshots, and selective producer+downstream contract invalidation.",
     "regression_risk": "Supplier and repository multi-step resume/steering E2E workflows.",
     "acceptance_criteria": "Changed inputs persist as new revision, invalidate dependent tasks, preserve unrelated verified tasks, and block mixed-revision publication.",
@@ -23,7 +28,11 @@
     "location": "app/services/orchestration/tool_catalogue.py:execute_tool (search_and_retrieve_sources)",
     "evidence": "probe.py: failed source_observation enters sources; blocked supported_claim enters claims; unknown categories fall through to sources.",
     "root_cause": "Category matching precedes verification_status and contradiction eligibility checks; limit=20 FTS fetch can be crowded out by rejected rows.",
-    "dependencies": ["working_memory.py", "DELIB-003", "DELIB-008"],
+    "dependencies": [
+      "working_memory.py",
+      "DELIB-003",
+      "DELIB-008"
+    ],
     "proposed_correction": "Partition FTS hits by eligibility before category; route failed/blocked/contradictory items to contradictions/excluded_items with reasons; keep unrecognized/unverified items out of supporting sources/claims; paginate FTS to prevent crowding-out.",
     "regression_risk": "Research synthesis tool callers in deliberate_loop and work_mode.",
     "acceptance_criteria": "Parameterized category x status x contradiction matrix passes 100%; 25 rejected hits cannot crowd out later eligible hits.",
@@ -39,7 +48,10 @@
     "location": "app/services/orchestration/verifiers.py:_verify_research_synthesis; app/services/orchestration/execution_handlers/simple_domains.py",
     "evidence": "lab.py case 'research': 0 sources and 0 claims pass _verify_research_synthesis, issue signed receipt, and mark project completed with establishes_protected_acceptance=True.",
     "root_cause": "Verifier checks only list types and artifact presence without distinguishing citation-requiring research objectives from explicit zero-match inventory checks.",
-    "dependencies": ["DELIB-002", "DELIB-004"],
+    "dependencies": [
+      "DELIB-002",
+      "DELIB-004"
+    ],
     "proposed_correction": "Require >=1 eligible supporting record and verified artifact reference integrity for citation/findings objectives; hold incomplete/blocked with establishes_protected_acceptance=False when evidence is missing; support explicit zero-match inventory mode separately.",
     "regression_risk": "Offline research tests expecting instant completion on empty DB.",
     "acceptance_criteria": "Zero-hit or rejected-only research does not complete as verified_for_scope; grounded findings verify end-to-end; explicit inventory mode reports scoped non-protected status.",
@@ -55,7 +67,11 @@
     "location": "app/services/orchestration/completion_policy.py; app/services/orchestration/procedure_learning.py; app/services/orchestration/states.py; app/services/orchestration/common.py",
     "evidence": "lab.py partial 0/1 & zero 0 return final_cycle_phase='execute' with verification_scope='verified_for_scope' and establishes_protected_acceptance=True; repeat completion duplicates procedure_outcome_registry rows; draft->completed mirror logs warnings.",
     "root_cause": "Optimistic default flags not cleared on partial execution; integration check conflated with project completion; unguarded learning insert; run_id overwritten without mismatch check; draft project status not activated on RUNNING.",
-    "dependencies": ["working_memory.py", "common.py", "states.py"],
+    "dependencies": [
+      "working_memory.py",
+      "common.py",
+      "states.py"
+    ],
     "proposed_correction": "Extract pure decide_deliberate_outcome() separating partial/blocked/diagnostic/completed states; validate run_id; gate procedure learning once per (project_id, run_id, procedure_key, verification_digest); cleanly activate draft->active on RUNNING/completion.",
     "regression_risk": "Caller assertions on advance_deliberate_project return payload.",
     "acceptance_criteria": "Partial execution reports partial_progress and establishes_protected_acceptance=False; repeat completion writes 1 learning record; 0 mirror warnings.",
@@ -71,7 +87,10 @@
     "location": "app/services/orchestration/completion_policy.py:evaluate_recommendation_memo_grounding & verify_grounded_recommendation_memo_payload",
     "evidence": "predicate.json: Expected SUP-A and 550.00 passes 1550.00, 550.99, and SUP-AB; verifier trusts precomputed raw['memo_checks'].",
     "root_cause": "Raw substring matching after stripping .00 and lack of independent recomputation inside the registered checkpoint verifier.",
-    "dependencies": ["verifiers.py", "working_memory.py"],
+    "dependencies": [
+      "verifiers.py",
+      "working_memory.py"
+    ],
     "proposed_correction": "Enforce exact token-bounded supplier ID matching, Decimal currency parsing, rejection of conflicting narrative amounts or disqualified recommendations, and mandatory check recomputation inside _verify_grounded_recommendation_memo from staged artifact bytes + authoritative snapshot.",
     "regression_risk": "Live model synthesis memo formatting variations (commas, USD prefix, trailing zeros).",
     "acceptance_criteria": "Rejects 1550.00, 550.99, SUP-AB, competing narrative amounts, and correct-header/wrong-body memos while accepting valid currency formats.",
@@ -87,7 +106,11 @@
     "location": "app/services/orchestration/financial_ledger.py:validate_financial_ledger_schema; app/services/orchestration/tool_catalogue.py; app/services/orchestration/execution_handlers/__init__.py",
     "evidence": "lab.py finance 0 raises KeyError('total'); no ledger 0 and 1 repeatedly dispatch ready contract without persisting blocker.",
     "root_cause": "Unvalidated dictionary key access in reconcile_grant_budget_ledger and transient in-memory blocked steps that leave contract status='ready'.",
-    "dependencies": ["financial_ledger.py", "tool_catalogue.py", "DELIB-001"],
+    "dependencies": [
+      "financial_ledger.py",
+      "tool_catalogue.py",
+      "DELIB-001"
+    ],
     "proposed_correction": "Validate financial ledger schema before reconcile() returning structured field-level errors without verified receipt; persist resumable awaiting_domain_input blocker on contract until new domain input revision arrives.",
     "regression_risk": "test_audit_r3_grounding_tools_finance_memory.py",
     "acceptance_criteria": "Malformed ledger returns structured repair error (no KeyError, no verified receipt); missing input blocks once and auto-reopens when input is supplied.",
@@ -103,7 +126,10 @@
     "location": "app/services/orchestration/verifiers.py:_verify_work_deliverable_synthesis; app/services/orchestration/work_mode.py; app/services/orchestration/compositional_dag.py",
     "evidence": "probe.py: provenance_entries_count=0 passes unconditionally; work_mode.py registers 'Verified Work Mode deliverable' description prior to checkpoint verification.",
     "root_cause": "Verifier ignores required upstream DAG stages; deliverable record written before boundary verification and skipped on repeat runs.",
-    "dependencies": ["work_mode.py", "deliverables.py"],
+    "dependencies": [
+      "work_mode.py",
+      "deliverables.py"
+    ],
     "proposed_correction": "Allow 0 provenance entries only for single-stage direct drafts; verify all required upstream stage keys against current verified receipts/hashes; use neutral draft label until checkpoint verification passes and update cleanly on repeat runs.",
     "regression_risk": "test_increment20_work_mode_compositional_dag.py",
     "acceptance_criteria": "Unverified/revoked upstream stage blocks synthesis verification and never labels deliverable Verified; single-stage direct draft and valid multi-stage DAG pass.",
@@ -119,7 +145,10 @@
     "location": "app/services/orchestration/tool_catalogue.py (search_and_retrieve_sources); app/services/orchestration/evidence_context.py",
     "evidence": "as_of_date is echoed in qc.source_retrieval.v1 without filtering items or disclosing undated records.",
     "root_cause": "Cutoff filtering omitted in search_and_retrieve_sources and caller omitted as_of_date.",
-    "dependencies": ["DELIB-001", "DELIB-002"],
+    "dependencies": [
+      "DELIB-001",
+      "DELIB-002"
+    ],
     "proposed_correction": "Filter explicit effective/published dates > as_of_date into excluded_items, disclose undated item count and temporal coverage policy, and pass project effective_as_of_date from deliberate_loop.",
     "regression_risk": "Existing FTS items without explicit date qualifiers must remain usable with undated disclosure.",
     "acceptance_criteria": "Before/on/after/unknown date test matrix passes with UTC date semantics.",
@@ -135,7 +164,10 @@
     "location": "app/services/orchestration/domain_resolution.py; app/services/orchestration/task_selection.py",
     "evidence": "'Research dispatch logistics and cite sources.' matches 'patch' inside 'dispatch' and routes to repository_bugfix; stale rebinding hardcodes tkey.startswith('t1_').",
     "root_cause": "Unbounded substring matching and fixed cascade order; naming-prefix convention instead of explicit requirement binding policy.",
-    "dependencies": ["domain_resolution.py", "task_selection.py"],
+    "dependencies": [
+      "domain_resolution.py",
+      "task_selection.py"
+    ],
     "proposed_correction": "Use explicit contracts/scoped inputs first, then regex word/phrase boundaries and software-context guards with multi-domain DAG composition; replace t1_ prefix check with explicit contract requirement-binding metadata.",
     "regression_risk": "test_audit_r3_grounding_tools_finance_memory.py, test_increment19_*.",
     "acceptance_criteria": "dispatch, bug habitat, software patch, mixed research+data requests, and custom non-t1_ task names route and rebind accurately.",
@@ -151,7 +183,10 @@
     "location": "app/services/orchestration/deliberate_loop.py; app/services/orchestration/task_selection.py; app/services/orchestration/execution_handlers/",
     "evidence": "previous_action_signatures resets per call; repo_inspection increments total_proposals twice for 1 contract proposal; 5 divergent retry limits.",
     "root_cause": "Conflation of per-call step limits, durable contract attempts, within-step model repair turns, and tool invocation counts.",
-    "dependencies": ["repair_policy.py", "completion_policy.py"],
+    "dependencies": [
+      "repair_policy.py",
+      "completion_policy.py"
+    ],
     "proposed_correction": "Unify and separate per-call step budget, durable task attempts, and within-attempt repair turns; persist evidence-aware loop fingerprints across resumes; track tool_invocations separately from total_proposals.",
     "regression_risk": "test_increment19_coordinator_adversarial_limits.py, test_increment19_review_remediation.py.",
     "acceptance_criteria": "Unchanged failures persist across resumes; changed evidence reopens within budget; proposal vs tool invocation counts are exact.",
@@ -167,7 +202,9 @@
     "location": "app/services/orchestration/deliberate_loop.py + 10 extracted orchestration modules + execution_handlers/",
     "evidence": "3,933 lines, 48 functions, 1,540-line coordinator with 63 conditional branches and 10 inline domain handlers.",
     "root_cause": "Monolithic accumulation of routing, validation, 24 verifiers, worker polling, learning, benchmarks, and 10 domain workflows.",
-    "dependencies": ["All orchestration callers and tests"],
+    "dependencies": [
+      "All orchestration callers and tests"
+    ],
     "proposed_correction": "Decompose incrementally into focused orchestration modules (task_selection, domain_resolution, evidence_context, action_validation, verifiers, repair_policy, worker_inference, completion_policy, procedure_learning, deliberate_benchmarks, execution_handlers/) with central coordinator and full compatibility re-exports.",
     "regression_risk": "Public imports, REGISTERED_CONTROLLER_VERIFIERS identity, monkeypatch targets, and source-inspection tests.",
     "acceptance_criteria": "Coordinator decomposed into focused single-responsibility modules; 100% public symbol & verifier registry compatibility; source-inspection tests extended to extracted modules.",
@@ -183,7 +220,10 @@
     "location": "app/services/orchestration/deliberate_loop.py; app/services/orchestration/task_selection.py; app/services/orchestration/procedure_learning.py",
     "evidence": "query_verified_procedures has 0 production callers; evaluate_next_action_appropriateness and parse_and_validate_model_action_proposal are unused in live scheduling; retries do not adapt escalation/model strategy.",
     "root_cause": "Adaptive primitives were implemented in Increment 18/19 but left disconnected from the template-driven coordinator loop.",
-    "dependencies": ["DELIB-009", "DELIB-011"],
+    "dependencies": [
+      "DELIB-009",
+      "DELIB-011"
+    ],
     "proposed_correction": "Connect verified procedure retrieval (honoring revocations), evidence-readiness ranking, validated model-assisted action selection through validate_proposed_action, dynamic unfamiliar-task contract planning, failure-driven escalation/model adaptation, and cross-domain DAG composition.",
     "regression_risk": "Must preserve deterministic single-candidate efficiency and never inflate model_tool_selection_accuracy on template decisions.",
     "acceptance_criteria": "Verified procedures influence routing/repair decisions; revoked procedures are excluded; unfamiliar and mixed-domain held-out tasks transfer cleanly.",
@@ -199,7 +239,11 @@
     "location": "app/services/worker.py; app/services/orchestration/working_memory.py",
     "evidence": "Audit A6 operational verification scenarios (unavailable worker, delayed post-expiry result, crash between artifact staging and checkpoint publication).",
     "root_cause": "Need combined deliberation-level regression verification across worker lease fencing, publication journal crash recovery, and deliverable uniqueness.",
-    "dependencies": ["worker.py", "working_memory.py", "deliverables.py"],
+    "dependencies": [
+      "worker.py",
+      "working_memory.py",
+      "deliverables.py"
+    ],
     "proposed_correction": "Add deterministic offline resilience tests exercising all 3 scenarios and verifying single accepted result, bounded recovery, zero duplicate deliverables, and visible degraded state.",
     "regression_risk": "Low",
     "acceptance_criteria": "All 3 operational fault scenarios pass deterministically.",
@@ -215,7 +259,11 @@
     "location": "app/database.py:db_session_scope; app/services/orchestration/telemetry.py; app/services/orchestration/working_memory.py; app/services/orchestration/execution_handlers/supplier_workflow.py",
     "evidence": "103 sqlite3.connect() calls, 783 SQL statements, and 1,029.54 ms for a 3-step offline supplier evaluation on baseline 9f3baa4.",
     "root_cause": "Per-operation connection churn, repeated PRAGMA journal_mode=WAL on every connect, write-transaction get_budget reads, redundant ledger deserialization, and duplicate t3 option comparison.",
-    "dependencies": ["working_memory.py", "evidence_context.py", "database.py"],
+    "dependencies": [
+      "working_memory.py",
+      "evidence_context.py",
+      "database.py"
+    ],
     "proposed_correction": "Implement thread-local db_session_scope connection reuse, once-per-path WAL init, read-first get_budget, lightweight revision check on WorkingSetCache.get_fresh, and revision-fenced t2->t3 comparison snapshot reuse.",
     "regression_risk": "Must immediately invalidate/refresh on steering or input revision change and close OS handles on scope exit.",
     "acceptance_criteria": "Measured reduction in SQLite connection/query count per multi-step cycle with 100% revision-fenced consistency.",
@@ -226,14 +274,23 @@
   {
     "issue_id": "DELIB-015",
     "local_id": "C1",
-    "related_issues": ["DELIB-004", "DELIB-009"],
+    "related_issues": [
+      "DELIB-004",
+      "DELIB-009"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Antigravity_Qwen_Handoff (probe.py C1) + Sibling Handler Audit",
     "location": "app/services/orchestration/completion_policy.py:decide_deliberate_outcome; app/services/orchestration/deliberate_loop.py; app/services/orchestration/execution_handlers/repository_workflow.py; app/services/orchestration/execution_handlers/supplier_workflow.py",
     "evidence": "probe.py C1.composite_deliberation returns [True, True] for verified dataset + public-diagnostics-only repository task, whereas standalone repository_bugfix returns [False, False]. Sibling audit also found hardcoded t1_/t2_ contract key lookups in repository_workflow.py and supplier_workflow.py.",
     "root_cause": "decide_deliberate_outcome gated protected holdout verification on top-level domain == 'repository_bugfix' rather than per-contract verifier_id obligations and verification receipts.",
-    "dependencies": ["completion_policy.py", "deliberate_loop.py", "repository_workflow.py", "supplier_workflow.py", "task_selection.py"],
+    "dependencies": [
+      "completion_policy.py",
+      "deliberate_loop.py",
+      "repository_workflow.py",
+      "supplier_workflow.py",
+      "task_selection.py"
+    ],
     "proposed_correction": "Derive per-contract acceptance obligations from verifier_id, output_summary, and authoritative verification receipts; aggregate across all project contracts in any order or naming scheme; surface open_obligations; and resolve upstream contracts by DAG ancestry + verifier_id.",
     "regression_risk": "Must preserve existing legitimate non-repository and full protected-holdout completion semantics.",
     "acceptance_criteria": "Standalone, composite, reversed-order, and renamed-key workflows produce equivalent protected-acceptance judgments; missing/empty/failed/stale receipts withhold protected acceptance and learning.",
@@ -244,14 +301,21 @@
   {
     "issue_id": "DELIB-016",
     "local_id": "L1",
-    "related_issues": ["DELIB-004", "DELIB-012"],
+    "related_issues": [
+      "DELIB-004",
+      "DELIB-012"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Antigravity_Qwen_Handoff (probe.py L1)",
     "location": "app/services/orchestration/procedure_learning.py; app/services/orchestration/completion_policy.py; app/migrations.py (M29)",
     "evidence": "probe.py L1.revocation_after_replay: completing a supplier project offline, revoking the procedure, and calling advance_deliberate_project again (0 steps) inserts a fresh active procedure row.",
     "root_cause": "revoke_procedure_outcome mutates revoked=1 and outcome_status='revoked', while record_procedure_outcome deduplicates only against active verified_success rows (revoked = 0).",
-    "dependencies": ["procedure_learning.py", "completion_policy.py", "migrations.py"],
+    "dependencies": [
+      "procedure_learning.py",
+      "completion_policy.py",
+      "migrations.py"
+    ],
     "proposed_correction": "Add Migration 29 completion_identity + prohibited_strategy + partial unique index; bind completion_identity to project, run, category, procedure_key, revisions, evidence digest, and contract checkpoint receipts; suppress re-emission across active AND revoked rows while preserving crash-recovery pending writes, failure history, strategy prohibition, and explicit reinstatement.",
     "regression_risk": "Must still allow genuinely new revisions, A->B->A content returns, different projects, and crash-interrupted pending learning writes.",
     "acceptance_criteria": "Zero duplicate or resurrected rows across replay, revocation, restart, and concurrent advance; new revisions, A->B->A, and explicit reinstatement work cleanly.",
@@ -262,14 +326,20 @@
   {
     "issue_id": "DELIB-017",
     "local_id": "M1",
-    "related_issues": ["DELIB-005"],
+    "related_issues": [
+      "DELIB-005"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Antigravity_Qwen_Handoff (probe.py M1)",
     "location": "app/services/orchestration/completion_policy.py:evaluate_recommendation_memo_grounding; app/services/orchestration/execution_handlers/supplier_workflow.py",
     "evidence": "probe.py M1 passes 'I recommend SUP-A. Its total is $770.00. The budget is $550.00...' and 'I recommend SUP-A at USD 550.00. The final total for that supplier is USD 990.00...'.",
     "root_cause": "Mention-anywhere cost matching treated a $550.00 budget figure as the winner's total cost, and single-clause forward regex missed cross-sentence coreference ('Its total', 'that supplier') and reversed attribution.",
-    "dependencies": ["completion_policy.py", "supplier_workflow.py", "verifiers.py"],
+    "dependencies": [
+      "completion_policy.py",
+      "supplier_workflow.py",
+      "verifiers.py"
+    ],
     "proposed_correction": "Implement sentence/clause semantic entity-and-role attribution with coreference subject tracking distinguishing budget/ceiling, unit/component/delta amounts, competing supplier quotes, and winner total cost; validate both header and body; block without success receipt or learning when repair exhausts.",
     "regression_risk": "Must continue accepting valid multi-supplier comparisons with budgets, thousands separators, and live qwen2.5:3b prose.",
     "acceptance_criteria": "All 6 probe M1 cases plus unseen paraphrases, reversed attribution, cross-sentence contradictions, correct-header/false-body, and live/simulated repair pass 100%.",
@@ -280,14 +350,23 @@
   {
     "issue_id": "DELIB-018",
     "local_id": "D1",
-    "related_issues": ["DELIB-001", "DELIB-008"],
+    "related_issues": [
+      "DELIB-001",
+      "DELIB-008"
+    ],
     "priority": "P1",
     "classification": "correctness",
     "source": "Antigravity_Qwen_Handoff (probe.py D1) + Sibling Route/Tool Audit",
     "location": "app/services/orchestration/deliberate_loop.py; app/services/orchestration/evidence_context.py; app/routes/chat.py; app/services/orchestration/tool_catalogue.py; app/services/orchestration/execution_handlers/supplier_workflow.py",
     "evidence": "probe.py D1.explicit_date: setting as_of_date='2026-12-01' then explicitly setting as_of_date='2026-11-04' leaves effective_as_of_date at '2026-12-01'.",
     "root_cause": "as_of_date parameter defaulted to '2026-11-04' instead of None, and record_project_domain_inputs ignored updates equal to DEFAULT_EFFECTIVE_AS_OF_DATE.",
-    "dependencies": ["deliberate_loop.py", "evidence_context.py", "chat.py", "tool_catalogue.py", "supplier_workflow.py"],
+    "dependencies": [
+      "deliberate_loop.py",
+      "evidence_context.py",
+      "chat.py",
+      "tool_catalogue.py",
+      "supplier_workflow.py"
+    ],
     "proposed_correction": "Use as_of_date: Optional[str] = None throughout; validate ISO-8601 calendar dates; preserve pinned date when omitted; treat every explicit valid date (including '2026-11-04' and A->B->A) as a revisioned domain input; filter future effective_date > as_of_date quotes in resolve_quote_revisions; record date provenance in supplier artifacts.",
     "regression_risk": "Must preserve initial '2026-11-04' default when a new project omits as_of_date.",
     "acceptance_criteria": "Omitted, explicit, repeated, invalid, changed, and A->B->A dates work across restarts, selectively invalidate dependent tasks, can change the winning quote, and record provenance in final artifacts.",
@@ -298,14 +377,21 @@
   {
     "issue_id": "DELIB-019",
     "local_id": "L2",
-    "related_issues": ["DELIB-012"],
+    "related_issues": [
+      "DELIB-012"
+    ],
     "priority": "P1",
     "classification": "intelligence",
     "source": "Antigravity_Qwen_Handoff (probe.py L2)",
     "location": "app/services/orchestration/completion_policy.py; app/services/orchestration/procedure_learning.py; app/migrations.py (M29)",
     "evidence": "probe.py L2.offline_model_credit: offline supplier completion (use_live_worker=False) records model_id='qwen2.5:3b'.",
     "root_cause": "persist_deliberate_outcome_and_sync passed preferred_model unconditionally to record_procedure_outcome instead of deriving actual producing model(s) from authenticated worker execution records.",
-    "dependencies": ["completion_policy.py", "procedure_learning.py", "worker_inference.py", "migrations.py"],
+    "dependencies": [
+      "completion_policy.py",
+      "procedure_learning.py",
+      "worker_inference.py",
+      "migrations.py"
+    ],
     "proposed_correction": "Derive model_id strictly from authenticated completed worker leases and inference execution records tied to accepted verified outputs (None when deterministic or timeout fallback); store requested_model_id, producing_actor_kind, and structured attribution_json distinguishing failed attempts, model substitutions, multi-model contributors, and legacy_unknown rows.",
     "regression_risk": "Must preserve existing query_verified_procedures compatibility while excluding deterministic/unverified rows from model-credit metrics.",
     "acceptance_criteria": "Offline/deterministic runs record model_id=None; worker substitution, repair escalation, multi-contributor runs, and legacy rows report truthful attribution.",
@@ -316,14 +402,21 @@
   {
     "issue_id": "DELIB-020",
     "local_id": "L3",
-    "related_issues": ["DELIB-012"],
+    "related_issues": [
+      "DELIB-012"
+    ],
     "priority": "P1",
     "classification": "intelligence",
     "source": "Antigravity_Qwen_Handoff (L3) + Independent Execution Trace",
     "location": "app/services/orchestration/procedure_learning.py; app/services/orchestration/deliberate_loop.py; app/services/orchestration/task_selection.py; app/services/orchestration/worker_inference.py; app/services/orchestration/execution_handlers/",
     "evidence": "deliberate_loop.py recorded reused_procedure_ids on retrieval without passing procedures into contract ranking, dynamic planning, select_model_for_role(verified_procedure_model=...), or Attempt-1 failure-avoidance guidance.",
     "root_cause": "Lack of separation between retrieved, eligible, applied, and outcome_verified lifecycle events and lack of actionable strategy fields on procedure records.",
-    "dependencies": ["procedure_learning.py", "deliberate_loop.py", "task_selection.py", "worker_inference.py"],
+    "dependencies": [
+      "procedure_learning.py",
+      "deliberate_loop.py",
+      "task_selection.py",
+      "worker_inference.py"
+    ],
     "proposed_correction": "Persist actionable strategy & failure-avoidance metadata; filter retrieved -> eligible (excluding revoked, prohibited, incompatible tools/verifiers/models); apply eligible procedures to model/token selection, contract readiness ranking, dynamic planning, and Attempt-1 prompts; emit 4-stage procedure_learning_telemetry; and execute clean-DB matched unfamiliar-task experiments (learning ON vs OFF).",
     "regression_risk": "Keep reused_procedure_ids compatible while documenting exact semantics in procedure_learning_telemetry.",
     "acceptance_criteria": "Distinct retrieved/eligible/applied/outcome_verified telemetry verified; incompatible/revoked records excluded; controlled clean-DB comparative experiments executed and reported honestly.",
@@ -334,14 +427,20 @@
   {
     "issue_id": "DELIB-021",
     "local_id": "P10",
-    "related_issues": ["DELIB-012"],
+    "related_issues": [
+      "DELIB-012"
+    ],
     "priority": "P1",
     "classification": "intelligence",
     "source": "Antigravity_Qwen_Handoff (Phase 10)",
     "location": "app/services/orchestration/task_selection.py; app/services/orchestration/deliberate_loop.py; app/routes/chat.py; app/services/orchestration/work_mode.py; docs/engineering/deliberation/13_EXECUTION_MODES_AND_PHASE_10_REPORT.md",
     "evidence": "enable_adaptive_planning and enable_model_action_selection default to False, are not exposed on chat routes, and dynamic planning only fires when existing_contracts is empty.",
     "root_cause": "Initial adaptive planning integration covered zero-contract unfamiliar intake only, not mid-project replanning on active workflows encountering missing prerequisites or changed evidence.",
-    "dependencies": ["task_selection.py", "deliberate_loop.py", "action_validation.py"],
+    "dependencies": [
+      "task_selection.py",
+      "deliberate_loop.py",
+      "action_validation.py"
+    ],
     "proposed_correction": "Keep production defaults unchanged (False); trace all chat and Work Mode paths; implement opt-in bounded mid-project adaptive replanning preserving verified unaffected tasks, invalidating affected descendants, enforcing all validation/budget/loop/cancellation gates, and falling back deterministically on model failure/invalid proposals; conduct controlled Default-vs-Adaptive experiment; author STANDARD / ADAPTIVE / DEEP WORK mode design.",
     "regression_risk": "Zero change to default production path (enable_adaptive_planning=False, enable_model_action_selection=False).",
     "acceptance_criteria": "Controlled mid-project replanning experiment demonstrates course change while preserving verified work and deterministic fallbacks; evidence-backed 3-mode architecture documented.",
@@ -352,14 +451,20 @@
   {
     "issue_id": "DELIB-022",
     "local_id": "L1.2",
-    "related_issues": ["DELIB-016"],
+    "related_issues": [
+      "DELIB-016"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Qwen_PR4_Review.zip (audit4/extended.py unchanged dataset learning)",
     "location": "app/services/orchestration/procedure_learning.py:compute_completion_identity; app/services/orchestration/completion_policy.py:persist_deliberate_outcome_and_sync; app/services/orchestration/evidence_context.py",
     "evidence": "audit4/extended.py: completing structured_data_analysis, optionally revoking the procedure, and calling advance(pid, quotes_data=quotes) runs 0 steps yet inserts a duplicate active procedure row ([0, 2] unrevoked; [0, 1] revoked).",
     "root_cause": "compute_completion_identity included all project input_revisions and project-wide evidence_binding_digest rather than scoping strictly to verified contracts and the domain input kinds actually consumed by those verified contracts.",
-    "dependencies": ["procedure_learning.py", "completion_policy.py", "evidence_context.py"],
+    "dependencies": [
+      "procedure_learning.py",
+      "completion_policy.py",
+      "evidence_context.py"
+    ],
     "proposed_correction": "Derive completion_identity strictly from verified contracts and consumed domain input kinds/revisions/digests; persist a durable pending-learning recovery marker in project_memory_state before writing procedure_outcome_registry; preserve legitimate reruns on consumed input changes and A->B->A revisions.",
     "regression_risk": "Must preserve crash-pending write recovery, A->B->A consumed evidence revisions, revocation non-resurrection, and concurrent replay deduplication.",
     "acceptance_criteria": "1 active row without revocation and 0 active rows after revocation across zero-step replay, unrelated evidence attachment, restart, and concurrent calls; legitimate reruns with changed consumed inputs still record new outcomes.",
@@ -370,14 +475,21 @@
   {
     "issue_id": "DELIB-023",
     "local_id": "D1.2",
-    "related_issues": ["DELIB-018", "DELIB-008"],
+    "related_issues": [
+      "DELIB-018",
+      "DELIB-008"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Qwen_PR4_Review.zip (audit4/extended.py date checks)",
     "location": "app/services/orchestration/evidence_context.py; app/services/orchestration/tool_catalogue.py; app/services/orchestration/execution_handlers/supplier_workflow.py",
     "evidence": "audit4/extended.py: with as_of_date='2026-11-04', quotes dated '2027-01-01T00:00:00Z', '2026-02-31', and '2027-1-1' completed with final_cycle_phase=='completed'.",
     "root_cause": "resolve_quote_revisions only compared dates matching ^\\d{4}-\\d{2}-\\d{2}$ lexicographically without Gregorian calendar validation or ISO-8601 timestamp parsing/UTC normalization, and supplier_workflow t1 continued execution when 0 eligible quotes resolved.",
-    "dependencies": ["evidence_context.py", "tool_catalogue.py", "supplier_workflow.py"],
+    "dependencies": [
+      "evidence_context.py",
+      "tool_catalogue.py",
+      "supplier_workflow.py"
+    ],
     "proposed_correction": "Specify and enforce parse_chronological_evidence_date (strict YYYY-MM-DD calendar date or ISO-8601 timestamp normalized to UTC YYYY-MM-DD); reject malformed/impossible date fields with field-specific ValueError on intake and exclude invalid records inside resolve_quote_revisions and search_and_retrieve_sources; block cleanly with 0 learning when no eligible quotes exist; enforce consistent eligible records across mixed future/current revisions in all downstream tools.",
     "regression_risk": "Must continue accepting valid YYYY-MM-DD dates and valid ISO-8601 timestamps on or before as_of_date.",
     "acceptance_criteria": "Future timestamps, non-padded dates, and impossible dates never produce verified completion or learning; mixed future/current revisions consistently select eligible current revisions across all downstream tools.",
@@ -388,14 +500,21 @@
   {
     "issue_id": "DELIB-024",
     "local_id": "M1.2",
-    "related_issues": ["DELIB-017", "DELIB-005"],
+    "related_issues": [
+      "DELIB-017",
+      "DELIB-005"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Qwen_PR4_Review.zip (audit4/extended.py memo grounding checks)",
     "location": "app/services/orchestration/completion_policy.py:evaluate_recommendation_memo_grounding; verify_grounded_recommendation_memo_payload",
     "evidence": "audit4/extended.py: 'I recommend SUP-A at $550.00. Actually, the final price is 770 dollars.' and 'Do not choose SUP-A at $550.00. Go with SUP-B instead.' both passed evaluate_recommendation_memo_grounding.",
     "root_cause": "Monetary extraction missed numeric/word amounts paired with spelled currency units ('770 dollars', 'seven hundred seventy dollars'); supplier citation did not check negation/rejection of expected_sup or alternative endorsements ('Go with SUP-B instead').",
-    "dependencies": ["completion_policy.py", "supplier_workflow.py", "verifiers.py"],
+    "dependencies": [
+      "completion_policy.py",
+      "supplier_workflow.py",
+      "verifiers.py"
+    ],
     "proposed_correction": "Extend monetary span extraction to numeric and English word amounts bound to explicit currency units (dollar/dollars/USD/cent/cents); verify affirmative un-negated recommendation of expected_sup; reject negated winner statements and active/passive alternative supplier recommendations while preserving truthful contrast clauses ('over SUP-B', 'instead of SUP-B', 'rather than SUP-B').",
     "regression_risk": "Non-currency numbers ('3 days', 'Rev 2', '10 units') and truthful multi-supplier budget/overage comparisons must continue passing.",
     "acceptance_criteria": "Inverted choices, alternative recommendations, and contradictory numeric/word currency totals fail at predicate, staged artifact validation, and final publication.",
@@ -406,14 +525,19 @@
   {
     "issue_id": "DELIB-025",
     "local_id": "C1.2",
-    "related_issues": ["DELIB-015"],
+    "related_issues": [
+      "DELIB-015"
+    ],
     "priority": "P0",
     "classification": "correctness",
     "source": "Qwen_PR4_Review.zip (audit4/extended.py stale contract snapshot)",
     "location": "app/services/orchestration/completion_policy.py:_evaluate_contract_receipt_obligation; app/services/orchestration/working_memory.py:execute_checkpointed_work_boundary",
     "evidence": "audit4/extended.py: _evaluate_contract_receipt_obligation(dict(tc, contract_revision=tc['contract_revision']+10)) returned None (valid), and unsigned receipts on persisted contracts bypassed verify_trusted_receipt.",
     "root_cause": "_evaluate_contract_receipt_obligation derived expected_contract_rev from rec.get('contract_revision') (the receipt itself) rather than authoritative checkpoint/contract state, and only invoked verify_trusted_receipt when rec.get('signature') was truthy.",
-    "dependencies": ["completion_policy.py", "working_memory.py"],
+    "dependencies": [
+      "completion_policy.py",
+      "working_memory.py"
+    ],
     "proposed_correction": "Record verified_contract_revision_before and verified_contract_revision_after in authoritative project_working_checkpoints; require HMAC signature on every persisted contract receipt; validate contract revision, requirement revision, and live valid artifact SHA-256 independently against checkpoint/contract/artifact state while preserving legitimate issuance +1 CAS commit increment.",
     "regression_risk": "Synthetic unit-test contract dicts lacking project_id and verification_receipt must remain compatible while all persisted project contracts enforce full receipt/checkpoint/artifact binding.",
     "acceptance_criteria": "Normal post-commit contracts pass; +10 synthetic or DB-mutated stale contracts, missing signatures, and stale/invalidated artifacts fail both helper-level and real finalization paths.",
@@ -424,14 +548,22 @@
   {
     "issue_id": "DELIB-026",
     "local_id": "ARCH-10.1",
-    "related_issues": ["DELIB-011"],
+    "related_issues": [
+      "DELIB-011"
+    ],
     "priority": "P1",
     "classification": "architecture",
     "source": "Phase 10.1 Review Brief (AST Coordinator Span)",
     "location": "app/services/orchestration/deliberate_loop.py:_advance_deliberate_project_scoped",
     "evidence": "Independent AST measurement showed _advance_deliberate_project_scoped grew from 431 lines (30 if-branches) at 5ba8e55 to 596 lines (46 if-branches) at 7d191a0.",
     "root_cause": "Phase 9 procedural guidance/telemetry and Phase 10 duplicate mid-project replanning blocks were added inline inside _advance_deliberate_project_scoped.",
-    "dependencies": ["deliberate_loop.py", "procedure_learning.py", "task_selection.py", "completion_policy.py", "action_validation.py"],
+    "dependencies": [
+      "deliberate_loop.py",
+      "procedure_learning.py",
+      "task_selection.py",
+      "completion_policy.py",
+      "action_validation.py"
+    ],
     "proposed_correction": "Extract procedural guidance preparation/ordering/telemetry into procedure_learning.py, clarification & step-block helpers into completion_policy.py, step proposal preparation into action_validation.py, and unified mid-project replanning + contract rebinding into task_selection.py, reducing _advance_deliberate_project_scoped to 408 AST lines (24 if-branches).",
     "regression_risk": "Must preserve all 48+ exported symbols, monkeypatch hooks, and exact execution semantics.",
     "acceptance_criteria": "_advance_deliberate_project_scoped AST span <= 410 lines (408 actual, down from 596 and below 5ba8e55's 431) with 100% test parity.",
@@ -442,19 +574,114 @@
   {
     "issue_id": "DELIB-027",
     "local_id": "P10.2",
-    "related_issues": ["DELIB-020", "DELIB-021"],
+    "related_issues": [
+      "DELIB-020",
+      "DELIB-021"
+    ],
     "priority": "P1",
     "classification": "intelligence",
     "source": "Qwen_PR4_Review.zip (audit4/README.md #5)",
     "location": "app/services/orchestration/task_selection.py; docs/engineering/deliberation/12_FINAL_VALIDATION.md; docs/engineering/deliberation/13_EXECUTION_MODES_AND_PHASE_10_REPORT.md; docs/engineering/deliberation/evidence/",
     "evidence": "attempt_adaptive_mid_project_replan required blocked/failed contracts and did not trigger when a revised deliverable arrived via user steering without a failed task; raw paired trial JSONs and hardware reconciliation needed committed provenance.",
     "root_cause": "Mid-project replanning checked only blocked_summary rather than also checking uncovered active steered requirements/deliverables, and raw trial JSON files remained in external scratch directories.",
-    "dependencies": ["task_selection.py", "deliberate_loop.py", "docs/engineering/deliberation/"],
+    "dependencies": [
+      "task_selection.py",
+      "deliberate_loop.py",
+      "docs/engineering/deliberation/"
+    ],
     "proposed_correction": "Trigger opt-in adaptive mid-project replanning on uncovered active steered requirements/deliverables even when zero tasks failed while ignoring irrelevant attached evidence lacking requirement changes; commit sanitized raw paired trial JSONs under docs/engineering/deliberation/evidence/; reconcile GPU hardware (NVIDIA GeForce GTX 1650 SUPER, 4096 MiB), workloads, commands, and unique test counts.",
     "regression_risk": "Irrelevant attached evidence without a requirement change must never trigger replanning or extra steps.",
     "acceptance_criteria": "Revised deliverable without failed task replans in ADAPTIVE mode (and reports honest partial_progress in STANDARD mode) while irrelevant attached evidence does 0 steps; raw evidence JSONs and reconciled docs committed.",
     "verification": "TestPhase101RevisedDeliverableVsIrrelevantEvidenceAndCoordinatorAST::test_delib027_* PASS + live GTX 1650 SUPER Scenario B trial",
     "status": "resolved",
     "commit": "3acba1c"
+  },
+  {
+    "issue_id": "DELIB-028",
+    "local_id": "S1.1-A",
+    "related_issues": [
+      "DELIB-025",
+      "DELIB-018"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Qwen_S1_Independent_Review.zip (s1audit/verify.py checks 1-4) + Sibling Prerequisite Audit",
+    "location": "app/services/orchestration/skill_evidence.py; app/services/orchestration/evidence_context.py; app/services/orchestration/skill_registry.py",
+    "evidence": "s1audit/verify.py: model_proposal rows with verification_status in ('proposed', 'observed', 'verified') and supporting_observation_ref='NONEXISTENT' produced decision=='shadow_selected'. Additionally, synthetic {'passed': True, 'signature': 'hmac_ok'} receipts were accepted, earlier stale records could mask newer valid records, and auto-initialized DEFAULT_EFFECTIVE_AS_OF_DATE lacked an explicitness flag.",
+    "root_cause": "inspect_project_defect_lifecycle checked non-emptiness of supporting_observation_ref rather than resolving the referenced observation/artifact/receipt, allowed model_proposal self-certification, and kept only the first candidate encountered per prerequisite.",
+    "dependencies": [
+      "skill_evidence.py",
+      "evidence_context.py",
+      "completion_policy.py",
+      "skill_registry.py"
+    ],
+    "proposed_correction": "Resolve supporting_observation_ref via resolve_supporting_observation against same-project, task-or-ancestor-scoped observations, valid on-disk artifacts, or cryptographically verified contract receipts (_evaluate_contract_receipt_obligation); cap model_proposal items at suspected_cause; validate observation and diagnosis freshness separately; select best candidates without stale-masking; record as_of_date_explicit; validate quotes via resolve_quote_revisions; and separate sources from claims.",
+    "regression_risk": "Must preserve true-positive selections on genuinely stored observations and verified receipts as well as the 30-case synthetic unit harness.",
+    "acceptance_criteria": "s1audit/verify.py dangling-reference checks pass (false); persisted true positives select repair-with-test while dangling, cross-task, cross-project, stale, superseded, rejected, and model_proposal assertions abstain.",
+    "verification": "s1audit/verify.py (7/7 PASS) + tests/test_skills_s1_shadow_registry.py::test_s1_evidence_lifecycle_refuses_inferred_diagnosis_and_stale_records",
+    "status": "resolved",
+    "commit": "4bf2752"
+  },
+  {
+    "issue_id": "DELIB-029",
+    "local_id": "S1.1-B/E",
+    "related_issues": [
+      "DELIB-026"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "Qwen_S1_Independent_Review.zip (s1audit/verify.py shadow registry unavailable) + Workstreams B & E",
+    "location": "app/services/orchestration/skill_registry.py; app/services/orchestration/ruff_check_adapter.py; app/services/orchestration/skills_eval_harness.py",
+    "evidence": "s1audit/verify.py: ValueError('bad manifest') from SkillRegistry.load_default aborted advance_deliberate_project(..., skills_mode='shadow').",
+    "root_cause": "Optional shadow evaluation hook in evaluate_coordinator_step_shadow_skill did not isolate registry/manifest/budget/selector exceptions from core validated project execution.",
+    "dependencies": [
+      "skill_registry.py",
+      "deliberate_loop.py"
+    ],
+    "proposed_correction": "Isolate optional skill evaluation faults inside evaluate_coordinator_step_shadow_skill, logging a bounded structured diagnostic (decision='abstain_evaluation_error', error={...}) and continuing execution; explicitly re-raise sqlite3.Error; keep unsupported active-mode rejection and CI validate_all_cards() strict; deduplicate decision-report builders.",
+    "regression_risk": "Must never suppress genuine sqlite3.Error DB faults, task/verification failures, cancellation, or unsupported skills_mode='active' errors.",
+    "acceptance_criteria": "All 9 fault modes preserve 9-dimension off-vs-shadow operational parity while emitting structured error telemetry; sqlite3.Error and skills_mode='active' still raise strictly.",
+    "verification": "s1audit/verify.py (7/7 PASS) + tests/test_skills_s1_shadow_registry.py::test_s1_workstream_b_shadow_failure_isolation_and_parity",
+    "status": "resolved",
+    "commit": "028a415"
+  },
+  {
+    "issue_id": "DELIB-030",
+    "local_id": "S1.1-C",
+    "related_issues": [
+      "DELIB-020",
+      "DELIB-028"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "S1.1 Workstream C Authentic Integration Suite Discovery",
+    "location": "tests/test_skills_s1_authentic_routing_integration.py; app/services/orchestration/skill_registry.py; app/services/orchestration/execution_handlers/repository_workflow.py; app/services/orchestration/execution_handlers/supplier_workflow.py",
+    "evidence": "Failure-path record_procedure_outcome in repository_workflow.py:488 and supplier_workflow.py:469 wrote failed rows when enable_procedure_learning=False; shadow context headroom omitted <evidence_data> character footprint.",
+    "root_cause": "Failure-path learning calls lacked a ctx.procedural_guidance['enabled'] guard, and evaluate_coordinator_step_shadow_skill subtracted only preamble + requirement ledger chars.",
+    "proposed_correction": "Gate failure-path record_procedure_outcome on procedural_guidance['enabled']; add _estimate_step_evidence_chars to shadow budget estimation; build 30-case persisted integration suite (AUTH-01..30) comparing off vs shadow on fresh DBs and auditing assembled prompts.",
+    "regression_risk": "Default enable_procedure_learning=True continues recording verified failure patterns.",
+    "acceptance_criteria": "30/30 authentic integration cases pass with 0 incorrect selections/abstentions, 0 evidence errors, 100% 9-dim parity, verified assembled-prompt fit, and 0 procedure_outcome_registry leakage when learning is disabled.",
+    "verification": "tests/test_skills_s1_authentic_routing_integration.py::test_s1_workstream_c_30_case_authentic_persisted_routing_integration",
+    "status": "resolved",
+    "commit": "ad94900"
+  },
+  {
+    "issue_id": "DELIB-031",
+    "local_id": "S1.1-D",
+    "related_issues": [
+      "DELIB-020"
+    ],
+    "priority": "P1",
+    "classification": "architecture",
+    "source": "S1.1 Workstream D (s1audit/README.md #4)",
+    "location": "app/services/orchestration/skills_eval_harness.py; docs/engineering/deliberation/upstream_candidate_register_s02.json; docs/engineering/deliberation/16_HYPOTHESIS_PROPERTY_TESTING_PROPOSAL.md",
+    "evidence": "C0 declared procedural_experience=False while describing the default app (where enable_procedure_learning=True); 22 candidate register labels lacked an explicit mapping table to the 15 canonical capability areas.",
+    "root_cause": "Production-default baseline and controlled no-experience ablation baseline were combined under a single C0 label.",
+    "proposed_correction": "Define C0_prod (enable_procedure_learning=True) alongside C0 (enable_procedure_learning=False) and build_benchmark_trial_provenance; map all 22 register entries to the 15 canonical areas and separate artifact-only openpyxl while keeping status='disabled'; author 16_HYPOTHESIS_PROPERTY_TESTING_PROPOSAL.md across 10 invariant subsystems.",
+    "regression_risk": "None (documentation and evaluation harness metadata).",
+    "acceptance_criteria": "C0_prod and C0..C4 cleanly specified; 22-to-15 taxonomy machine-verified; Hypothesis 10-area proposal documented without live-service installation.",
+    "verification": "tests/test_skills_s1_shadow_registry.py::test_s1_held_out_30_task_catalog_and_c0_c4_conditions",
+    "status": "resolved",
+    "commit": "ad94900"
   }
 ]
