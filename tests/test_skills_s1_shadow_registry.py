@@ -512,154 +512,439 @@ def test_s1_held_out_30_task_catalog_and_c0_c4_conditions() -> None:
         assert len(track_cases) == 10
         assert sum(1 for c in track_cases if c.is_abstention_case) >= 2
 
-    assert set(seh.BENCHMARK_CONDITIONS.keys()) == {"C0", "C1", "C2", "C3", "C4"}
+    assert set(seh.BENCHMARK_CONDITIONS.keys()) == {"C0_prod", "C0", "C1", "C2", "C3", "C4"}
+    assert seh.BENCHMARK_CONDITIONS["C0_prod"]["s1_executable"] is True
+    assert seh.BENCHMARK_CONDITIONS["C0_prod"]["enable_procedure_learning"] is True
     assert seh.BENCHMARK_CONDITIONS["C0"]["s1_executable"] is True
+    assert seh.BENCHMARK_CONDITIONS["C0"]["enable_procedure_learning"] is False
     for gated in ("C1", "C2", "C3", "C4"):
         assert seh.BENCHMARK_CONDITIONS[gated]["s1_executable"] is False
+
+    prov_prod = seh.build_benchmark_trial_provenance(
+        "C0_prod",
+        run_result={"reused_procedure_ids": ["proc_1"], "procedure_learning_telemetry": {"enabled": True}, "skill_shadow_telemetry": {"mode": "off"}},
+        inference_rows=[{"model": "qwen2.5:3b", "prompt_chars": 410, "prompt_tokens": 110, "gen_tokens": 64}],
+        active_procedures_before=1,
+        active_procedures_after=2,
+    )
+    assert prov_prod["learning_settings"]["configured_enable_procedure_learning"] is True
+    assert prov_prod["inference_accounting"]["model_ids"] == ["qwen2.5:3b"]
+    assert prov_prod["inference_accounting"]["total_tokens"] == 174
+    prov_c0 = seh.build_benchmark_trial_provenance(
+        "C0",
+        run_result={"reused_procedure_ids": [], "procedure_learning_telemetry": {"enabled": False}, "skill_shadow_telemetry": {"mode": "off"}},
+        inference_rows=[],
+    )
+    assert prov_c0["learning_settings"]["configured_enable_procedure_learning"] is False
 
 
 # ---------------------------------------------------------------------------
 # 3. Evidence Qualification, Ambiguity, Versioning, Revocation & Learning Isolation
 # ---------------------------------------------------------------------------
 
-def test_s1_evidence_lifecycle_refuses_inferred_diagnosis_and_stale_records() -> None:
-    """Verify all 6 defect evidence states and reject failure_reproduced / suspected_cause / stale diagnosis."""
-    reg = sr.SkillRegistry.load_default()
-    ledger = intake_mod.parse_intake_requirements({"objective": "Fix tax bug"})
-    ledger.revision_number = 3
+def test_s1_evidence_lifecycle_refuses_inferred_diagnosis_and_stale_records(
+    isolated_db: Path,
+    tmp_path: Path,
+) -> None:
+    """Verify all 6 defect evidence states, real persisted observation/receipt resolution, and negative evidence cases."""
+    from app.services.orchestration.verifiers import REGISTERED_CONTROLLER_VERIFIERS
 
-    t1_verified = {
+    reg = sr.SkillRegistry.load_default()
+
+    # 0. Synthetic unpersisted 'hmac_ok' receipts are strictly rejected (never treated as real receipts)
+    synth_ledger = intake_mod.parse_intake_requirements({"objective": "Fix tax bug"})
+    t1_synthetic = {
         "task_key": "renamed_inspect_node",
         "verifier_id": "verifier:repo_inspection_and_reproduction_v1",
         "status": "verified",
-        "bound_requirement_revision": 3,
+        "bound_requirement_revision": 1,
         "output_artifact_ids": ["art_repro_1"],
         "verification_receipt": {"passed": True, "signature": "hmac_ok"},
         "output_summary": {"file_count": 3, "initial_tests_run": 4, "initial_failures": 1},
     }
-    patch_tc = {
+    patch_synth = {
         "task_key": "renamed_patch_node",
         "verifier_id": "verifier:protected_repo_bugfix_v1",
         "status": "pending",
-        "bound_requirement_revision": 3,
+        "depends_on_task_keys": ["renamed_inspect_node"],
+        "bound_requirement_revision": 1,
     }
-    dom_inputs = {
-        "workspace_path": "/tmp/ws",
-        "input_revisions": {"workspace_config": 2},
-        "input_digests": {"workspace_config": "sha_ws_rev2"},
-    }
-
-    # Case A: Only t1 failure_reproduced exists -> repair-with-test MUST abstain on missing 'diagnosis'
-    ev_no_diag = sr.evaluate_shadow_skill_selection(
-        contract=patch_tc,
-        ledger=ledger,
+    ev_synth = sr.evaluate_shadow_skill_selection(
+        contract=patch_synth,
+        ledger=synth_ledger,
         domain="repository_bugfix",
-        domain_inputs=dom_inputs,
-        all_contracts=[t1_verified, patch_tc],
+        domain_inputs={"workspace_path": "/tmp/ws"},
+        all_contracts=[t1_synthetic, patch_synth],
         skills_mode="shadow",
         registry=reg,
     )
+    assert ev_synth["decision"] == "abstain_missing_evidence"
+    assert ev_synth["missing_evidence"] == ["diagnosis", "failing_test"]
+
+    # 1. Real persisted project on coordinator path (zero explicit_evidence_records!)
+    ws, hold = _make_disposable_repo(tmp_path)
+    pid, rid = _new_project(
+        "Fix repository bug in calc_mod/core.py.",
+        constraints=["target_file: calc_mod/core.py"],
+    )
+    pid_other, rid_other = _new_project("Unrelated second project")
+    dom_inputs = dl.record_project_domain_inputs(
+        pid,
+        workspace_path=str(ws),
+        holdout_test_dir=str(hold),
+    )
+    dl.ensure_deliberate_task_contracts(
+        pid,
+        run_id=rid,
+        explicit_contracts=[
+            {
+                "task_key": "renamed_inspect_node",
+                "purpose": "Inspect workspace and reproduce failing public test",
+                "expected_output": "repo_repro.json",
+                "depends_on_task_keys": [],
+                "selected_tool": "inspect_repository_workspace",
+                "validated_arguments": {"workspace_path": str(ws)},
+                "verifier_id": "verifier:repo_inspection_and_reproduction_v1",
+            },
+            {
+                "task_key": "unrelated_branch_node",
+                "purpose": "Independent parallel branch not in patch ancestry",
+                "expected_output": "branch.json",
+                "depends_on_task_keys": [],
+                "selected_tool": "inspect_repository_workspace",
+                "validated_arguments": {"workspace_path": str(ws)},
+                "verifier_id": "verifier:repo_inspection_and_reproduction_v1",
+            },
+            {
+                "task_key": "renamed_patch_node",
+                "purpose": "Patch calc_mod/core.py after supported diagnosis",
+                "expected_output": "patch_result.json",
+                "depends_on_task_keys": ["renamed_inspect_node"],
+                "selected_tool": "apply_and_verify_repository_patch",
+                "validated_arguments": {"workspace_path": str(ws), "target_file": "calc_mod/core.py"},
+                "verifier_id": "verifier:protected_repo_bugfix_v1",
+            },
+        ],
+    )
+
+    # Genuine checkpointed boundary for renamed_inspect_node + stored deterministic reproduction observation
+    repro_payload = {
+        "schema": "qc.repo_inspection_and_reproduction.v1",
+        "inspection": {
+            "file_count": 3,
+            "contains_injection_attempt": False,
+            "files": {"calc_mod/core.py": {"sha256": "abc123"}},
+        },
+        "initial_test_run": {
+            "status": "completed",
+            "tests_run": 1,
+            "failures": 1,
+            "passed": False,
+            "cleanup_confirmed": True,
+        },
+    }
+    res_boundary = wm.execute_checkpointed_work_boundary(
+        pid,
+        "renamed_inspect_node",
+        lambda _pkt: {
+            "epistemic_category": "source_observation",
+            "statement": "Inspected 3 files and reproduced 1 failing public test.",
+            "observation_payload": repro_payload,
+            "publish_artifact": {
+                "filename": "repo_repro.json",
+                "content_bytes": json.dumps(repro_payload, sort_keys=True).encode("utf-8"),
+            },
+            "output_summary": {
+                "file_count": 3,
+                "file_hashes": {"calc_mod/core.py": "abc123"},
+                "initial_tests_run": 1,
+                "initial_failures": 1,
+            },
+            "next_action": "patch_defect",
+        },
+        verifier_fn=REGISTERED_CONTROLLER_VERIFIERS["verifier:repo_inspection_and_reproduction_v1"],
+    )
+    assert wm.get_task_contract(pid, "renamed_inspect_node")["status"] == "verified"
+    repro_obs = wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="source_observation",
+        statement="Reproduced test_add_tax failure (ran=1, failures=1).",
+        verification_status="observed",
+        qualifiers={
+            "producing_actor": "deterministic_tool",
+            "file_hashes": {"calc_mod/core.py": "abc123"},
+            "failures": 1,
+            "requirement_revision": 1,
+            "input_revision": dom_inputs["input_revisions"]["workspace_config"],
+        },
+    )
+
+    def _coord_eval() -> Dict[str, Any]:
+        led = intake_mod.load_durable_requirement_ledger(pid)
+        tcs = wm.list_task_contracts(pid)
+        patch_tc_live = next(tc for tc in tcs if tc["task_key"] == "renamed_patch_node")
+        res = sr.evaluate_coordinator_step_shadow_skill(
+            pid,
+            skills_mode="shadow",
+            contract=patch_tc_live,
+            ledger=led,
+            domain="repository_bugfix",
+            domain_inputs=dl.load_active_domain_inputs(pid),
+            all_contracts=tcs,
+            repair_events=[],
+            preferred_model="qwen2.5:3b",
+            registry=reg,
+        )
+        assert res is not None
+        return res
+
+    # Case A: Real failing_test receipt + stored repro observation, NO diagnosis -> must abstain on ['diagnosis']
+    ev_no_diag = _coord_eval()
     assert ev_no_diag["decision"] == "abstain_missing_evidence"
     assert ev_no_diag["missing_evidence"] == ["diagnosis"]
-    assert ev_no_diag["evidence_qualifications"]["failing_test"]["observed_state"] == "failure_reproduced"
+    assert ev_no_diag["evidence_qualifications"]["failing_test"]["satisfied"] is True
+    assert ev_no_diag["evidence_qualifications"]["failing_test"]["origin"] == "receipt"
     assert ev_no_diag["evidence_qualifications"]["diagnosis"]["observed_state"] == "failure_reproduced"
     assert ev_no_diag["evidence_qualifications"]["diagnosis"]["satisfied"] is False
 
-    # Case B: Unverified suspected_cause epistemic item (no cited_symbol / observation_ref) -> still rejected
-    ev_suspected = sr.evaluate_shadow_skill_selection(
-        contract=patch_tc,
-        ledger=ledger,
-        domain="repository_bugfix",
-        domain_inputs=dom_inputs,
-        all_contracts=[t1_verified, patch_tc],
-        epistemic_items=[{
-            "id": "epi_guess",
-            "epistemic_category": "hypothesis",
-            "verification_status": "proposed",
-            "statement": "Maybe integer division is wrong.",
-            "qualifiers": {"evidence_state": "suspected_cause", "requirement_revision": 3, "input_revision": 2},
-        }],
-        skills_mode="shadow",
-        registry=reg,
-    )
-    assert ev_suspected["decision"] == "abstain_missing_evidence"
-    assert ev_suspected["evidence_qualifications"]["diagnosis"]["observed_state"] == "suspected_cause"
-
-    # Case C: Supported diagnosis from OLD workspace input_revision=1 (stale after evidence replacement rev 2) -> rejected
-    ev_stale_diag = sr.evaluate_shadow_skill_selection(
-        contract=patch_tc,
-        ledger=ledger,
-        domain="repository_bugfix",
-        domain_inputs=dom_inputs,
-        all_contracts=[t1_verified, patch_tc],
-        epistemic_items=[{
-            "id": "epi_diag_old",
-            "epistemic_category": "diagnosis",
-            "verification_status": "observed",
-            "statement": "calc_mod.core.add_tax subtracts rate on line 2.",
-            "qualifiers": {
-                "evidence_state": "diagnosis_supported",
-                "cited_symbol": "calc_mod.core.add_tax",
-                "supporting_observation_ref": "art_repro_0",
-                "requirement_revision": 3,
-                "input_revision": 1,
-            },
-        }],
-        skills_mode="shadow",
-        registry=reg,
-    )
-    assert ev_stale_diag["decision"] == "abstain_missing_evidence"
-    assert ev_stale_diag["evidence_qualifications"]["diagnosis"]["freshness"] == "stale"
-
-    # Case D: Current rev-3 / input_rev-2 supported diagnosis + renamed task_key -> shadow_selected!
-    ev_valid_diag = sr.evaluate_shadow_skill_selection(
-        contract=patch_tc,
-        ledger=ledger,
-        domain="repository_bugfix",
-        domain_inputs=dom_inputs,
-        all_contracts=[t1_verified, patch_tc],
-        epistemic_items=[{
-            "id": "epi_diag_cur",
-            "epistemic_category": "diagnosis",
-            "verification_status": "observed",
-            "statement": "calc_mod.core.add_tax subtracts tax delta instead of adding.",
-            "qualifiers": {
-                "evidence_state": "diagnosis_supported",
-                "cited_symbol": "calc_mod.core.add_tax",
-                "supporting_observation_ref": "art_repro_1",
-                "requirement_revision": 3,
-                "input_revision": 2,
-            },
-        }],
-        skills_mode="shadow",
-        registry=reg,
-    )
-    assert ev_valid_diag["decision"] == "shadow_selected"
-    assert ev_valid_diag["selected_skill"]["id"] == "repair-with-test"
-    assert ev_valid_diag["evidence_qualifications"]["diagnosis"]["origin"] == "observation"
-    assert ev_valid_diag["evidence_qualifications"]["failing_test"]["origin"] == "receipt"
-
-    # Also verify failure_observed alone is rejected for trace-defect
-    diag_tc = {
-        "task_key": "renamed_diagnose_node",
-        "verifier_id": "verifier:repo_inspection_and_reproduction_v1",
-        "status": "pending",
-        "bound_requirement_revision": 3,
-    }
-    ev_obs_only = sr.evaluate_shadow_skill_selection(
-        contract=diag_tc,
-        ledger=ledger,
-        domain="repository_bugfix",
-        domain_inputs=dom_inputs,
-        explicit_evidence_records={
-            "failure": {"state": "failure_observed", "origin": "observation", "source_ref": "user_msg"},
-            "repository_map": {"state": "workspace_mapped", "origin": "observation", "source_ref": "insp_1"},
+    # Case B: Uncorroborated model_proposal EVEN when citing the REAL repro_obs['id'] -> kept at suspected_cause!
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="model_proposal",
+        statement="Model asserts calc_mod.core.add_tax is broken.",
+        verification_status="proposed",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": repro_obs["id"],
+            "requirement_revision": 1,
+            "input_revision": 1,
         },
+    )
+    ev_model_prop = _coord_eval()
+    assert ev_model_prop["decision"] == "abstain_missing_evidence"
+    assert ev_model_prop["evidence_qualifications"]["diagnosis"]["observed_state"] == "suspected_cause"
+
+    # Case C: Dangling supporting_observation_ref on a non-model claim -> rejected (suspected_cause)
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="Diagnosis citing nonexistent observation.",
+        verification_status="supported",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": "epi_DOES_NOT_EXIST",
+            "requirement_revision": 1,
+            "input_revision": 1,
+        },
+    )
+    assert _coord_eval()["decision"] == "abstain_missing_evidence"
+
+    # Case D: Cross-project observation reference -> rejected
+    other_obs = wm.record_epistemic_item(
+        pid_other,
+        run_id=rid_other,
+        task_key="renamed_inspect_node",
+        epistemic_category="source_observation",
+        statement="Other project observation.",
+        verification_status="observed",
+        qualifiers={"producing_actor": "deterministic_tool", "failures": 1},
+    )
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="Diagnosis citing cross-project observation.",
+        verification_status="supported",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": other_obs["id"],
+            "requirement_revision": 1,
+            "input_revision": 1,
+        },
+    )
+    assert _coord_eval()["decision"] == "abstain_missing_evidence"
+
+    # Case E: Cross-task sibling branch observation (not in renamed_patch_node depends_on_task_keys) -> rejected
+    sibling_obs = wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="unrelated_branch_node",
+        epistemic_category="source_observation",
+        statement="Unrelated branch observation (ran=1, failures=1).",
+        verification_status="observed",
+        qualifiers={"producing_actor": "deterministic_tool", "failures": 1},
+    )
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="Diagnosis citing sibling branch observation.",
+        verification_status="supported",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": sibling_obs["id"],
+            "requirement_revision": 1,
+            "input_revision": 1,
+        },
+    )
+    assert _coord_eval()["decision"] == "abstain_missing_evidence"
+
+    # Case F: Superseded observation & rejected diagnosis & stale diagnosis -> all rejected
+    sup_obs = wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="source_observation",
+        statement="Old superseded observation.",
+        verification_status="superseded",
+        qualifiers={"producing_actor": "deterministic_tool", "failures": 1},
+    )
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="Diagnosis citing superseded observation.",
+        verification_status="supported",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": sup_obs["id"],
+            "requirement_revision": 1,
+            "input_revision": 1,
+        },
+    )
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="Rejected diagnosis.",
+        verification_status="failed",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": repro_obs["id"],
+            "requirement_revision": 1,
+            "input_revision": 1,
+        },
+    )
+    wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="Stale diagnosis from prior requirement revision 0.",
+        verification_status="supported",
+        qualifiers={
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": repro_obs["id"],
+            "requirement_revision": 0,
+            "input_revision": 1,
+        },
+    )
+    assert _coord_eval()["decision"] == "abstain_missing_evidence"
+
+    # Case G: Stale/failed/uncorroborated earlier records MUST NOT mask a valid newer stored diagnosis!
+    valid_diag = wm.record_epistemic_item(
+        pid,
+        run_id=rid,
+        task_key="renamed_inspect_node",
+        epistemic_category="supported_claim",
+        statement="calc_mod.core.add_tax subtracts tax delta instead of adding on line 2.",
+        verification_status="supported",
+        depends_on_item_ids=[repro_obs["id"]],
+        qualifiers={
+            "producing_actor": "deterministic_tool",
+            "evidence_state": "diagnosis_supported",
+            "cited_symbol": "calc_mod.core.add_tax",
+            "supporting_observation_ref": repro_obs["id"],
+            "requirement_revision": 1,
+            "input_revision": 1,
+        },
+    )
+    ev_valid = _coord_eval()
+    assert ev_valid["decision"] == "shadow_selected"
+    assert ev_valid["selected_skill"]["id"] == "repair-with-test"
+    assert valid_diag["id"] in ev_valid["evidence_qualifications"]["diagnosis"]["source_ref"]
+    assert repro_obs["id"] in ev_valid["evidence_qualifications"]["diagnosis"]["source_ref"]
+
+    # Case H: Separate freshness check — if the supporting observation ITSELF becomes stale while the diagnosis
+    # claims current revision, qualification must reject!
+    with db_transaction() as c:
+        c.execute(
+            "UPDATE project_epistemic_items SET verification_status = 'stale', stale_reason = 'workspace_mutated' WHERE id = ?",
+            (repro_obs["id"],),
+        )
+    ev_obs_stale = _coord_eval()
+    assert ev_obs_stale["decision"] == "abstain_missing_evidence"
+    assert ev_obs_stale["missing_evidence"] == ["diagnosis"]
+
+    # Case I: Equivalent checks across other prerequisites (implicit as_of_date & contradictory quotes rejected)
+    pid_sup, rid_sup = _new_project("Compare supplier quotes", constraints=["Stay under $700.00"])
+    dl.record_project_domain_inputs(
+        pid_sup,
+        quotes_data=[{"supplier_id": "SUP-A", "revision": 1, "unit_price": "50.00", "delivery_days": 4}],
+        as_of_date=None,  # implicit default date MUST NOT qualify `as_of_date`!
+    )
+    dl.ensure_deliberate_task_contracts(pid_sup, run_id=rid_sup)
+    sup_tcs = wm.list_task_contracts(pid_sup)
+    memo_tc = next(tc for tc in sup_tcs if tc["verifier_id"] == "verifier:grounded_recommendation_memo_v1")
+    ev_implicit_dt = sr.evaluate_coordinator_step_shadow_skill(
+        pid_sup,
         skills_mode="shadow",
+        contract=memo_tc,
+        ledger=intake_mod.load_durable_requirement_ledger(pid_sup),
+        domain="supplier_option_evaluation",
+        domain_inputs=dl.load_active_domain_inputs(pid_sup),
+        all_contracts=sup_tcs,
+        repair_events=[],
+        preferred_model="qwen2.5:3b",
         registry=reg,
     )
-    assert ev_obs_only["decision"] == "abstain_missing_evidence"
-    assert ev_obs_only["evidence_qualifications"]["failure"]["observed_state"] == "failure_observed"
+    assert ev_implicit_dt is not None
+    assert ev_implicit_dt["decision"] == "abstain_missing_evidence"
+    assert ev_implicit_dt["missing_evidence"] == ["as_of_date"]
+    assert ev_implicit_dt["evidence_qualifications"]["as_of_date"]["observed_state"] == "implicit_wall_clock_date"
+
+    # Same-revision contradictory supplier quotes fail `quotes` prerequisite even with explicit as_of_date
+    dl.record_project_domain_inputs(
+        pid_sup,
+        quotes_data=[
+            {"supplier_id": "SUP-A", "revision": 1, "unit_price": "50.00", "delivery_days": 4},
+            {"supplier_id": "SUP-A", "revision": 1, "unit_price": "99.00", "delivery_days": 4},
+        ],
+        as_of_date="2026-11-04",
+    )
+    ev_contra_q = sr.evaluate_coordinator_step_shadow_skill(
+        pid_sup,
+        skills_mode="shadow",
+        contract=memo_tc,
+        ledger=intake_mod.load_durable_requirement_ledger(pid_sup),
+        domain="supplier_option_evaluation",
+        domain_inputs=dl.load_active_domain_inputs(pid_sup),
+        all_contracts=sup_tcs,
+        repair_events=[],
+        preferred_model="qwen2.5:3b",
+        registry=reg,
+    )
+    assert ev_contra_q is not None
+    assert ev_contra_q["decision"] == "abstain_missing_evidence"
+    assert "quotes" in ev_contra_q["missing_evidence"]
+    assert ev_contra_q["evidence_qualifications"]["quotes"]["observed_state"] == "contradictory_or_expired_quotes"
 
 
 def test_s1_multiple_applicable_skills_ambiguity_and_version_upgrades(tmp_path: Path) -> None:
@@ -1337,3 +1622,164 @@ def test_s2_prep_ruff_adapter_inactive_check_only_and_diff_aware_matching() -> N
     )
     assert cmp_part["accepted"] is False
     assert cmp_part["partial_results"] is True
+
+
+# ---------------------------------------------------------------------------
+# 6. Workstream B — Shadow Failure Isolation, Non-Suppression of DB Faults & Parity
+# ---------------------------------------------------------------------------
+
+def test_s1_workstream_b_shadow_failure_isolation_and_parity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify all 9 shadow fault modes emit structured diagnostics without interrupting projects, while keeping active mode & DB errors strict."""
+    import sqlite3
+
+    base_manifest = json.loads(sr.DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8"))
+
+    # Baseline off run for 9-dimension operational parity comparison
+    res_off, fp_off, _ = _run_supplier_workflow_in_fresh_db(tmp_path, monkeypatch, skills_mode="off")
+    assert res_off["final_cycle_phase"] == "completed"
+    assert res_off["establishes_protected_acceptance"] is True
+
+    # Prepare broken skill directory fixtures for missing file, bad checksum, and invalid metadata
+    broken_root = tmp_path / "broken_skills_root"
+    (broken_root / "cards").mkdir(parents=True, exist_ok=True)
+
+    # Fault 1: Invalid manifest JSON / schema raised on SkillRegistry.load_default
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            sr.SkillRegistry,
+            "load_default",
+            classmethod(lambda cls, **kw: (_ for _ in ()).throw(json.JSONDecodeError("Expecting value", "{bad", 1))),
+        )
+        res_f1, fp_f1, _ = _run_supplier_workflow_in_fresh_db(tmp_path, mp, skills_mode="shadow")
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f1)["parity_verified"] is True
+    assert res_f1["skill_shadow_telemetry"]["error_count"] == 3
+    assert res_f1["skill_shadow_telemetry"]["errors"][0]["reason_code"] == "invalid_manifest_json"
+
+    # Fault 2: Missing skill card file
+    reg_missing_card = sr.SkillRegistry.from_dicts(manifest_obj=copy.deepcopy(base_manifest), skills_root=broken_root)
+    assert reg_missing_card.validate_all_cards()["valid"] is False  # Strict in CI!
+    res_f2, fp_f2, _ = _run_supplier_workflow_in_fresh_db(
+        tmp_path, monkeypatch, skills_mode="shadow", skill_registry=reg_missing_card
+    )
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f2)["parity_verified"] is True
+    assert res_f2["skill_shadow_telemetry"]["decision_counts"].get("abstain_integrity_error") == 1
+    assert res_f2["skill_shadow_telemetry"]["errors"][0]["reason_code"] == "missing_card_file"
+
+    # Fault 3: Invalid SHA-256 checksum
+    checksum_root = tmp_path / "checksum_skills_root"
+    for entry in base_manifest["skills"]:
+        dst = checksum_root / entry["relative_path"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((sr.SKILLS_ROOT / entry["relative_path"]).read_bytes() + b"\n")
+    reg_bad_sha = sr.SkillRegistry.from_dicts(manifest_obj=copy.deepcopy(base_manifest), skills_root=checksum_root)
+    assert reg_bad_sha.validate_all_cards()["valid"] is False  # Strict in CI!
+    res_f3, fp_f3, _ = _run_supplier_workflow_in_fresh_db(
+        tmp_path, monkeypatch, skills_mode="shadow", skill_registry=reg_bad_sha
+    )
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f3)["parity_verified"] is True
+    assert res_f3["skill_shadow_telemetry"]["errors"][0]["reason_code"] == "digest_mismatch"
+
+    # Fault 4: Invalid SKILL.md frontmatter metadata (matching tampered manifest SHA so hash passes and parser rejects)
+    meta_root = tmp_path / "meta_skills_root"
+    meta_manifest = copy.deepcopy(base_manifest)
+    for entry in meta_manifest["skills"]:
+        dst = meta_root / entry["relative_path"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if entry["id"] == "compare-constraints":
+            bad_bytes = b"---\nname: compare-constraints\nallowed-tools: bash\ndescription: Illegal authority.\n---\n\nBody.\n"
+            dst.write_bytes(bad_bytes)
+            entry["sha256"] = hashlib.sha256(bad_bytes).hexdigest()
+        else:
+            dst.write_bytes((sr.SKILLS_ROOT / entry["relative_path"]).read_bytes())
+    reg_bad_meta = sr.SkillRegistry.from_dicts(manifest_obj=meta_manifest, skills_root=meta_root)
+    assert reg_bad_meta.validate_all_cards()["valid"] is False  # Strict in CI!
+    res_f4, fp_f4, _ = _run_supplier_workflow_in_fresh_db(
+        tmp_path, monkeypatch, skills_mode="shadow", skill_registry=reg_bad_meta
+    )
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f4)["parity_verified"] is True
+    assert res_f4["skill_shadow_telemetry"]["errors"][0]["reason_code"] == "invalid_card_format"
+
+    # Fault 5: Unavailable registry (`OSError` / `ValueError`)
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            sr.SkillRegistry,
+            "load_default",
+            classmethod(lambda cls, **kw: (_ for _ in ()).throw(OSError("skills volume unmounted"))),
+        )
+        res_f5, fp_f5, _ = _run_supplier_workflow_in_fresh_db(tmp_path, mp, skills_mode="shadow")
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f5)["parity_verified"] is True
+    assert res_f5["skill_shadow_telemetry"]["errors"][0]["reason_code"] == "registry_unavailable"
+
+    # Fault 6: Malformed context budget estimate (`remaining_context_chars="not-an-int"`)
+    led_b = intake_mod.parse_intake_requirements({"objective": "Compare supplier quotes"})
+    malformed_tc = {
+        "task_key": "t3_synthesize_recommendation",
+        "verifier_id": "verifier:grounded_recommendation_memo_v1",
+        "validated_arguments": {"remaining_context_chars": "not-an-int"},
+    }
+    with pytest.raises(ValueError, match="Malformed remaining_context_chars"):
+        sr.evaluate_shadow_skill_selection(
+            contract=malformed_tc,
+            ledger=led_b,
+            domain="supplier_option_evaluation",
+            domain_inputs={"quotes": [{"supplier_id": "SUP-A", "unit_price": "50.00"}], "as_of_date": "2026-11-04"},
+            remaining_context_chars="not-an-int",  # type: ignore[arg-type]
+            skills_mode="shadow",
+        )
+    pid_b, _ = _new_project("Malformed budget project")
+    isolated_budget_ev = sr.evaluate_coordinator_step_shadow_skill(
+        pid_b,
+        skills_mode="shadow",
+        contract=malformed_tc,
+        ledger=led_b,
+        domain="supplier_option_evaluation",
+        domain_inputs={"quotes": [{"supplier_id": "SUP-A", "unit_price": "50.00"}], "as_of_date": "2026-11-04"},
+        all_contracts=[malformed_tc],
+        repair_events=[],
+        preferred_model="qwen2.5:3b",
+    )
+    assert isolated_budget_ev is not None
+    assert isolated_budget_ev["decision"] == "abstain_evaluation_error"
+    assert isolated_budget_ev["error"]["reason_code"] == "malformed_context_estimate"
+
+    # Fault 7: Environment revocation during execution (`QC_REVOKED_SKILLS=compare-constraints`)
+    with monkeypatch.context() as mp:
+        mp.setenv("QC_REVOKED_SKILLS", "compare-constraints")
+        res_f7, fp_f7, _ = _run_supplier_workflow_in_fresh_db(tmp_path, mp, skills_mode="shadow")
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f7)["parity_verified"] is True
+    assert res_f7["skill_shadow_telemetry"]["decision_counts"].get("abstain_disabled_or_revoked") == 1
+
+    # Fault 8: Unsupported active mode (`skills_mode="active"`) MUST raise ValueError (NOT swallowed!)
+    with pytest.raises(ValueError, match="Increment S1 supports only"):
+        dl.advance_deliberate_project(pid_b, use_live_worker=False, skills_mode="active")
+
+    # Fault 9: Unexpected RuntimeError inside `evaluate_shadow_skill_selection` is isolated with full parity
+    with monkeypatch.context() as mp:
+        mp.setattr(sr, "evaluate_shadow_skill_selection", lambda **kw: (_ for _ in ()).throw(RuntimeError("unexpected selector bug")))
+        res_f9, fp_f9, _ = _run_supplier_workflow_in_fresh_db(tmp_path, mp, skills_mode="shadow")
+    assert seh.compare_off_vs_shadow_fingerprints(fp_off, fp_f9)["parity_verified"] is True
+    assert res_f9["skill_shadow_telemetry"]["errors"][0]["reason_code"] == "skill_evaluation_exception"
+    assert res_f9["skill_shadow_telemetry"]["errors"][0]["error_class"] == "RuntimeError"
+
+    # Guardrail 10: Genuine `sqlite3.Error` database failures are NEVER suppressed!
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            sr,
+            "evaluate_shadow_skill_selection",
+            lambda **kw: (_ for _ in ()).throw(sqlite3.OperationalError("database disk image is malformed")),
+        )
+        with pytest.raises(sqlite3.OperationalError, match="database disk image is malformed"):
+            sr.evaluate_coordinator_step_shadow_skill(
+                pid_b,
+                skills_mode="shadow",
+                contract={"task_key": "t1", "verifier_id": "verifier:grounded_recommendation_memo_v1"},
+                ledger=led_b,
+                domain="supplier_option_evaluation",
+                domain_inputs={},
+                all_contracts=[],
+                repair_events=[],
+                preferred_model="qwen2.5:3b",
+            )

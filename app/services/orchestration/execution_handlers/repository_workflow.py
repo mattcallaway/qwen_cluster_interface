@@ -483,7 +483,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
             )
 
         if not patch_res or not patch_res.get("accepted"):
-            if ctx.repair_events:
+            learning_enabled = bool((ctx.procedural_guidance or {}).get("enabled", True))
+            if ctx.repair_events and learning_enabled:
                 last_rep = ctx.repair_events[-1]
                 record_procedure_outcome(
                     task_category="repository_bugfix",
