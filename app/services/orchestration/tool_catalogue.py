@@ -974,14 +974,52 @@ def apply_and_verify_repository_patch(
         holdout_path=holdout_test_dir,
         enforce_allowed_roots=False,
     )
+    norm_pub_test = Path(str(public_test_rel_path or "")).as_posix().lstrip("/")
     effective_patches: Dict[str, str] = {}
     if isinstance(patched_files, dict) and patched_files:
         for raw_f, raw_c in patched_files.items():
-            nf = Path(str(raw_f)).as_posix().lstrip("/")
-            effective_patches[nf] = str(raw_c or "")
+            raw_clean = str(raw_f).replace("\\", "/")
+            nf = Path(raw_clean).as_posix().lstrip("/")
+            if nf.startswith("./"):
+                nf = nf[2:]
+            cand_str = str(raw_c or "")
+            if nf in effective_patches and effective_patches[nf] != cand_str:
+                return {
+                    "schema": "qc.repo_patch_verification.v1",
+                    "accepted": False,
+                    "status": "failed",
+                    "protected_verification": False,
+                    "error": f"Conflicting duplicate patch entries for normalized path: {nf}",
+                    "checks": [
+                        {
+                            "name": "no_conflicting_duplicate_patches",
+                            "passed": False,
+                            "detail": f"Conflicting duplicate patch entries supplied for '{nf}'.",
+                        }
+                    ],
+                }
+            effective_patches[nf] = cand_str
     else:
-        nf_single = Path(target_file).as_posix().lstrip("/")
+        nf_single = Path(str(target_file).replace("\\", "/")).as_posix().lstrip("/")
+        if nf_single.startswith("./"):
+            nf_single = nf_single[2:]
         effective_patches[nf_single] = str(patched_content or "")
+
+    if norm_pub_test and norm_pub_test in effective_patches:
+        return {
+            "schema": "qc.repo_patch_verification.v1",
+            "accepted": False,
+            "status": "failed",
+            "protected_verification": False,
+            "error": f"Candidate patch must not modify public test suite: {norm_pub_test}",
+            "checks": [
+                {
+                    "name": "public_test_suite_immutable",
+                    "passed": False,
+                    "detail": f"Unauthorized modification of public test file '{norm_pub_test}' refused.",
+                }
+            ],
+        }
 
     target_paths_by_rel: Dict[str, Path] = {}
     for rel_f in sorted(effective_patches.keys()):
@@ -1240,11 +1278,21 @@ def apply_and_verify_repository_patch(
         ),
     })
 
-    # Only write patched_content to workspace if all checks so far passed (or revert_on_failure is False)
+    # Only write patched_content to workspace if all checks so far passed (or revert_on_failure is False).
+    # Wrap multi-file commit in atomic rollback so any mid-write IOError/interruption restores all files.
     prelim_passed = all(c["passed"] for c in checks)
     if prelim_passed or not revert_on_failure:
-        for rel_f in sorted_targets:
-            target_paths_by_rel[rel_f].write_text(effective_patches[rel_f], encoding="utf-8")
+        try:
+            for rel_f in sorted_targets:
+                target_paths_by_rel[rel_f].write_text(effective_patches[rel_f], encoding="utf-8")
+        except BaseException:
+            if revert_on_failure:
+                for rel_f in sorted_targets:
+                    try:
+                        target_paths_by_rel[rel_f].write_text(original_texts[rel_f], encoding="utf-8")
+                    except OSError:
+                        pass
+            raise
 
     after_hashes: Dict[str, str] = {}
     for p in sorted(root.rglob("*")):
@@ -1317,6 +1365,11 @@ def apply_and_verify_repository_patch(
         "cleanup_confirmed": all_cleanup_confirmed,
         "target_file": norm_target,
         "target_files": sorted_targets,
+        "per_file_before_sha256": {k: before_hashes.get(k) for k in sorted_targets},
+        "per_file_after_sha256": {
+            k: (candidate_shas[k] if accepted else before_hashes.get(k))
+            for k in sorted_targets
+        },
         "before_sha256": (
             before_hashes.get(norm_target)
             if len(sorted_targets) == 1

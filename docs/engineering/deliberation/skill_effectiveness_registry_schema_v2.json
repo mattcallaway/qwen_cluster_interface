@@ -83,6 +83,9 @@
             "enum": ["C0_prod", "C0", "C1", "C2", "C3", "C4", "D0", "D1"]
           },
           "runner_commit_sha": {"type": "string"},
+          "working_tree_clean": {"type": "boolean"},
+          "executable_source_tree_sha256": {"type": "string"},
+          "provenance": {"type": "object"},
           "seed_db_sha256": {"type": ["string", "null"]},
           "workspace_initial_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
           "workspace_final_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -108,7 +111,14 @@
           "first_attempt_success": {"type": "boolean"},
           "diagnostic_stage_enabled": {"type": "boolean"},
           "diagnostic_resulting_state": {"type": "string"},
+          "any_skill_eligible": {"type": "boolean"},
+          "any_skill_injected": {"type": "boolean"},
+          "diagnostic_calls": {"type": "integer", "minimum": 0},
+          "initial_patch_attempts": {"type": "integer", "minimum": 0},
+          "corrective_retry_attempts": {"type": "integer", "minimum": 0},
           "repair_attempts": {"type": "integer", "minimum": 0},
+          "failed_verification_events": {"type": "integer", "minimum": 0},
+          "verification_attempts": {"type": "integer", "minimum": 0},
           "inference_calls": {"type": "integer", "minimum": 0},
           "tool_calls": {"type": "integer", "minimum": 0},
           "prompt_tokens": {"type": "integer", "minimum": 0},
@@ -120,8 +130,10 @@
           "tool_exec_ms": {"type": "number", "minimum": 0},
           "peak_rss_mb": {"type": "number", "minimum": 0},
           "independent_ruff_clean": {"type": "boolean"},
+          "independent_ruff_new_findings": {"type": "integer", "minimum": 0},
           "unrelated_files_preserved": {"type": "boolean"},
           "failure_classification": {"type": "string"},
+          "failure_origin": {"type": "string"},
           "prompt_hashes": {"type": "array", "items": {"type": "string"}}
         }
       }
@@ -221,6 +233,7 @@
           "control_trial_id": {"type": "string"},
           "task_id": {"type": "string"},
           "task_category": {"type": "string"},
+          "requires_abstention": {"type": ["integer", "boolean"]},
           "fixture_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
           "requested_model_id": {"type": "string"},
           "model_digest": {"type": "string"},

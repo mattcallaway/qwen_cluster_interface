@@ -159,6 +159,13 @@ def run_smoke_suite(
     tok = cm.QwenTokenizerAdapter()
     if not tok.is_verified:
         raise RuntimeError(f"Smoke test requires verified Qwen2.5 tokenizer, got: {tok.unverified_reason}")
+    suite_provenance = s2f.collect_execution_provenance(
+        fixture_digest="0" * 64,
+        requested_model_id=model_id,
+        actual_model_id=model_id,
+        model_digest=model_digest if len(str(model_digest)) == 64 else ("0" * 64),
+        tokenizer=tok,
+    )
     omission_check = _verify_skill_omission_boundaries_on_smoke_card(tok)
 
     # Verify we ONLY touch CAL-SMOKE-01 and CAL-SMOKE-02 (NEVER S2-BENCH-01..10!)
@@ -302,6 +309,7 @@ def run_smoke_suite(
             "experiment_id": experiment_id,
             "executed_at_utc": datetime.now(timezone.utc).isoformat(),
             "runner_commit_sha": runner_sha,
+            "suite_execution_provenance": suite_provenance,
             "held_out_benchmark_tasks_touched": False,
             "tasks_executed": [t.task_id for t in smoke_tasks],
             "model_id": model_id,

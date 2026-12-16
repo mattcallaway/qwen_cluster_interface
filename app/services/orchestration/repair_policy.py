@@ -180,7 +180,11 @@ def extract_multi_file_patches_from_model_response(
             seg_code = combined[seg_start:seg_end].strip()
             matched = next((af for af in allowed_norm if af == raw_rel or af.endswith(f"/{raw_rel}")), None)
             if matched and seg_code:
-                extracted[matched] = seg_code + "\n"
+                norm_seg = seg_code + "\n"
+                if matched in extracted and extracted[matched] != norm_seg:
+                    extracted[matched] = f"<<CONFLICTING_DUPLICATE_FILE_BLOCKS:{matched}>>\n"
+                else:
+                    extracted[matched] = norm_seg
 
     # 3. Check markdown headings followed by fenced code blocks (`### warehouse/ledger.py` \n ```python ... ```)
     if not extracted:
@@ -193,7 +197,11 @@ def extract_multi_file_patches_from_model_response(
             seg_code = m.group(2).strip()
             matched = next((af for af in allowed_norm if af == raw_rel or af.endswith(f"/{raw_rel}")), None)
             if matched and seg_code:
-                extracted[matched] = seg_code + "\n"
+                norm_seg = seg_code + "\n"
+                if matched in extracted and extracted[matched] != norm_seg:
+                    extracted[matched] = f"<<CONFLICTING_DUPLICATE_FILE_BLOCKS:{matched}>>\n"
+                else:
+                    extracted[matched] = norm_seg
 
     if not extracted:
         # Fallback: assign single extracted code block to first target file

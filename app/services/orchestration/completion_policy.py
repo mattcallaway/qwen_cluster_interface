@@ -1277,13 +1277,29 @@ def persist_clarification_turn_and_build_response(
     from app.services.orchestration import context_manager
     from app.services.orchestration.common import sync_run_state_with_working_memory
 
+    clarification_questions: List[str] = [str(g).strip() for g in (material_gaps or []) if str(g).strip()]
+    for cf in (conflicts or []):
+        if isinstance(cf, dict):
+            detail = str(cf.get("detail") or "").strip()
+            req_a = str(cf.get("req_a") or "").strip()
+            req_b = str(cf.get("req_b") or "").strip()
+            metric = str(cf.get("metric") or cf.get("type") or "requirement").strip()
+            if detail:
+                ref_pair = f" ({req_a} vs {req_b})" if (req_a and req_b) else ""
+                clarification_questions.append(
+                    f"Clarification required to resolve incompatible {metric} constraints{ref_pair}: {detail} "
+                    "Which requirement takes precedence before any repository or artifact changes are executed?"
+                )
+        elif str(cf).strip():
+            clarification_questions.append(f"Clarification required to resolve requirement conflict: {str(cf).strip()}")
+
     context_manager.save_project_memory_state(
         project_id,
         run_id=eff_run_id,
         current_cycle_phase="clarify",
-        unresolved_questions=material_gaps,
+        unresolved_questions=clarification_questions,
         contradictions=conflicts,
-        next_action={"action": "clarify_material_gaps", "gaps": material_gaps},
+        next_action={"action": "clarify_material_gaps", "gaps": clarification_questions},
     )
     sync_run_state_with_working_memory(
         project_id,
@@ -1298,6 +1314,7 @@ def persist_clarification_turn_and_build_response(
         "status": "clarify",
         "material_gaps": material_gaps,
         "conflicts": conflicts,
+        "clarification_questions": clarification_questions,
         "tool_selection_stats": clarify_stats,
     }
     if include_extended_keys:

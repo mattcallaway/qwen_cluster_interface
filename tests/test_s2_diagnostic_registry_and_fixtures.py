@@ -131,7 +131,11 @@ def test_v2_config_and_schema_integrity_and_order_480_balance() -> None:
     assert len(cfg_obj["conditions"]) == 8
     assert cfg_obj["statistical_analysis_protocol"]["primary_contrast_id"] == "C2_vs_D1"
 
-    assert hashlib.sha256(order_path.read_bytes()).hexdigest() == "7e07db2f0da6311a5d045347420bae06d92c45935ddf3dd910577bd748e5a111"
+    sched_parsed = s2f.canonicalize_and_parse_schedule_csv(order_path)
+    assert b"\r" not in order_path.read_bytes()
+    assert sched_parsed["canonical_lf_sha256"] == "6b5ef3f46a6cd23d95c70ef1d2a4a7b97b20398bbf3fb3e517e4bf5589ede2a6"
+    assert sched_parsed["rfc4180_crlf_sha256"] == "7e07db2f0da6311a5d045347420bae06d92c45935ddf3dd910577bd748e5a111"
+    assert sched_parsed["logical_assignment_sha256"] == "ce40424ee9aaf935c4ef6aa0a219f6b32d0b4d2f59a7baba6cfb73a6c3fc06a6"
     with order_path.open("r", encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 480

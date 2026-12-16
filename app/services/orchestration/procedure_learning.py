@@ -827,6 +827,7 @@ def prepare_procedural_execution_guidance(
     preferred_model: str,
     select_model_fn: Any,
     prior_applied_events: Optional[List[Dict[str, Any]]] = None,
+    allow_model_escalation: bool = True,
 ) -> tuple[Dict[str, Any], str, List[str], List[str]]:
     """Evaluate 4-stage procedural guidance for active domains and apply verified `model_pre_escalation` (`DELIB-020`, `DELIB-026`)."""
     active_categories = [c for c in dict.fromkeys([domain, *(component_domains or [])]) if c]
@@ -844,7 +845,7 @@ def prepare_procedural_execution_guidance(
         )
 
     effective_preferred_model = preferred_model
-    if enable_procedure_learning and use_live_worker and preferred_model and "1.5b" in preferred_model:
+    if allow_model_escalation and enable_procedure_learning and use_live_worker and preferred_model and "1.5b" in preferred_model:
         failed_mids = list(proc_guidance.get("failed_models") or [])
         verif_mid = proc_guidance.get("eligible_verified_model")
         if preferred_model in failed_mids or (verif_mid and "3b" in str(verif_mid)):

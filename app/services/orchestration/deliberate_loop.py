@@ -327,13 +327,11 @@ def _advance_deliberate_project_scoped(
     ensure_deliberate_task_contracts(project_id, run_id=eff_run_id)
     proc_guidance, effective_preferred_model, reused_procedure_ids, decision_summaries = (
         prepare_procedural_execution_guidance(
-            domain=domain,
-            component_domains=component_domains,
-            enable_procedure_learning=enable_procedure_learning,
-            use_live_worker=use_live_worker,
-            preferred_model=preferred_model,
-            select_model_fn=select_model_for_role,
+            domain=domain, component_domains=component_domains,
+            enable_procedure_learning=enable_procedure_learning, use_live_worker=use_live_worker,
+            preferred_model=preferred_model, select_model_fn=select_model_for_role,
             prior_applied_events=list(proc_guidance.get("applied_events") or []),
+            allow_model_escalation=(s2_trial_options is None),
         )
     )
 

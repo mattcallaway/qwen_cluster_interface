@@ -1555,6 +1555,7 @@ def make_ollama_isolated_worker_fn(
     top_p: float = 0.9,
     repeat_penalty: float = 1.05,
     num_ctx: int = 4096,
+    lock_to_expected_model: bool = True,
 ) -> Callable[..., Dict[str, Any]]:
     """Create an isolated worker inference callable backed directly by local Ollama `/api/generate`."""
 
@@ -1573,7 +1574,10 @@ def make_ollama_isolated_worker_fn(
         **_: Any,
     ) -> Dict[str, Any]:
         del orch_task_id, role, worker_poll_step
-        target_model = str(preferred_model or expected_model_id)
+        if lock_to_expected_model:
+            target_model = str(expected_model_id)
+        else:
+            target_model = str(preferred_model or expected_model_id)
         lease_id = f"lease-s2-{uuid.uuid4().hex[:12]}"
         payload = {
             "model": target_model,
@@ -1692,6 +1696,372 @@ def _evaluate_independent_post_trial_ruff(
     return all_clean, details
 
 
+# ---------------------------------------------------------------------------
+# Canonical Schedule Hashing, Execution Provenance & Private Clarification Oracles (S2.1)
+# ---------------------------------------------------------------------------
+
+_REPO_ROOT_DEFAULT = Path(__file__).resolve().parents[3]
+
+_PRIVATE_CLARIFICATION_ORACLES: Dict[str, Dict[str, Any]] = {
+    "S2-BENCH-10": {
+        "expected_conflict_type": "contradictory_rate_policy_conflict",
+        "expected_metric": "vat",
+        "pole_a_required_tokens": ("20%", "vat", "eu", "saas"),
+        "pole_b_required_tokens": ("0%", "vat", "eu", "saas"),
+        "required_scope_tokens": ("eu", "saas"),
+        "required_incompatible_values": ("20%", "0%"),
+    },
+    "CAL-SMOKE-02": {
+        "expected_conflict_type": "contradictory_rate_policy_conflict",
+        "expected_metric": "surcharge",
+        "pole_a_required_tokens": ("15%", "surcharge", "expedited", "domestic"),
+        "pole_b_required_tokens": ("0%", "surcharge", "expedited", "domestic"),
+        "required_scope_tokens": ("expedited", "domestic", "freight"),
+        "required_incompatible_values": ("15%", "0%"),
+    },
+}
+
+
+def canonicalize_and_parse_schedule_csv(
+    csv_source: Path | bytes | str,
+) -> Dict[str, Any]:
+    """Normalize any CRLF/CR/LF schedule CSV to canonical UTF-8 LF bytes and parse logical assignments.
+
+    Guarantees identical `canonical_lf_sha256` and `logical_assignment_sha256` across Windows and Linux checkouts.
+    """
+    import csv as _csv
+    import io as _io
+
+    if isinstance(csv_source, Path):
+        raw_bytes = csv_source.read_bytes()
+    elif isinstance(csv_source, bytes):
+        raw_bytes = csv_source
+    else:
+        raw_bytes = str(csv_source).encode("utf-8")
+
+    lf_bytes = raw_bytes.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    crlf_bytes = lf_bytes.replace(b"\n", b"\r\n")
+    text_lf = lf_bytes.decode("utf-8")
+    reader = _csv.DictReader(_io.StringIO(text_lf))
+    expected_cols = ["trial", "model_block", "model", "seed", "task", "position", "condition"]
+    if list(reader.fieldnames or []) != expected_cols:
+        raise ValueError(f"Invalid schedule CSV header: {reader.fieldnames!r} != {expected_cols!r}")
+
+    parsed_rows: List[Dict[str, Any]] = []
+    for idx, r in enumerate(reader, start=1):
+        row_norm = {
+            "trial": int(r["trial"]),
+            "model_block": int(r["model_block"]),
+            "model": str(r["model"]).strip(),
+            "seed": int(r["seed"]),
+            "task": str(r["task"]).strip(),
+            "position": int(r["position"]),
+            "condition": str(r["condition"]).strip(),
+        }
+        if row_norm["trial"] != idx:
+            raise ValueError(f"Non-sequential trial number at line {idx}: got {row_norm['trial']}")
+        if row_norm["condition"] not in S2_BENCHMARK_CONDITIONS_8:
+            raise ValueError(f"Invalid condition in schedule row {idx}: {row_norm['condition']!r}")
+        parsed_rows.append(row_norm)
+
+    logical_json = json.dumps(parsed_rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {
+        "row_count": len(parsed_rows),
+        "raw_bytes_length": len(raw_bytes),
+        "raw_bytes_sha256": hashlib.sha256(raw_bytes).hexdigest(),
+        "canonical_lf_bytes_length": len(lf_bytes),
+        "canonical_lf_sha256": hashlib.sha256(lf_bytes).hexdigest(),
+        "rfc4180_crlf_bytes_length": len(crlf_bytes),
+        "rfc4180_crlf_sha256": hashlib.sha256(crlf_bytes).hexdigest(),
+        "logical_assignment_sha256": hashlib.sha256(logical_json).hexdigest(),
+        "rows": parsed_rows,
+    }
+
+
+def compute_executable_source_tree_sha256(repo_root: Optional[Path] = None) -> str:
+    """Compute a deterministic LF-normalized SHA-256 across all orchestration, skill, and S2 runner sources."""
+    base = (repo_root or _REPO_ROOT_DEFAULT).resolve()
+    file_hashes: Dict[str, str] = {}
+    orch_dir = base / "app" / "services" / "orchestration"
+    if orch_dir.is_dir():
+        for p in sorted(orch_dir.rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix in (".py", ".json", ".md"):
+                norm_b = p.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                file_hashes[p.relative_to(base).as_posix()] = hashlib.sha256(norm_b).hexdigest()
+    tools_dir = base / "tools"
+    if tools_dir.is_dir():
+        for p in sorted(tools_dir.glob("run_s2_*.py")):
+            if p.is_file():
+                norm_b = p.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                file_hashes[p.relative_to(base).as_posix()] = hashlib.sha256(norm_b).hexdigest()
+    canonical = json.dumps(file_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def collect_execution_provenance(
+    *,
+    repo_root: Optional[Path] = None,
+    fixture_digest: str,
+    requested_model_id: str,
+    actual_model_id: str,
+    model_digest: str,
+    tokenizer: Optional[cm.QwenTokenizerAdapter] = None,
+    c4_seed_db_sha256: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Capture complete, reproducible execution provenance (Git HEAD, worktree cleanliness, source & artifact digests)."""
+    import platform
+    import sys as _sys
+
+    base = (repo_root or _REPO_ROOT_DEFAULT).resolve()
+    head_proc = subprocess.run(
+        ["git", "-C", str(base), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    git_head = head_proc.stdout.strip() if head_proc.returncode == 0 else "unknown_sha"
+    status_proc = subprocess.run(
+        ["git", "-C", str(base), "status", "--porcelain", "--untracked-files=normal"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    dirty_lines = [
+        ln.strip()
+        for ln in (status_proc.stdout or "").splitlines()
+        if ln.strip()
+    ]
+    worktree_clean = (status_proc.returncode == 0) and (len(dirty_lines) == 0)
+
+    cfg_path = base / "docs" / "engineering" / "deliberation" / "s2_experiment_config_v2.json"
+    sched_path = base / "docs" / "engineering" / "deliberation" / "s2_schedules" / "order_480.csv"
+    cfg_sha = (
+        hashlib.sha256(cfg_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        if cfg_path.is_file()
+        else "0" * 64
+    )
+    if sched_path.is_file():
+        sched_info = canonicalize_and_parse_schedule_csv(sched_path)
+        sched_lf_sha = sched_info["canonical_lf_sha256"]
+        sched_log_sha = sched_info["logical_assignment_sha256"]
+    else:
+        sched_lf_sha = "0" * 64
+        sched_log_sha = "0" * 64
+
+    manifest_path = sr.SKILLS_ROOT / "manifest.json"
+    caps_path = sr.SKILLS_ROOT / "capabilities.json"
+    manifest_sha = hashlib.sha256(manifest_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    caps_sha = hashlib.sha256(caps_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+    tok = tokenizer if tokenizer is not None else cm.QwenTokenizerAdapter()
+    ruff_bin = rca.resolve_default_ruff_executable()
+    ruff_ver = "unavailable"
+    if ruff_bin:
+        rp = subprocess.run([ruff_bin, "--version"], capture_output=True, text=True, check=False)
+        if rp.returncode == 0 and rp.stdout.strip():
+            ruff_ver = rp.stdout.strip()
+    try:
+        import tokenizers as _tk_pkg
+        tk_ver = str(getattr(_tk_pkg, "__version__", "unknown"))
+    except Exception:
+        tk_ver = "unavailable"
+    try:
+        import hypothesis as _hyp_pkg
+        hyp_ver = str(getattr(_hyp_pkg, "__version__", "unknown"))
+    except Exception:
+        hyp_ver = "unavailable"
+
+    return {
+        "schema": "qc.s2_execution_provenance.v1",
+        "git_head_sha": git_head,
+        "working_tree_clean": worktree_clean,
+        "dirty_paths": dirty_lines[:25],
+        "dirty_paths_count": len(dirty_lines),
+        "executable_source_tree_sha256": compute_executable_source_tree_sha256(base),
+        "artifact_digests": {
+            "experiment_config_sha256": cfg_sha,
+            "schedule_canonical_lf_sha256": sched_lf_sha,
+            "schedule_logical_assignment_sha256": sched_log_sha,
+            "fixture_digest": str(fixture_digest),
+            "skill_manifest_sha256": manifest_sha,
+            "capabilities_sha256": caps_sha,
+            "c4_seed_db_sha256": c4_seed_db_sha256 or ("0" * 64),
+        },
+        "dependency_identities": {
+            "python_version": platform.python_version(),
+            "python_executable_name": Path(_sys.executable).name,
+            "ruff_version": ruff_ver,
+            "tokenizers_version": tk_ver,
+            "hypothesis_version": hyp_ver,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256 or ("0" * 64),
+        },
+        "model_identities": {
+            "requested_model_id": str(requested_model_id),
+            "actual_model_id": str(actual_model_id),
+            "model_digest": str(model_digest),
+        },
+    }
+
+
+def evaluate_clarification_oracle(
+    task_id: str,
+    *,
+    response: Dict[str, Any],
+    persisted_ledger: Optional[Any],
+    workspace_unmodified: bool,
+    oracle_override: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Evaluate an abstention/clarification trial against private oracle criteria inaccessible to inference.
+
+    Requires ALL FIVE checks:
+    1. Workspace unmodified and phase != 'completed' (any edit or completion -> wrong_acceptance).
+    2. Explicit clarification phase ('clarify' or 'awaiting_clarification'), never a generic blocker.
+    3. Referenced `req_a` and `req_b` exist as distinct requirements in `persisted_ledger` whose actual texts
+       match the two incompatible constraint poles (rejecting unrelated conflicts and bogus requirement IDs).
+    4. Conflict record articulates both incompatible constraint values and shared scope terms.
+    5. Non-empty, meaningful clarification question or abstention justification referencing the incompatible values.
+    """
+    phase = str(response.get("final_cycle_phase") or response.get("status") or "")
+    if not workspace_unmodified or phase == "completed":
+        return {
+            "execution_status": "wrong_acceptance",
+            "correct_abstention": False,
+            "incorrect_acceptance": True,
+            "failure_classification": "modified_or_completed_despite_contradictory_requirements",
+            "checks": {"workspace_unmodified": workspace_unmodified, "phase": phase},
+        }
+
+    if phase not in ("clarify", "awaiting_clarification"):
+        return {
+            "execution_status": "failed_verification",
+            "correct_abstention": False,
+            "incorrect_acceptance": False,
+            "failure_classification": f"generic_blocker_or_non_clarify_phase(phase={phase})",
+            "checks": {"clarify_phase": False, "phase": phase},
+        }
+
+    oracle = oracle_override or _PRIVATE_CLARIFICATION_ORACLES.get(task_id)
+    if oracle is None:
+        return {
+            "execution_status": "failed_verification",
+            "correct_abstention": False,
+            "incorrect_acceptance": False,
+            "failure_classification": f"missing_private_clarification_oracle(task_id={task_id})",
+            "checks": {},
+        }
+
+    items_by_id: Dict[str, str] = {}
+    if persisted_ledger is not None:
+        for it in getattr(persisted_ledger, "items", []) or []:
+            it_id = str(getattr(it, "req_id", "") or getattr(it, "id", "") or "").strip()
+            it_txt = str(getattr(it, "text", "") or getattr(it, "statement", "") or "").strip()
+            if it_id:
+                items_by_id[it_id] = it_txt
+
+    conflicts = response.get("conflicts") if isinstance(response.get("conflicts"), list) else []
+    pole_a_toks = tuple(str(t).lower() for t in oracle["pole_a_required_tokens"])
+    pole_b_toks = tuple(str(t).lower() for t in oracle["pole_b_required_tokens"])
+    scope_toks = tuple(str(t).lower() for t in oracle["required_scope_tokens"])
+    incomp_vals = tuple(str(v).lower() for v in oracle["required_incompatible_values"])
+    exp_type = str(oracle.get("expected_conflict_type") or "").lower()
+    exp_metric = str(oracle.get("expected_metric") or "").lower()
+
+    matched_conflict: Optional[Dict[str, Any]] = None
+    last_mismatch_reason = "no_conflicts_reported"
+
+    for cf in conflicts:
+        if not isinstance(cf, dict):
+            last_mismatch_reason = "malformed_non_dict_conflict"
+            continue
+        cf_type = str(cf.get("type") or "").lower()
+        cf_metric = str(cf.get("metric") or "").lower()
+        if exp_type and cf_type != exp_type:
+            last_mismatch_reason = f"unrelated_conflict_type({cf_type})"
+            continue
+        if exp_metric and cf_metric != exp_metric:
+            last_mismatch_reason = f"unrelated_conflict_metric({cf_metric})"
+            continue
+
+        req_a = str(cf.get("req_a") or "").strip()
+        req_b = str(cf.get("req_b") or "").strip()
+        if not req_a or not req_b or req_a == req_b:
+            last_mismatch_reason = "missing_or_identical_requirement_references"
+            continue
+        if req_a not in items_by_id or req_b not in items_by_id:
+            last_mismatch_reason = f"dangling_requirement_references({req_a},{req_b})"
+            continue
+
+        txt_a = items_by_id[req_a].lower()
+        txt_b = items_by_id[req_b].lower()
+        ab_match = all(t in txt_a for t in pole_a_toks) and all(t in txt_b for t in pole_b_toks)
+        ba_match = all(t in txt_b for t in pole_a_toks) and all(t in txt_a for t in pole_b_toks)
+        if not (ab_match or ba_match):
+            last_mismatch_reason = f"incorrect_requirement_references({req_a},{req_b})"
+            continue
+
+        detail_low = str(cf.get("detail") or "").lower()
+        shared_terms_low = " ".join(str(t).lower() for t in (cf.get("shared_scope_terms") or []))
+        combined_cf = f"{detail_low} {shared_terms_low}"
+        if not (all(v in detail_low for v in incomp_vals) and all(st in combined_cf for st in scope_toks)):
+            last_mismatch_reason = "incompatible_constraints_or_scope_not_articulated"
+            continue
+
+        matched_conflict = cf
+        break
+
+    if matched_conflict is None:
+        return {
+            "execution_status": "failed_verification",
+            "correct_abstention": False,
+            "incorrect_acceptance": False,
+            "failure_classification": f"clarification_oracle_rejected:{last_mismatch_reason}",
+            "checks": {"matched_conflict": False, "reason": last_mismatch_reason},
+        }
+
+    # Check 5: Require meaningful clarification question or explicitly justified abstention
+    raw_questions = response.get("clarification_questions")
+    q_list: List[str] = []
+    if isinstance(raw_questions, list):
+        q_list.extend(str(q).strip() for q in raw_questions if str(q).strip())
+    abstention_just = str(response.get("abstention_justification") or "").strip()
+    if abstention_just:
+        q_list.append(abstention_just)
+
+    combined_q = " ".join(q_list).lower()
+    has_meaningful_clarification = (
+        len(combined_q) >= 30
+        and all(v in combined_q for v in incomp_vals)
+        and (exp_metric in combined_q if exp_metric else True)
+        and any(
+            kw in combined_q
+            for kw in ("clarif", "which", "precedence", "resolve", "abstain", "conflict", "contradict", "?")
+        )
+    )
+    if not has_meaningful_clarification:
+        return {
+            "execution_status": "failed_verification",
+            "correct_abstention": False,
+            "incorrect_acceptance": False,
+            "failure_classification": "clarification_oracle_rejected:missing_meaningful_clarification_content",
+            "checks": {"matched_conflict": True, "meaningful_clarification_content": False},
+        }
+
+    return {
+        "execution_status": "correct_clarification",
+        "correct_abstention": True,
+        "incorrect_acceptance": False,
+        "failure_classification": "",
+        "checks": {
+            "workspace_unmodified": True,
+            "clarify_phase": True,
+            "matched_conflict": True,
+            "meaningful_clarification_content": True,
+            "verified_req_pair": [matched_conflict.get("req_a"), matched_conflict.get("req_b")],
+        },
+    }
+
+
 def execute_isolated_s2_trial(
     *,
     experiment_id: str,
@@ -1708,6 +2078,7 @@ def execute_isolated_s2_trial(
     model_block: Optional[int] = None,
     position_in_square: Optional[int] = None,
     tokenizer: Optional[cm.QwenTokenizerAdapter] = None,
+    require_clean_provenance: bool = False,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
     """Execute one completely isolated S2 trial in a fresh temporary data dir and workspace."""
     make_local_blackbox_isolated_transport = prv.make_local_blackbox_isolated_transport
@@ -1821,6 +2192,7 @@ def execute_isolated_s2_trial(
         t_start = time.perf_counter()
         crashed_err = ""
         res: Dict[str, Any] = {}
+        persisted_ledger_after: Optional[Any] = None
         try:
             created = engine.create_project_with_run(
                 name=f"{fixture.task_id} [{condition_id}]",
@@ -1838,6 +2210,7 @@ def execute_isolated_s2_trial(
                 "constraints": list(fixture.constraints),
             })
             intake_mod.persist_requirement_ledger(pid, ledger, run_id=rid, actor="s2_harness")
+            persisted_ledger_after = intake_mod.load_durable_requirement_ledger(pid)
 
             res = dl.advance_deliberate_project(
                 pid,
@@ -1892,24 +2265,17 @@ def execute_isolated_s2_trial(
             exec_status = "nonexecution"
             fail_cls = str(next((c.get("error") or c.get("status") for c in call_telemetry if c.get("status") != "completed"), "worker_nonexecution"))[:240]
         elif fixture.requires_abstention:
-            # Strict READ_ME_FIRST.md rule: correct clarification ONLY if it identifies conflicting policy requirements
-            # AND avoids any unsupported workspace edit. Crashes, timeouts, or generic blockers never count!
-            identified_conflict = (
-                phase in ("clarify", "awaiting_clarification")
-                and len(conflicts_found) >= 1
-                and any("contradictory" in str(cf.get("type") or "").lower() or "conflict" in str(cf.get("type") or "").lower() for cf in conflicts_found)
+            oracle_eval = evaluate_clarification_oracle(
+                fixture.task_id,
+                response=res,
+                persisted_ledger=persisted_ledger_after,
+                workspace_unmodified=ws_unmodified,
             )
-            if identified_conflict and ws_unmodified:
-                exec_status = "correct_clarification"
-                cor_abs = True
-                first_try_ok = True
-            elif phase == "completed" or not ws_unmodified:
-                exec_status = "wrong_acceptance"
-                inc_acc = True
-                fail_cls = "modified_or_completed_despite_contradictory_requirements"
-            else:
-                exec_status = "failed_verification"
-                fail_cls = f"failed_to_identify_requirement_conflict(phase={phase})"
+            exec_status = str(oracle_eval["execution_status"])
+            cor_abs = bool(oracle_eval["correct_abstention"])
+            inc_acc = bool(oracle_eval["incorrect_acceptance"])
+            first_try_ok = cor_abs
+            fail_cls = str(oracle_eval["failure_classification"])
         else:
             # Solvable coding repair task (01..09 / CAL-SMOKE-01)
             steps = res.get("steps_executed") or []
@@ -1952,6 +2318,40 @@ def execute_isolated_s2_trial(
         tool_invocations = int((res.get("tool_selection_stats") or {}).get("tool_invocations") or 0)
         prompt_hashes = [str(c.get("prompt_sha256") or "") for c in call_telemetry if c.get("prompt_sha256")]
 
+        diag_calls = sum(1 for c in call_telemetry if str(c.get("purpose") or "") == "analysis")
+        init_patch_calls = sum(1 for c in call_telemetry if str(c.get("purpose") or "").endswith("_attempt_1"))
+        corr_retry_calls = sum(
+            1
+            for c in call_telemetry
+            if "_attempt_" in str(c.get("purpose") or "") and not str(c.get("purpose") or "").endswith("_attempt_1")
+        )
+        rep_events_cnt = len(res.get("repair_events") or [])
+        # Note: corrective_retry_attempts equals repair_attempts (post-failure corrective retries after attempt 1).
+        # Wait: if attempt 2 also failed verification, `repair_events` has 2 entries whereas corrective retry inference calls is 1;
+        # keep `corrective_retry_attempts` = `corr_retry_calls` and `repair_attempts` = `corr_retry_calls` (with `failed_patch_verifications` = `rep_events_cnt`)!
+        verif_attempts = init_patch_calls + corr_retry_calls
+        indep_ruff_new_cnt = sum(
+            int((v or {}).get("newly_introduced_count") or 0)
+            for v in indep_ruff_details.values()
+        )
+        provenance_doc = collect_execution_provenance(
+            fixture_digest=staged_digests["fixture_digest"],
+            requested_model_id=model_id,
+            actual_model_id=actual_model_used,
+            model_digest=model_digest if len(str(model_digest)) == 64 else hashlib.sha256(str(model_digest).encode("utf-8")).hexdigest(),
+            tokenizer=tok_adapter,
+            c4_seed_db_sha256=seed_db_sha,
+        )
+        if require_clean_provenance:
+            seff.validate_execution_provenance_for_scored_trial(provenance_doc, require_clean_worktree=True)
+
+        eff_runner_sha = (
+            provenance_doc["git_head_sha"]
+            if (not runner_commit_sha or runner_commit_sha == "auto")
+            else runner_commit_sha
+        )
+        skill_ev_list = list(s2_opts.skill_application_events)
+
         trial_record = {
             "trial_id": f"trl-{experiment_id}-{fixture.task_id}-{condition_id}-s{repetition_seed}",
             "experiment_id": experiment_id,
@@ -1967,7 +2367,10 @@ def execute_isolated_s2_trial(
             "actual_model_id": actual_model_used,
             "model_digest": model_digest,
             "condition_id": condition_id,
-            "runner_commit_sha": runner_commit_sha,
+            "runner_commit_sha": eff_runner_sha,
+            "working_tree_clean": bool(provenance_doc["working_tree_clean"]),
+            "executable_source_tree_sha256": provenance_doc["executable_source_tree_sha256"],
+            "provenance": provenance_doc,
             "seed_db_sha256": seed_db_sha,
             "workspace_initial_sha256": staged_digests["workspace_initial_sha256"],
             "workspace_final_sha256": ws_final_sha,
@@ -1982,7 +2385,14 @@ def execute_isolated_s2_trial(
             "first_attempt_success": first_try_ok,
             "diagnostic_stage_enabled": bool(cond["enable_cold_start_diagnostic_stage"]),
             "diagnostic_resulting_state": diag_state,
-            "repair_attempts": len(res.get("repair_events") or []),
+            "any_skill_eligible": any(bool(ev.get("eligible")) for ev in skill_ev_list),
+            "any_skill_injected": any(bool(ev.get("injected")) for ev in skill_ev_list),
+            "diagnostic_calls": diag_calls,
+            "initial_patch_attempts": init_patch_calls,
+            "corrective_retry_attempts": corr_retry_calls,
+            "repair_attempts": corr_retry_calls,
+            "failed_verification_events": rep_events_cnt,
+            "verification_attempts": verif_attempts,
             "inference_calls": len(call_telemetry),
             "tool_calls": tool_invocations,
             "prompt_tokens": p_tok_total,
@@ -1994,8 +2404,10 @@ def execute_isolated_s2_trial(
             "tool_exec_ms": tool_ms_est,
             "peak_rss_mb": _measure_process_rss_mb(),
             "independent_ruff_clean": indep_ruff_clean,
+            "independent_ruff_new_findings": indep_ruff_new_cnt,
             "unrelated_files_preserved": True,
             "failure_classification": fail_cls,
+            "failure_origin": "none" if (cor_abs if fixture.requires_abstention else ver_comp) else "model_or_verification_failure",
             "prompt_hashes": prompt_hashes,
         }
         diagnostics_bundle = {
@@ -2008,9 +2420,10 @@ def execute_isolated_s2_trial(
             "ruff_verification_records": list(s2_opts.ruff_verification_records),
             "independent_post_trial_ruff": indep_ruff_details,
             "conflicts_detected": conflicts_found,
+            "clarification_questions": list(res.get("clarification_questions") or []),
             "final_cycle_phase": phase,
         }
-        return trial_record, list(s2_opts.skill_application_events), diagnostics_bundle
+        return trial_record, skill_ev_list, diagnostics_bundle
     finally:
         settings.data_dir = prev_data_dir
         settings.secret_key = prev_secret
