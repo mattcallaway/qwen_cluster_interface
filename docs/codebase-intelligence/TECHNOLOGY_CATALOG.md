@@ -1,14 +1,14 @@
 # TECHNOLOGY CATALOG
 
-> Indexed Commit `8718483dc3a2` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-15T23:39:16.725697+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Languages & File Formats by Git State
 
 | Language / Format | Git State | File Count | Total Lines |
 |---|---|---:|---:|
-| `python` | `tracked` | 432 | 165,038 |
-| `markdown` | `tracked` | 288 | 42,350 |
-| `json` | `tracked` | 151 | 103,205 |
+| `python` | `tracked` | 432 | 166,612 |
+| `markdown` | `tracked` | 288 | 42,495 |
+| `json` | `tracked` | 154 | 103,647 |
 | `binary_image` | `tracked` | 91 | 0 |
 | `text` | `tracked` | 57 | 26,609 |
 | `html_jinja2` | `tracked` | 37 | 9,851 |

@@ -1,6 +1,6 @@
 # DIRECTORY ATLAS
 
-> Indexed Commit `8718483dc3a2` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-15T23:39:16.725697+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Directory Inventory & Ownership
 
@@ -18,7 +18,7 @@
 | `app/services/research` | `research` | `active_first_party` | 26 | 0 | 1 | Autonomous Web Research pipeline, search, crawling, source verification, native retrieval, epistemic memory *(First-party research subsystem)* |
 | `tools/codebase_intelligence` | `codebase_intelligence` | `active_first_party` | 25 | 0 | 4 | Persistent Codebase Intelligence System extractors, analyzers, query CLI, incremental updater, and validator *(First-party developer & AI navigation tooling)* |
 | `app/services` | `core_control_server` | `active_first_party` | 24 | 0 | 1 | Core domain services (knowledge, metrics, worker leases, tasks, inference router, hardware probes, upload security) *(First-party business logic)* |
-| `docs` | `audit_and_docs` | `active_first_party` | 21 | 0 | 0 | Engineering documentation, verified-work audit records, 9-stage remediation evidence, 2026-12 code audit, and CIS atlases *(Documentation & audit ledgers)* |
+| `docs` | `audit_and_docs` | `active_first_party` | 24 | 0 | 0 | Engineering documentation, verified-work audit records, 9-stage remediation evidence, 2026-12 code audit, and CIS atlases *(Documentation & audit ledgers)* |
 | `app/routes` | `core_control_server` | `active_first_party` | 20 | 0 | 1 | FastAPI APIRouter modules (19 routers covering UI pages, JSON APIs, and worker protocol) *(First-party HTTP surface)* |
 | `vps_agent` | `vps_agent` | `active_first_party` | 17 | 0 | 1 | Pull-based remote VPS/Laptop worker agent daemon, sandboxed executors, capabilities, and SQLite offline buffer *(First-party worker daemon (`python -m vps_agent`))* |
 | `scripts` | `scripts_ops` | `active_first_party` | 15 | 0 | 1 | Build, database compaction, operational maintenance, and untracked diagnostic scripts *(Mixed tracked maintenance utilities + untracked ad-hoc diagnostic scripts)* |
@@ -41,4 +41,4 @@
 |---|---|---:|
 | `ignored` | `generated_outputs` | 23 |
 | `ignored` | `sensitive_or_local_only` | 1 |
-| `tracked` | `tracked_first_party` | 1111 |
+| `tracked` | `tracked_first_party` | 1114 |

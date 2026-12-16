@@ -1,6 +1,6 @@
 # AGENT NAVIGATION GUIDE
 
-> Indexed Commit `8718483dc3a2` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-15T23:39:16.725697+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!IMPORTANT]
 > **Golden Rule:** CIS indexes tell you *where* code lives, *how* components connect, and *what* has or hasn't been reviewed. **Never claim code is correct or broken from index metadata alone — always read the target `file:start_line-end_line` source and verify behavior.**
