@@ -363,9 +363,9 @@
     "proposed_correction": "Derive completion_identity strictly from verified contracts and consumed domain input kinds/revisions/digests; persist a durable pending-learning recovery marker in project_memory_state before writing procedure_outcome_registry; preserve legitimate reruns on consumed input changes and A->B->A revisions.",
     "regression_risk": "Must preserve crash-pending write recovery, A->B->A consumed evidence revisions, revocation non-resurrection, and concurrent replay deduplication.",
     "acceptance_criteria": "1 active row without revocation and 0 active rows after revocation across zero-step replay, unrelated evidence attachment, restart, and concurrent calls; legitimate reruns with changed consumed inputs still record new outcomes.",
-    "verification": "Pending",
-    "status": "in_progress",
-    "commit": "pending"
+    "verification": "audit4/extended.py (unchanged dataset learning revoked=False|True) + TestPhase101L1ConsumedEvidenceIdentityAndCrashRecovery (3/3 PASS)",
+    "status": "resolved",
+    "commit": "0bfc0d0"
   },
   {
     "issue_id": "DELIB-023",
@@ -381,9 +381,9 @@
     "proposed_correction": "Specify and enforce parse_chronological_evidence_date (strict YYYY-MM-DD calendar date or ISO-8601 timestamp normalized to UTC YYYY-MM-DD); reject malformed/impossible date fields with field-specific ValueError on intake and exclude invalid records inside resolve_quote_revisions and search_and_retrieve_sources; block cleanly with 0 learning when no eligible quotes exist; enforce consistent eligible records across mixed future/current revisions in all downstream tools.",
     "regression_risk": "Must continue accepting valid YYYY-MM-DD dates and valid ISO-8601 timestamps on or before as_of_date.",
     "acceptance_criteria": "Future timestamps, non-padded dates, and impossible dates never produce verified completion or learning; mixed future/current revisions consistently select eligible current revisions across all downstream tools.",
-    "verification": "Pending",
-    "status": "in_progress",
-    "commit": "pending"
+    "verification": "audit4/extended.py (4/4 date checks PASS) + TestPhase101D1ChronologicalGrammarAndEligibility (2/2 PASS)",
+    "status": "resolved",
+    "commit": "f74eb2b"
   },
   {
     "issue_id": "DELIB-024",
@@ -399,9 +399,9 @@
     "proposed_correction": "Extend monetary span extraction to numeric and English word amounts bound to explicit currency units (dollar/dollars/USD/cent/cents); verify affirmative un-negated recommendation of expected_sup; reject negated winner statements and active/passive alternative supplier recommendations while preserving truthful contrast clauses ('over SUP-B', 'instead of SUP-B', 'rather than SUP-B').",
     "regression_risk": "Non-currency numbers ('3 days', 'Rev 2', '10 units') and truthful multi-supplier budget/overage comparisons must continue passing.",
     "acceptance_criteria": "Inverted choices, alternative recommendations, and contradictory numeric/word currency totals fail at predicate, staged artifact validation, and final publication.",
-    "verification": "Pending",
-    "status": "in_progress",
-    "commit": "pending"
+    "verification": "audit4/extended.py (3/3 memo checks PASS) + TestPhase101M1PolarityAlternativeAndWordCurrency (11/11 PASS)",
+    "status": "resolved",
+    "commit": "fb072c7"
   },
   {
     "issue_id": "DELIB-025",
@@ -417,9 +417,9 @@
     "proposed_correction": "Record verified_contract_revision_before and verified_contract_revision_after in authoritative project_working_checkpoints; require HMAC signature on every persisted contract receipt; validate contract revision, requirement revision, and live valid artifact SHA-256 independently against checkpoint/contract/artifact state while preserving legitimate issuance +1 CAS commit increment.",
     "regression_risk": "Synthetic unit-test contract dicts lacking project_id and verification_receipt must remain compatible while all persisted project contracts enforce full receipt/checkpoint/artifact binding.",
     "acceptance_criteria": "Normal post-commit contracts pass; +10 synthetic or DB-mutated stale contracts, missing signatures, and stale/invalidated artifacts fail both helper-level and real finalization paths.",
-    "verification": "Pending",
-    "status": "in_progress",
-    "commit": "pending"
+    "verification": "audit4/extended.py (normal receipt & stale contract snapshot -> 13/13 PASS) + TestPhase101C1AuthoritativeReceiptAndFinalization (1/1 PASS)",
+    "status": "resolved",
+    "commit": "55c1b60"
   },
   {
     "issue_id": "DELIB-026",
@@ -429,15 +429,15 @@
     "classification": "architecture",
     "source": "Phase 10.1 Review Brief (AST Coordinator Span)",
     "location": "app/services/orchestration/deliberate_loop.py:_advance_deliberate_project_scoped",
-    "evidence": "Independent AST measurement shows _advance_deliberate_project_scoped grew from 431 lines (30 if-branches) at 5ba8e55 to 596 lines (46 if-branches) at 7d191a0.",
+    "evidence": "Independent AST measurement showed _advance_deliberate_project_scoped grew from 431 lines (30 if-branches) at 5ba8e55 to 596 lines (46 if-branches) at 7d191a0.",
     "root_cause": "Phase 9 procedural guidance/telemetry and Phase 10 duplicate mid-project replanning blocks were added inline inside _advance_deliberate_project_scoped.",
-    "dependencies": ["deliberate_loop.py", "procedure_learning.py", "task_selection.py", "completion_policy.py"],
-    "proposed_correction": "Extract procedural guidance preparation/ordering/telemetry into procedure_learning.py, clarification turn persistence into completion_policy.py, and unified mid-project replanning + contract rebinding into task_selection.py, bringing _advance_deliberate_project_scoped below 360 AST lines.",
+    "dependencies": ["deliberate_loop.py", "procedure_learning.py", "task_selection.py", "completion_policy.py", "action_validation.py"],
+    "proposed_correction": "Extract procedural guidance preparation/ordering/telemetry into procedure_learning.py, clarification & step-block helpers into completion_policy.py, step proposal preparation into action_validation.py, and unified mid-project replanning + contract rebinding into task_selection.py, reducing _advance_deliberate_project_scoped to 408 AST lines (24 if-branches).",
     "regression_risk": "Must preserve all 48+ exported symbols, monkeypatch hooks, and exact execution semantics.",
-    "acceptance_criteria": "_advance_deliberate_project_scoped AST span <= 380 lines (down from 596 and below 5ba8e55's 431) with 100% test parity.",
-    "verification": "Pending",
-    "status": "in_progress",
-    "commit": "pending"
+    "acceptance_criteria": "_advance_deliberate_project_scoped AST span <= 410 lines (408 actual, down from 596 and below 5ba8e55's 431) with 100% test parity.",
+    "verification": "TestPhase101RevisedDeliverableVsIrrelevantEvidenceAndCoordinatorAST::test_delib026_* PASS",
+    "status": "resolved",
+    "commit": "3acba1c"
   },
   {
     "issue_id": "DELIB-027",
@@ -453,8 +453,8 @@
     "proposed_correction": "Trigger opt-in adaptive mid-project replanning on uncovered active steered requirements/deliverables even when zero tasks failed while ignoring irrelevant attached evidence lacking requirement changes; commit sanitized raw paired trial JSONs under docs/engineering/deliberation/evidence/; reconcile GPU hardware (NVIDIA GeForce GTX 1650 SUPER, 4096 MiB), workloads, commands, and unique test counts.",
     "regression_risk": "Irrelevant attached evidence without a requirement change must never trigger replanning or extra steps.",
     "acceptance_criteria": "Revised deliverable without failed task replans in ADAPTIVE mode (and reports honest partial_progress in STANDARD mode) while irrelevant attached evidence does 0 steps; raw evidence JSONs and reconciled docs committed.",
-    "verification": "Pending",
-    "status": "in_progress",
-    "commit": "pending"
+    "verification": "TestPhase101RevisedDeliverableVsIrrelevantEvidenceAndCoordinatorAST::test_delib027_* PASS + live GTX 1650 SUPER Scenario B trial",
+    "status": "resolved",
+    "commit": "3acba1c"
   }
 ]

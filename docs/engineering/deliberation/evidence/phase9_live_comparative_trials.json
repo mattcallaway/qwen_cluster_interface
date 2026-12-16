@@ -1,0 +1,146 @@
+{
+  "experiment_id": "phase9_live_ollama_cuda_procedural_learning_cohort",
+  "recorded_at_utc": "2026-12-15T22:57:53.406124+00:00",
+  "reviewed_branch": "refactor/deliberation-phase-8-10-2026-12-15",
+  "hardware": {
+    "nvidia_smi": "0, NVIDIA GeForce GTX 1650 SUPER, 4096 MiB, 560.94, 7.5",
+    "ollama_endpoint": "http://127.0.0.1:11434"
+  },
+  "models": [
+    "qwen2.5:1.5b",
+    "qwen2.5:3b"
+  ],
+  "raw_paired_results": {
+    "timestamp": "2026-12-15T22:57:53.406124+00:00",
+    "learning_disabled": {
+      "learning_enabled": false,
+      "seed_summary": null,
+      "trials": [
+        {
+          "task_id": "unfamiliar_subsea_transponders",
+          "final_cycle_phase": "completed",
+          "establishes_protected_acceptance": true,
+          "inference_calls": 1,
+          "models_invoked": [
+            "qwen2.5:1.5b"
+          ],
+          "tool_calls": 2,
+          "recovery_attempts": 0,
+          "prompt_tokens": 320,
+          "gen_tokens": 122,
+          "total_tokens": 442,
+          "duration_s": 6.3093,
+          "applied_hooks": [],
+          "outcome_verified": false
+        },
+        {
+          "task_id": "unfamiliar_grid_transformers",
+          "final_cycle_phase": "blocked",
+          "establishes_protected_acceptance": false,
+          "inference_calls": 2,
+          "models_invoked": [
+            "qwen2.5:1.5b",
+            "qwen2.5:3b"
+          ],
+          "tool_calls": 2,
+          "recovery_attempts": 2,
+          "prompt_tokens": 705,
+          "gen_tokens": 228,
+          "total_tokens": 933,
+          "duration_s": 9.1026,
+          "applied_hooks": [],
+          "outcome_verified": false
+        },
+        {
+          "task_id": "unfamiliar_cleanroom_filters",
+          "final_cycle_phase": "completed",
+          "establishes_protected_acceptance": true,
+          "inference_calls": 1,
+          "models_invoked": [
+            "qwen2.5:1.5b"
+          ],
+          "tool_calls": 2,
+          "recovery_attempts": 0,
+          "prompt_tokens": 274,
+          "gen_tokens": 87,
+          "total_tokens": 361,
+          "duration_s": 5.6834,
+          "applied_hooks": [],
+          "outcome_verified": false
+        }
+      ]
+    },
+    "learning_enabled": {
+      "learning_enabled": true,
+      "seed_summary": {
+        "final_cycle_phase": "completed",
+        "duration_s": 9.7605,
+        "repair_events": 1,
+        "calls": 2
+      },
+      "trials": [
+        {
+          "task_id": "unfamiliar_subsea_transponders",
+          "final_cycle_phase": "completed",
+          "establishes_protected_acceptance": true,
+          "inference_calls": 1,
+          "models_invoked": [
+            "qwen2.5:3b"
+          ],
+          "tool_calls": 2,
+          "recovery_attempts": 0,
+          "prompt_tokens": 351,
+          "gen_tokens": 159,
+          "total_tokens": 510,
+          "duration_s": 3.5903,
+          "applied_hooks": [
+            "model_pre_escalation",
+            "attempt1_failure_avoidance_guard"
+          ],
+          "outcome_verified": true
+        },
+        {
+          "task_id": "unfamiliar_grid_transformers",
+          "final_cycle_phase": "blocked",
+          "establishes_protected_acceptance": false,
+          "inference_calls": 2,
+          "models_invoked": [
+            "qwen2.5:3b",
+            "qwen2.5:3b"
+          ],
+          "tool_calls": 2,
+          "recovery_attempts": 2,
+          "prompt_tokens": 729,
+          "gen_tokens": 285,
+          "total_tokens": 1014,
+          "duration_s": 6.2872,
+          "applied_hooks": [
+            "model_pre_escalation",
+            "attempt1_failure_avoidance_guard"
+          ],
+          "outcome_verified": false
+        },
+        {
+          "task_id": "unfamiliar_cleanroom_filters",
+          "final_cycle_phase": "completed",
+          "establishes_protected_acceptance": true,
+          "inference_calls": 1,
+          "models_invoked": [
+            "qwen2.5:3b"
+          ],
+          "tool_calls": 2,
+          "recovery_attempts": 0,
+          "prompt_tokens": 305,
+          "gen_tokens": 103,
+          "total_tokens": 408,
+          "duration_s": 2.5574,
+          "applied_hooks": [
+            "model_pre_escalation",
+            "attempt1_failure_avoidance_guard"
+          ],
+          "outcome_verified": true
+        }
+      ]
+    }
+  }
+}

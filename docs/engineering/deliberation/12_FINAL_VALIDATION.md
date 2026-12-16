@@ -81,3 +81,41 @@ Validated on isolated branch `refactor/deliberation-phase-8-10-2026-12-15` (bran
 | **Codebase Intelligence System (CIS) Self-Verification** (`tools/codebase_intelligence/tests/test_cis_system.py` + `validate_index`) | `4` | **`4`** | `0` | `0` | `9/9` index invariants green on refreshed commit |
 | **All Remaining Repository Suites** | `1,520` | **`1,508`** | `12` | `0` | `12` environment/optional hardware skips; `0` failures |
 | **TOTAL** | **`1,625`** | **`1,613`** | **`12`** | **`0`** | **`100.0%` (`1,613 / 1,613`) OF EXECUTABLE TESTS GREEN** |
+
+---
+
+## 7. Phase 10.1 Independent PR #4 Review Remediation & Full-Suite Re-Verification (`2026-12-15`)
+
+Following independent review of Draft PR #4 (`7d191a0358f2837601ec41b9286bf27688cfb700`, `Qwen_PR4_Review.zip`), all four remaining defects (`L1.2` / `DELIB-022`, `D1.2` / `DELIB-023`, `M1.2` / `DELIB-024`, `C1.2` / `DELIB-025`), coordinator AST reconciliation (`DELIB-026`: `_advance_deliberate_project_scoped` `596 -> 408` AST lines, `46 -> 24` `if`-branches), and revised-deliverable-without-failed-task vs irrelevant-evidence handling + experimental provenance reconciliation (`DELIB-027`) were implemented and verified on isolated branch `refactor/deliberation-phase-8-10-2026-12-15` without pushing, merging, deploying, or restarting the live `QwenCollective` service (`main @ 5ba8e55`).
+
+### 7.1 Verified Workstation Hardware Configuration
+Queried directly via `nvidia-smi --query-gpu=index,name,memory.total,driver_version,compute_cap --format=csv,noheader` and `Win32_VideoController`:
+- **Physical GPU**: **`NVIDIA GeForce GTX 1650 SUPER` (`4096 MiB` VRAM, Driver `560.94` / `32.0.15.6094`, CUDA Compute Capability `7.5`)**.
+  - *(Provenance note: Earlier PR #4 summary prose mistakenly mentioned `RTX A1000 Laptop GPU` in one narrative paragraph; no `RTX A1000` hardware exists on this workstation. All local CUDA Ollama and `llama-server` runs executed on the `NVIDIA GeForce GTX 1650 SUPER` 4,096 MiB GPU above.)*
+
+### 7.2 Unmodified Independent Diagnostic Suites (`audit4/probe.py` & `audit4/extended.py`)
+Executed from the worktree root with `c:\Users\Matt C\.gemini\antigravity-ide\scratch\qwen-collective\.venv\Scripts\python.exe -B <abs_path>`:
+
+| Independent Script | Baseline at `7d191a0` | Post-Remediation (`HEAD`) | Exact Outcome |
+|---|---:|---:|---|
+| `audit4/probe.py` | `16 / 16` (`exit 0`, exact match with `out4.json`) | **`16 / 16` (`exit 0`)** | Zero regressions across all 16 original Phase 8–10 controls and defect checks. |
+| `audit4/extended.py` | `4 / 13` (`exit 1`, exact match with `extended-results.json`) | **`13 / 13` (`exit 0`)** | All 9 failing checks resolved (`770 dollars` contradiction, `Do not choose SUP-A... Go with SUP-B instead`, `2027-01-01T00:00:00Z`, `2026-02-31`, `2027-1-1`, two `stale contract snapshot` +10 revision checks, and `unchanged dataset learning revoked=False|True` with attached unrelated quotes). |
+
+### 7.3 Complete Native Pytest Results by Test Layer (`1,645` Unique Items — `1,633` Passed, `12` Skipped, `0` Failed)
+
+Exact commands executed from `c:\Users\Matt C\.gemini\antigravity-ide\scratch\qwen-collective-deliberation`:
+1. `python -m pytest -q tests/test_migrations.py tests/test_migration_compatibility.py` -> `11 passed` (`0` failed)
+2. `python -m pytest -q --ignore=tests/test_increment23_qc_gpu_worker.py` (with LF-verified `canonical_manifest.json` + `python -m pytest -q tests/test_matrix_consistency.py`) -> `1,624 passed, 12 skipped, 0 failed`
+3. Release idle Ollama keep-alive VRAM (`keep_alive: 0` on 4,096 MiB GTX 1650 SUPER), then `python -m pytest -q tests/test_increment23_qc_gpu_worker.py` -> `5 passed, 0 failed`
+4. `python -m tools.codebase_intelligence.validate_index` (`9/9` checks passed) + `python -m pytest -q tools/codebase_intelligence/tests/test_cis_system.py` -> `4 passed, 0 failed`
+
+| Test Layer | Unique Collected | Passed | Skipped | Failed | Notes |
+|---|---:|---:|---:|---:|---|
+| **Phase 8–10.1 Regression Suite** (`tests/test_phase8_10_post_refactor_regressions.py`) | `47` | **`47`** | `0` | `0` | `28` Phase 8–10 tests + `19` new Phase 10.1 tests (`L1.2`, `D1.2`, `M1.2`, `C1.2`, `DELIB-026`, `DELIB-027`) |
+| **Phase 0–7 Deliberation Characterization, Research & Adaptive Transfer Suites** (`test_deliberate_loop_characterization.py` `8`, `test_research_evidence_acceptance.py` `27`, `test_adaptive_deliberation_transfer.py` `6`) | `41` | **`41`** | `0` | `0` | 100% backward parity preserved |
+| **SQLite Schema Migrations `1..29` & Disposable Upgrade/Rollback Compatibility** (`test_migrations.py`, `test_migration_compatibility.py`) | `11` | **`11`** | `0` | `0` | Disposable-DB round-trips preserving active & revoked procedures |
+| **Live Subprocess Controller, Linux SSH Root-Image Sandbox (`qwen-laptop`), & GTX 1650 SUPER `llama-server` Suites** (`test_increment18_live_native_project_e2e.py` `1`, `test_increment19_*` & `test_audit_r4_*` `14`, `test_increment23_qc_gpu_worker.py` `5`) | `20` | **`20`** | `0` | `0` | `test_increment23` run immediately after unloading idle Ollama keep-alive VRAM on 4 GB GTX 1650 SUPER |
+| **All Remaining Native `tests/` Modules** (unit, API routes, auth/CSRF, worker leases, security, matrix consistency, studio, observatory, research) | `1,522` | **`1,510`** | `12` | `0` | `12` environment/multi-node hardware skips (`8` `test_increment24_two_node_tensor_parallel.py`, `2` `test_increment25_pipeline_parallel.py`, `1` `test_increment22_browser_e2e.py`, `1` Linux-only `test_vps_agent.py`) |
+| **Unique `tests/` Subtotal** | **`1,641`** | **`1,629`** | **`12`** | **`0`** | **`100.0%` (`1,629 / 1,629`) of executable `tests/` green** |
+| **Codebase Intelligence System (CIS) Suite** (`tools/codebase_intelligence/tests/test_cis_system.py`) | `4` | **`4`** | `0` | `0` | Plus `validate_index` `9/9` checks green |
+| **GRAND TOTAL (Unique Pytest Items)** | **`1,645`** | **`1,633`** | **`12`** | **`0`** | **`100.0%` (`1,633 / 1,633`) executable pass rate** |

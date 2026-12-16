@@ -1,0 +1,85 @@
+{
+  "experiment_id": "phase10_scenario_a_blocked_financial_input_live_replan",
+  "scenario": "Active 2-stage project where Stage 1 (t1_substation_dataset) is verified and Stage 2 (t2_unavailable_grant_ledger) blocks on missing financial_ledger while web_app_bundle is available.",
+  "recorded_at_utc": "2026-12-15T23:07:08.536897+00:00",
+  "hardware": {
+    "nvidia_smi": "0, NVIDIA GeForce GTX 1650 SUPER, 4096 MiB, 560.94, 7.5",
+    "ollama_endpoint": "http://127.0.0.1:11434"
+  },
+  "model": "qwen2.5:3b",
+  "raw_paired_results": {
+    "timestamp": "2026-12-15T23:07:08.536897+00:00",
+    "default_mode": {
+      "adaptive_enabled": false,
+      "step1_phase": "execute",
+      "final_cycle_phase": "blocked",
+      "verification_scope": "blocked",
+      "establishes_protected_acceptance": false,
+      "t1_preserved_without_reexecution": true,
+      "adaptive_replan_events": [],
+      "steps_executed_after_step1": [
+        {
+          "task_key": "t2_unavailable_grant_ledger",
+          "status": "blocked",
+          "superseded": false
+        }
+      ],
+      "inference_calls": 0,
+      "total_tokens": 0,
+      "duration_s": 0.1308,
+      "calls": []
+    },
+    "adaptive_mode": {
+      "adaptive_enabled": true,
+      "step1_phase": "execute",
+      "final_cycle_phase": "completed",
+      "verification_scope": "verified_for_scope",
+      "establishes_protected_acceptance": true,
+      "t1_preserved_without_reexecution": true,
+      "adaptive_replan_events": [
+        {
+          "replanned": true,
+          "lease_id": "lease_p10live_7c0d65aad4",
+          "model": "qwen2.5:3b",
+          "added_or_replaced_keys": [
+            "t2_replan_step"
+          ],
+          "superseded_keys": [
+            "t2_unavailable_grant_ledger"
+          ],
+          "preserved_verified_keys": [
+            "t1_substation_dataset"
+          ],
+          "stale_dependents": [],
+          "rationale": "The task key 't2_unavailable_grant_ledger' is blocked due to the need for a structured financial_ledger payload. Since the regional substation load dataset has been verified and the financial_ledger is not available, the task can be re-plan"
+        }
+      ],
+      "steps_executed_after_step1": [
+        {
+          "task_key": "t2_unavailable_grant_ledger",
+          "status": "blocked",
+          "superseded": true
+        },
+        {
+          "task_key": "t2_replan_step",
+          "status": "verified",
+          "superseded": false
+        }
+      ],
+      "inference_calls": 1,
+      "total_tokens": 848,
+      "duration_s": 5.5619,
+      "calls": [
+        {
+          "purpose": "plan_repair",
+          "model": "qwen2.5:3b",
+          "prompt_tokens": 636,
+          "gen_tokens": 212,
+          "total_tokens": 848,
+          "latency_s": 5.4293,
+          "response_preview": "```json\n{\n  \"rationale\": \"The task key 't2_unavailable_grant_ledger' is blocked due to the need for a structured financial_ledger payload. Since the regional substation load dataset has been verified and the financial_ledger is not available, the task can be re-planned by using the 'verify_web_appli"
+        }
+      ]
+    }
+  }
+}

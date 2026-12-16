@@ -1,0 +1,97 @@
+{
+  "experiment_id": "phase10_scenario_b_revised_deliverable_without_failed_task_vs_irrelevant_evidence",
+  "recorded_at_utc": "2026-12-16T00:26:41.221231+00:00",
+  "hardware": {
+    "nvidia_smi": "0, NVIDIA GeForce GTX 1650 SUPER, 4096 MiB, 560.94, 7.5",
+    "ollama_endpoint": "http://127.0.0.1:11434"
+  },
+  "model": "qwen2.5:3b",
+  "arms": {
+    "irrelevant_attached_evidence_adaptive_on": {
+      "arm": "irrelevant_attached_evidence_adaptive_on",
+      "steered_new_deliverable": false,
+      "enable_adaptive_planning": true,
+      "turn1_phase": "completed",
+      "turn2_final_cycle_phase": "completed",
+      "turn2_verification_scope": "verified_for_scope",
+      "turn2_establishes_protected_acceptance": true,
+      "stage1_preserved_without_reexecution": true,
+      "turn2_steps_executed": [],
+      "adaptive_replan_events": [],
+      "uncovered_requirements_count": 0,
+      "total_verified_contracts": 1,
+      "inference_calls": 0,
+      "total_tokens": 0,
+      "duration_s": 0.0198,
+      "calls": []
+    },
+    "revised_deliverable_no_failed_task_standard": {
+      "arm": "revised_deliverable_no_failed_task_standard",
+      "steered_new_deliverable": true,
+      "enable_adaptive_planning": false,
+      "turn1_phase": "completed",
+      "turn2_final_cycle_phase": "execute",
+      "turn2_verification_scope": "partial_progress",
+      "turn2_establishes_protected_acceptance": false,
+      "stage1_preserved_without_reexecution": true,
+      "turn2_steps_executed": [],
+      "adaptive_replan_events": [],
+      "uncovered_requirements_count": 1,
+      "total_verified_contracts": 1,
+      "inference_calls": 0,
+      "total_tokens": 0,
+      "duration_s": 0.0142,
+      "calls": []
+    },
+    "revised_deliverable_no_failed_task_adaptive": {
+      "arm": "revised_deliverable_no_failed_task_adaptive",
+      "steered_new_deliverable": true,
+      "enable_adaptive_planning": true,
+      "turn1_phase": "completed",
+      "turn2_final_cycle_phase": "completed",
+      "turn2_verification_scope": "verified_for_scope",
+      "turn2_establishes_protected_acceptance": true,
+      "stage1_preserved_without_reexecution": true,
+      "turn2_steps_executed": [
+        {
+          "task_key": "t2_replan_step",
+          "status": "verified",
+          "selected_tool": "verify_web_application_behavior"
+        }
+      ],
+      "adaptive_replan_events": [
+        {
+          "replanned": true,
+          "trigger": "uncovered_revised_requirements",
+          "lease_id": "lease_p10b_e60eb05f1b",
+          "model": "qwen2.5:3b",
+          "added_or_replaced_keys": [
+            "t2_replan_step"
+          ],
+          "superseded_keys": [],
+          "preserved_verified_keys": [
+            "t1_retrieve_and_synthesize_sources"
+          ],
+          "stale_dependents": [],
+          "rationale": "The project encountered newly steered uncovered requirements related to verifying the interactive cache-inspector web application bundle DOM elements (cache-inspector and purge-btn). Since there are no blocked contracts requiring replan, th"
+        }
+      ],
+      "uncovered_requirements_count": 0,
+      "total_verified_contracts": 2,
+      "inference_calls": 1,
+      "total_tokens": 1089,
+      "duration_s": 23.0633,
+      "calls": [
+        {
+          "purpose": "plan_repair",
+          "model": "qwen2.5:3b",
+          "prompt_tokens": 884,
+          "gen_tokens": 205,
+          "total_tokens": 1089,
+          "latency_s": 23.0016,
+          "response_preview": "```json\n{\n  \"rationale\": \"The project encountered newly steered uncovered requirements related to verifying the interactive cache-inspector web application bundle DOM elements (cache-inspector and purge-btn). Since there are no blocked contracts requiring replan, the `supersede_blocked_task_keys` are set to an empty ar"
+        }
+      ]
+    }
+  }
+}

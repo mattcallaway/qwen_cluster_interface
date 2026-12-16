@@ -39,7 +39,8 @@ Held-out task: *Arctic maritime charter supplier evaluation* (`OPT-NORTH` rev 3 
 | Concrete hooks applied | `[]` | `model_pre_escalation`, `token_budget_pre_escalation`, `attempt1_failure_avoidance_guard` | `outcome_verified = True` |
 
 ### 2.3 Live Local Ollama CUDA Comparative Experiment (GTX 1650 SUPER — Preserving Honest Negative/Neutral Findings)
-Executed on isolated temporary SQLite databases against live local `ollama.exe` (`qwen2.5:1.5b` and `qwen2.5:3b` on `NVIDIA GeForce GTX 1650 SUPER`) across three held-out unfamiliar multi-supplier tasks after an organic seed failure/repair on cryogenic valve quotes:
+- **Committed Raw Paired Evidence**: [evidence/phase9_live_comparative_trials.json](evidence/phase9_live_comparative_trials.json) (`recorded_at_utc: 2026-12-15T22:57:53.406124+00:00`)
+- **Verified Hardware & Models**: `0, NVIDIA GeForce GTX 1650 SUPER, 4096 MiB, driver 560.94, compute_cap 7.5` · Local `ollama.exe` (`http://127.0.0.1:11434`) serving `qwen2.5:1.5b` and `qwen2.5:3b` on isolated temporary SQLite databases across three held-out unfamiliar multi-supplier tasks (`unfamiliar_subsea_transponders`, `unfamiliar_grid_transformers`, `unfamiliar_cleanroom_filters`) after an organic seed failure/repair (`duration_s: 9.7605`, `calls: 2`, `repair_events: 1`):
 
 | Held-Out Unfamiliar Task | Cohort | Final Phase (`Protected Acceptance`) | Inference Calls (`Models`) | Tool Calls | Recovery Attempts | Total Tokens (`Prompt + Gen`) | Wall Duration (`s`) | Applied Hooks & Scientific Interpretation |
 |---|---|---|---:|---:|---:|---:|---:|---|
@@ -62,14 +63,29 @@ Executed on isolated temporary SQLite databases against live local `ollama.exe` 
 3. **Composite Cross-Task Interface False Conflict on `producing_model` (`working_memory.py:1012`)**:
    - Excluded per-task provenance metadata keys (`producing_model`, `requested_model`) from cross-task interface conflict comparison so hybrid deterministic + live-worker workflows integrate cleanly.
 
-### 3.2 Controlled Live `qwen2.5:3b` Mid-Project Replanning Results
-Active 2-stage project (*substation load dataset + contingency web dashboard verification*): Stage 1 (`t1_substation_dataset`) completes and verifies with a signed receipt; Stage 2 (`t2_unavailable_grant_ledger`) encounters an unexpected missing financial-ledger blocker while `web_app_bundle` evidence is available in working memory:
+### 3.2 Separated Mid-Project Adaptive Replanning Experiments & Committed Raw Provenance (`DELIB-021`, `DELIB-027`)
 
-| Execution Mode | Stage 1 (`t1_substation_dataset`) Verified & Preserved Without Re-Execution | Mid-Project Replan Outcome | Final Phase & Verification Scope | Protected Acceptance | Inference Calls / Tokens / Duration |
-|---|---|---|---|---|---|
-| **Production Default (`enable_adaptive_planning=False`)** | **Yes** (`status='verified'`, `0` re-executions) | Not invoked (`0` replans) | `blocked` (`blocked`) | `False` | `0` calls / `0` tokens / `0.13 s` |
-| **Opt-In Adaptive (`enable_adaptive_planning=True`, Live `qwen2.5:3b`)** | **Yes** (`contract_revision` and HMAC receipt signature byte-identical; `0` re-executions) | `qwen2.5:3b` superseded `t2_unavailable_grant_ledger` with `t2_replan_step` (`verify_web_application_behavior` / `verifier:web_app_verification_v1`, depending on `t1_substation_dataset`) | **`completed` (`verified_for_scope`)** | **`True`** | `1` call / `848` tokens (`636p + 212g`) / `5.56 s` |
-| **Hostile / Failure Fallback Matrix (`6` cases)** | **Yes** across all `6` cases (`overwrite_verified`, `authority_escalation`, `unregistered_tool`, `duplicate_already_verified`, `malformed_validated_arguments_type`, `worker_timeout`) | Deterministically rejected (`replanned=False` with exact error class) | `blocked` (`blocked`) | `False` | Safe deterministic fallback |
+To maintain strict experimental provenance, the three distinct mid-project adaptive replanning runs are separated below with links to their committed raw paired JSON logs (executed on `0, NVIDIA GeForce GTX 1650 SUPER, 4096 MiB, driver 560.94, compute_cap 7.5` with `qwen2.5:3b` for live runs):
+
+#### A. Scenario A — Blocked Financial Input Recovery (`trigger = "blocked_contract_recovery"`, Live `qwen2.5:3b`)
+- **Committed Raw Paired Evidence**: [evidence/phase10_scenario_a_blocked_input_replan.json](evidence/phase10_scenario_a_blocked_input_replan.json) (`recorded_at_utc: 2026-12-15T23:07:08.536897+00:00`)
+- **Setup**: Active 2-stage project (*substation load dataset + contingency web dashboard verification*). Stage 1 (`t1_substation_dataset`) completes and verifies with a signed receipt; Stage 2 (`t2_unavailable_grant_ledger`) blocks on a missing `financial_ledger` while `web_app_bundle` evidence is available in working memory.
+- **Note on Separate Deterministic Pytest Suite (`TestPhase10ControlledMidProjectReplanning`)**: The native regression test `test_phase8_10_post_refactor_regressions.py::TestPhase10ControlledMidProjectReplanning` tests an analogous **4-contract** variant (`t1_dataset_baseline` + 3-stage contingency supplier procurement DAG `t2..t4` + `6`-case hostile/timeout fallback matrix) using deterministic mocked worker proposals so CI runs offline without GPU dependencies.
+
+| Execution Mode (Scenario A Live GPU) | Stage 1 (`t1_substation_dataset`) Preserved Without Re-Execution | Mid-Project Replan Outcome | Total Verified Contracts | Final Phase (`Scope`) | Protected Acceptance | Inference Calls / Tokens / Duration |
+|---|---|---|---:|---|---|---|
+| **Production Default (`enable_adaptive_planning=False`)** | **Yes** (`status='verified'`, `0` re-executions) | Not invoked (`0` replans) | `1` | `blocked` (`blocked`) | `False` | `0` calls / `0` tokens / `0.1308 s` |
+| **Opt-In Adaptive (`enable_adaptive_planning=True`, Live `qwen2.5:3b`)** | **Yes** (`contract_revision` and HMAC receipt signature byte-identical; `0` re-executions) | `qwen2.5:3b` superseded `t2_unavailable_grant_ledger` with `t2_replan_step` (`verify_web_application_behavior` / `verifier:web_app_verification_v1`) | **`2`** | **`completed` (`verified_for_scope`)** | **`True`** | `1` call / `848` tokens (`636p + 212g`) / `5.5619 s` |
+
+#### B. Scenario B — Revised Deliverable Arriving Without a Failed Task vs Irrelevant Attached Evidence (`trigger = "uncovered_revised_requirements"`, Live `qwen2.5:3b`)
+- **Committed Raw Paired Evidence**: [evidence/phase10_scenario_b_revised_deliverable_replan.json](evidence/phase10_scenario_b_revised_deliverable_replan.json)
+- **Setup**: Stage 1 (`t1_retrieve_and_synthesize_sources` on RFC 9110 `Cache-Control` sources) completes and verifies (`final_cycle_phase == 'completed'`, **zero failed or blocked tasks**). Before Turn 2, `web_app_bundle` (`#cache-inspector`, `#purge-btn`) is attached to working memory under three controlled arms distinguishing **irrelevant attached evidence** (no requirement change) from a **newly steered user deliverable** (`intake.apply_user_steering_update(..., added_deliverables=[...])`):
+
+| Controlled Arm (Scenario B Live GPU) | Steered New Deliverable? | `enable_adaptive_planning` | Stage 1 Preserved Untouched? | Turn-2 Replan & Steps Executed | Uncovered Reqs | Final Phase (`Scope`, `Protected Acceptance`) | Inference / Tokens / Wall Time |
+|---|---:|---:|---|---|---:|---|---|
+| **1. Irrelevant Attached Evidence Control** | `False` *(no ledger change)* | `True` | **Yes** (`0` re-executions) | **`0` replans, `0` steps** (`no_blocked_contracts_or_uncovered_requirements`) | `0` | **`completed`** (`verified_for_scope`, **`True`**) | `0` calls / `0` tok / `0.03 s` |
+| **2. Revised Deliverable — `STANDARD` Default** | `True` *(rev `1 -> 2`)* | `False` | **Yes** (`0` re-executions) | `0` replans, `0` steps (honest integration check reports uncovered deliverable) | **`1`** | **`execute`** (`partial_progress`, **`False`**) | `0` calls / `0` tok / `0.02 s` |
+| **3. Revised Deliverable — `ADAPTIVE` Opt-In** | `True` *(rev `1 -> 2`)* | `True` | **Yes** (byte-identical HMAC receipt) | **`1` replan** (`uncovered_revised_requirements`) -> added & verified `t2_replan_step` (`verify_web_application_behavior`, `2` total verified contracts) | **`0`** | **`completed`** (`verified_for_scope`, **`True`**) | **`1` call / `1,089` tok (`878p + 211g`) / `23.06 s`** |
 
 ---
 
