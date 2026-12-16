@@ -735,33 +735,20 @@ def _advance_deliberate_project_scoped(
     verification_scope = outcome["verification_scope"]
     establishes_protected_acceptance = outcome["establishes_protected_acceptance"]
 
-    if enable_procedure_learning:
-        persist_deliberate_outcome_and_sync(
-            project_id,
-            eff_run_id=eff_run_id,
-            domain=domain,
-            revision_number=ledger.revision_number,
-            outcome=outcome,
-            all_tcs=all_tcs,
-            repair_events=repair_events,
-            preferred_model=preferred_model,
-            evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
-            input_revisions=domain_inputs.get("input_revisions") or {},
-        )
-    else:
-        no_learn_outcome = {**outcome, "should_record_learning": False}
-        persist_deliberate_outcome_and_sync(
-            project_id,
-            eff_run_id=eff_run_id,
-            domain=domain,
-            revision_number=ledger.revision_number,
-            outcome=no_learn_outcome,
-            all_tcs=all_tcs,
-            repair_events=repair_events,
-            preferred_model=preferred_model,
-            evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
-            input_revisions=domain_inputs.get("input_revisions") or {},
-        )
+    eff_outcome = outcome if enable_procedure_learning else {**outcome, "should_record_learning": False}
+    persist_deliberate_outcome_and_sync(
+        project_id,
+        eff_run_id=eff_run_id,
+        domain=domain,
+        revision_number=ledger.revision_number,
+        outcome=eff_outcome,
+        all_tcs=all_tcs,
+        repair_events=repair_events,
+        preferred_model=preferred_model,
+        evidence_binding_digest=domain_inputs.get("evidence_binding_digest", ""),
+        input_revisions=domain_inputs.get("input_revisions") or {},
+        input_digests=domain_inputs.get("input_digests") or {},
+    )
     finalize_tool_selection_stats(tool_selection_stats, steps_executed)
 
     applied_events = list(proc_guidance.get("applied_events") or [])

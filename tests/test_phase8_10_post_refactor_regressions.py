@@ -1504,4 +1504,119 @@ class TestPhase10ControlledMidProjectReplanning:
             assert wm.get_task_contract(p_bad, "t1_dataset_baseline")["status"] == "verified"
 
 
+# ---------------------------------------------------------------------------
+# Phase 10.1 Independent PR #4 Review Regressions (DELIB-022 .. DELIB-027)
+# ---------------------------------------------------------------------------
+
+
+class TestPhase101L1ConsumedEvidenceIdentityAndCrashRecovery:
+    """DELIB-022 (`L1.2`): Learning identity derives strictly from verified work and consumed inputs."""
+
+    @pytest.mark.parametrize("revoke_initial", [False, True])
+    def test_l1_2_unrelated_attached_evidence_never_duplicates_or_resurrects_learning(
+        self, isolated_db: Path, revoke_initial: bool
+    ) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        pid, _ = _new_project("Analyze structured dataset")
+        dl.record_project_domain_inputs(pid, dataset_rows=[{"x": 1}, {"x": 2}], value_field="x")
+        first = dl.advance_deliberate_project(pid, use_live_worker=False)
+        assert first["final_cycle_phase"] == "completed"
+
+        def _active_rows() -> List[Dict[str, Any]]:
+            return [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid]
+
+        assert len(_active_rows()) == 1
+        init_proc_id = _active_rows()[0]["id"]
+        if revoke_initial:
+            assert dl.revoke_procedure_outcome(init_proc_id, "retired") is True
+        expected_count = 0 if revoke_initial else 1
+        assert len(_active_rows()) == expected_count
+
+        unrelated_quotes = [
+            {"supplier_id": "SUP-A", "revision": 1, "unit_price": 55, "lead_time_days": 3, "effective_date": "2026-01-01"}
+        ]
+        # Attach unrelated supplier quotes and explicit as_of_date -> 0 steps executed, count unchanged!
+        replay_q = dl.advance_deliberate_project(pid, use_live_worker=False, quotes_data=unrelated_quotes)
+        assert len(replay_q["steps_executed"]) == 0
+        assert len(_active_rows()) == expected_count
+
+        replay_dt = dl.advance_deliberate_project(pid, use_live_worker=False, as_of_date="2026-12-01")
+        assert len(replay_dt["steps_executed"]) == 0
+        assert len(_active_rows()) == expected_count
+
+        # Simulated cache eviction / restart + concurrent replay with unrelated quotes
+        wm.GLOBAL_WORKING_SET_CACHE.evict_project(pid, include_pinned=True)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [
+                pool.submit(
+                    dl.advance_deliberate_project,
+                    pid,
+                    use_live_worker=False,
+                    quotes_data=unrelated_quotes,
+                )
+                for _ in range(4)
+            ]
+            for f in futs:
+                res = f.result()
+                assert len(res["steps_executed"]) == 0
+        assert len(_active_rows()) == expected_count
+
+    def test_l1_2_consumed_input_aba_and_crash_pending_learning_recovery(
+        self, isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.services.orchestration import context_manager, procedure_learning as pl
+
+        # 1. Crash after verified contracts & pending_record memory state, before record_procedure_outcome commits
+        pid_crash, _ = _new_project("Analyze structured dataset")
+        rows_a = [{"x": 10}, {"x": 20}]
+        rows_b = [{"x": 10}, {"x": 95}]
+        dl.record_project_domain_inputs(pid_crash, dataset_rows=rows_a, value_field="x")
+
+        orig_record = pl.record_procedure_outcome
+        crash_once = {"armed": True}
+
+        def _crashing_record(**kw: Any) -> Dict[str, Any]:
+            if crash_once["armed"] and kw.get("outcome_status") == "verified_success":
+                crash_once["armed"] = False
+                raise RuntimeError("Simulated crash before procedure_outcome_registry commit")
+            return orig_record(**kw)
+
+        monkeypatch.setattr(pl, "record_procedure_outcome", _crashing_record)
+        with pytest.raises(RuntimeError, match="Simulated crash"):
+            dl.advance_deliberate_project(pid_crash, use_live_worker=False)
+
+        mem_after_crash = context_manager.get_project_memory_state(pid_crash)
+        learn_ev = (mem_after_crash.get("next_action") or {}).get("learning_event") or {}
+        assert learn_ev.get("state") == "pending_record"
+        assert str(learn_ev.get("completion_identity") or "").startswith("cid:")
+        assert [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_crash] == []
+
+        # Replay after restart recovers the exact 1 pending learning row
+        recovered = dl.advance_deliberate_project(pid_crash, use_live_worker=False)
+        assert recovered["final_cycle_phase"] == "completed"
+        assert len(recovered["steps_executed"]) == 0
+        active_after_rec = [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_crash]
+        assert len(active_after_rec) == 1
+        mem_recovered = context_manager.get_project_memory_state(pid_crash)
+        assert ((mem_recovered.get("next_action") or {}).get("learning_event") or {}).get("state") == "recorded"
+
+        # 2. Consumed input A -> B -> A after revoking A's initial completion records legitimate B and returned-A runs
+        dl.revoke_procedure_outcome(active_after_rec[0]["id"], "retire_rev1_only")
+        assert [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_crash] == []
+
+        dl.record_project_domain_inputs(pid_crash, dataset_rows=rows_b, value_field="x")
+        out_b = dl.advance_deliberate_project(pid_crash, use_live_worker=False)
+        assert len(out_b["steps_executed"]) == 1
+        active_b = [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_crash]
+        assert len(active_b) == 1
+
+        dl.record_project_domain_inputs(pid_crash, dataset_rows=rows_a, value_field="x")
+        out_a2 = dl.advance_deliberate_project(pid_crash, use_live_worker=False)
+        assert len(out_a2["steps_executed"]) == 1
+        active_a2 = [r for r in dl.query_verified_procedures("structured_data_analysis") if r["project_id"] == pid_crash]
+        assert len(active_a2) == 2
+
+
+
 

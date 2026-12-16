@@ -37,45 +37,77 @@ def compute_completion_identity(
     requirement_revision: int,
     evidence_binding_digest: str = "",
     input_revisions: Optional[Dict[str, Any]] = None,
+    input_digests: Optional[Dict[str, str]] = None,
     verified_contracts: Optional[Iterable[Dict[str, Any]]] = None,
 ) -> str:
-    """Compute a deterministic logical completion identity (`cid:<sha256>`) for a verified project completion.
+    """Compute a deterministic logical completion identity (`cid:<sha256>`) from verified work and consumed evidence.
 
-    Binds:
+    Binds (`DELIB-016` / `DELIB-022` / `L1.2`):
       - `project_id`, `evidence_run_id`, `task_category`, `procedure_key`
-      - `requirement_revision`, `evidence_binding_digest`
-      - monotonic `input_revisions` (distinguishes `A -> B -> A` content return from a zero-step replay of `A`)
-      - verified contract revision, checkpoint reference, output artifact, and receipt signature tuples.
+      - verified contract execution tuples (`task_key`, `selected_tool`, `verifier_id`, `contract_revision`,
+        `bound_requirement_revision`, `last_checkpoint_ref`, `last_artifact_id`, `receipt_signature`)
+      - ONLY the `input_revisions` and `input_digests` for domain-input kinds actually consumed by
+        `verified_contracts` (so attaching unrelated/unconsumed project evidence never alters the completion
+        identity of already-verified work, while modifying consumed inputs or `A -> B -> A` re-executions
+        produces a distinct identity).
     """
     if not project_id:
         return ""
+    from app.services.orchestration.evidence_context import resolve_consumed_input_kinds_for_contracts
+
+    vc_list = list(verified_contracts or [])
+    consumed_kinds = resolve_consumed_input_kinds_for_contracts(vc_list) if vc_list else None
+
     norm_input_revs = {
         str(k): int(v)
         for k, v in sorted((input_revisions or {}).items(), key=lambda kv: str(kv[0]))
-        if v is not None
+        if v is not None and (consumed_kinds is None or str(k) in consumed_kinds)
     }
+    if vc_list:
+        consumed_digests = {
+            str(k): str(v)
+            for k, v in sorted((input_digests or {}).items(), key=lambda kv: str(kv[0]))
+            if v and (consumed_kinds is not None and str(k) in consumed_kinds)
+        }
+        scoped_evidence_digest = (
+            hashlib.sha256(
+                json.dumps(consumed_digests, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+            ).hexdigest()
+            if consumed_digests
+            else ""
+        )
+        eff_req_rev = max(
+            (int(tc.get("bound_requirement_revision") or requirement_revision) for tc in vc_list),
+            default=int(requirement_revision),
+        )
+    else:
+        scoped_evidence_digest = str(evidence_binding_digest or "")
+        eff_req_rev = int(requirement_revision)
+
     contract_tuples: List[Dict[str, Any]] = []
-    for tc in sorted(list(verified_contracts or []), key=lambda item: str(item.get("task_key") or "")):
+    for tc in sorted(vc_list, key=lambda item: str(item.get("task_key") or "")):
         rec = tc.get("verification_receipt") if isinstance(tc.get("verification_receipt"), dict) else {}
         ckpts = list(tc.get("checkpoint_refs") or [])
         arts = list(tc.get("output_artifact_ids") or [])
         contract_tuples.append({
             "task_key": str(tc.get("task_key") or ""),
+            "selected_tool": str(tc.get("selected_tool") or ""),
+            "verifier_id": str(tc.get("verifier_id") or ""),
             "contract_revision": int(tc.get("contract_revision") or 1),
-            "bound_requirement_revision": int(tc.get("bound_requirement_revision") or requirement_revision),
+            "bound_requirement_revision": int(tc.get("bound_requirement_revision") or eff_req_rev),
             "last_checkpoint_ref": str(ckpts[-1]) if ckpts else "",
             "last_artifact_id": str(arts[-1]) if arts else "",
             "receipt_signature": str(rec.get("signature") or ""),
         })
     payload = {
-        "schema": "qc.procedure_completion_identity.v1",
+        "schema": "qc.procedure_completion_identity.v2",
         "project_id": str(project_id),
         "evidence_run_id": str(evidence_run_id or ""),
         "task_category": str(task_category),
         "procedure_key": str(procedure_key),
-        "requirement_revision": int(requirement_revision),
-        "evidence_binding_digest": str(evidence_binding_digest or ""),
-        "input_revisions": norm_input_revs,
+        "requirement_revision": eff_req_rev,
+        "consumed_evidence_digest": scoped_evidence_digest,
+        "consumed_input_revisions": norm_input_revs,
         "verified_contracts": contract_tuples,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)

@@ -60,6 +60,36 @@ INPUT_KIND_TO_TOOLS: Dict[str, Set[str]] = {
     },
 }
 
+VERIFIER_TO_INPUT_KINDS: Dict[str, Set[str]] = {
+    "verifier:quote_reconciliation_v1": {"raw_quotes", "effective_as_of_date"},
+    "verifier:option_constraint_comparison_v1": {"raw_quotes", "effective_as_of_date"},
+    "verifier:grounded_recommendation_memo_v1": {"raw_quotes", "effective_as_of_date"},
+    "verifier:repo_inspection_and_reproduction_v1": {"workspace_config"},
+    "verifier:protected_repo_bugfix_v1": {"workspace_config"},
+    "verifier:repo_change_summary_v1": {"workspace_config"},
+    "verifier:financial_reconciliation_v1": {"financial_ledger"},
+    "verifier:structured_data_analysis_v1": {"dataset_rows"},
+    "verifier:research_synthesis_v1": {"research_queries", "effective_as_of_date"},
+    "verifier:web_app_verification_v1": {"web_app_bundle"},
+}
+
+
+def resolve_consumed_input_kinds_for_contracts(contracts: Any) -> Set[str]:
+    """Return the exact subset of domain-input kinds actually consumed by `contracts` (DELIB-022 / L1.2)."""
+    consumed: Set[str] = set()
+    for tc in list(contracts or []):
+        if not isinstance(tc, dict):
+            continue
+        tool_id = str(tc.get("selected_tool") or "").strip()
+        ver_id = str(tc.get("verifier_id") or "").strip()
+        if tool_id:
+            for kind, tools in INPUT_KIND_TO_TOOLS.items():
+                if tool_id in tools:
+                    consumed.add(kind)
+        if ver_id and ver_id in VERIFIER_TO_INPUT_KINDS:
+            consumed.update(VERIFIER_TO_INPUT_KINDS[ver_id])
+    return consumed
+
 
 def canonical_input_digest(payload: Any) -> str:
     """Compute a deterministic SHA-256 digest over any JSON-serializable input payload."""

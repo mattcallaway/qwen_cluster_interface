@@ -709,10 +709,15 @@ def persist_deliberate_outcome_and_sync(
     preferred_model: str,
     evidence_binding_digest: str,
     input_revisions: Optional[Dict[str, Any]] = None,
+    input_digests: Optional[Dict[str, str]] = None,
 ) -> None:
     """Persist durable cycle memory, record deduplicated verified procedure learning, and sync run state."""
     from app.services.orchestration import context_manager
     from app.services.orchestration.common import sync_run_state_with_working_memory
+    from app.services.orchestration.evidence_context import (
+        canonical_input_digest,
+        resolve_consumed_input_kinds_for_contracts,
+    )
     from app.services.orchestration.procedure_learning import (
         compute_completion_identity,
         record_procedure_outcome,
@@ -738,34 +743,58 @@ def persist_deliberate_outcome_and_sync(
             },
         )
     elif final_phase == "completed":
+        active_verified_tcs = [
+            tc
+            for tc in all_tcs
+            if not (
+                tc.get("status") == "cancelled"
+                and str(tc.get("stale_reason") or "").startswith("superseded_by_adaptive_replan:")
+            )
+        ]
+        eff_bound_rev = max(
+            (int(tc.get("bound_requirement_revision") or revision_number) for tc in active_verified_tcs),
+            default=int(revision_number),
+        )
+        proc_key = f"{domain}:rev{eff_bound_rev}"
+        comp_id = (
+            compute_completion_identity(
+                project_id=project_id,
+                evidence_run_id=eff_run_id,
+                task_category=domain,
+                procedure_key=proc_key,
+                requirement_revision=eff_bound_rev,
+                evidence_binding_digest=evidence_binding_digest,
+                input_revisions=input_revisions,
+                input_digests=input_digests,
+                verified_contracts=active_verified_tcs,
+            )
+            if outcome["should_record_learning"]
+            else ""
+        )
+        # Durable crash-recovery event written BEFORE procedure_outcome_registry insertion (DELIB-022 / L1.2)
         context_manager.save_project_memory_state(
             project_id,
             run_id=eff_run_id,
             current_cycle_phase="completed",
             escalation_step=4 if not repair_events else 5,
             failed_approaches=repair_events,
-            next_action={"action": "delivered", "status": verification_scope},
+            next_action={
+                "action": "delivered",
+                "status": verification_scope,
+                "learning_event": {
+                    "completion_identity": comp_id,
+                    "state": "pending_record" if outcome["should_record_learning"] else "not_applicable",
+                },
+            },
         )
         if outcome["should_record_learning"]:
-            active_verified_tcs = [
-                tc
-                for tc in all_tcs
-                if not (
-                    tc.get("status") == "cancelled"
-                    and str(tc.get("stale_reason") or "").startswith("superseded_by_adaptive_replan:")
-                )
-            ]
-            proc_key = f"{domain}:rev{revision_number}"
-            comp_id = compute_completion_identity(
-                project_id=project_id,
-                evidence_run_id=eff_run_id,
-                task_category=domain,
-                procedure_key=proc_key,
-                requirement_revision=revision_number,
-                evidence_binding_digest=evidence_binding_digest,
-                input_revisions=input_revisions,
-                verified_contracts=active_verified_tcs,
-            )
+            consumed_kinds = resolve_consumed_input_kinds_for_contracts(active_verified_tcs)
+            consumed_digests = {
+                str(k): str(v)
+                for k, v in sorted((input_digests or {}).items())
+                if v and str(k) in consumed_kinds
+            }
+            scoped_digest = canonical_input_digest(consumed_digests) if consumed_digests else evidence_binding_digest
             strat_sig = {
                 "selected_tools": [str(tc.get("selected_tool") or "") for tc in active_verified_tcs],
                 "verifier_ids": [str(tc.get("verifier_id") or "") for tc in active_verified_tcs],
@@ -778,7 +807,7 @@ def persist_deliberate_outcome_and_sync(
                 repair_events=repair_events,
                 preferred_model=preferred_model,
             )
-            record_procedure_outcome(
+            proc_res = record_procedure_outcome(
                 task_category=domain,
                 procedure_key=proc_key,
                 outcome_status="verified_success",
@@ -791,9 +820,30 @@ def persist_deliberate_outcome_and_sync(
                 strategy_signature=strat_sig,
                 completion_identity=comp_id,
                 evidence_run_id=eff_run_id,
-                verification_digest=evidence_binding_digest,
+                verification_digest=scoped_digest,
                 latency_seconds=attr_info["latency_seconds"],
                 tokens_used=attr_info["tokens_used"],
+            )
+            learning_state = (
+                "suppressed_revoked"
+                if proc_res.get("suppressed_by_revocation")
+                else ("suppressed_prohibited" if proc_res.get("suppressed_by_prohibition") else ("deduplicated" if proc_res.get("deduplicated") else "recorded"))
+            )
+            context_manager.save_project_memory_state(
+                project_id,
+                run_id=eff_run_id,
+                current_cycle_phase="completed",
+                escalation_step=4 if not repair_events else 5,
+                failed_approaches=repair_events,
+                next_action={
+                    "action": "delivered",
+                    "status": verification_scope,
+                    "learning_event": {
+                        "completion_identity": comp_id,
+                        "state": learning_state,
+                        "procedure_id": proc_res.get("id"),
+                    },
+                },
             )
     elif final_phase == "execute":
         pending_keys = [tc["task_key"] for tc in all_tcs if tc["status"] in ("pending", "ready", "stale")]
