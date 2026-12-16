@@ -465,7 +465,7 @@ def record_project_domain_inputs(
         _upsert_kind(
             "effective_as_of_date",
             validated_date,
-            {"effective_as_of_date": validated_date},
+            {"effective_as_of_date": validated_date, "as_of_date_explicit": True},
             stmt,
         )
     elif existing_date_slot is None or not existing_date_slot.get("active_payload"):
@@ -473,7 +473,7 @@ def record_project_domain_inputs(
         _upsert_kind(
             "effective_as_of_date",
             pinned_date,
-            {"effective_as_of_date": pinned_date},
+            {"effective_as_of_date": pinned_date, "as_of_date_explicit": False},
             f"Pinned project effective as-of date to {pinned_date}.",
         )
 
@@ -490,7 +490,10 @@ def load_active_domain_inputs(project_id: str) -> Dict[str, Any]:
     ds_qual = (persisted.get("dataset_rows") or {}).get("active_qualifiers") or {}
     res_queries = (persisted.get("research_queries") or {}).get("active_payload")
     web_bundle = (persisted.get("web_app_bundle") or {}).get("active_payload")
-    eff_date = (persisted.get("effective_as_of_date") or {}).get("active_payload") or DEFAULT_EFFECTIVE_AS_OF_DATE
+    eff_date_slot = persisted.get("effective_as_of_date") or {}
+    eff_date = eff_date_slot.get("active_payload") or DEFAULT_EFFECTIVE_AS_OF_DATE
+    eff_date_quals = eff_date_slot.get("active_qualifiers") or {}
+    as_of_date_explicit = bool(eff_date_quals.get("as_of_date_explicit", False))
 
     input_revisions: Dict[str, int] = {}
     input_digests: Dict[str, str] = {}
@@ -513,6 +516,7 @@ def load_active_domain_inputs(project_id: str) -> Dict[str, Any]:
         "research_queries": res_queries,
         "web_app_bundle": web_bundle,
         "effective_as_of_date": str(eff_date),
+        "as_of_date_explicit": as_of_date_explicit,
         "input_revisions": input_revisions,
         "input_digests": input_digests,
         "evidence_binding_digest": evidence_digest,
