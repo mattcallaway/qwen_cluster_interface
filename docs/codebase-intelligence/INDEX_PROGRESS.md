@@ -3,7 +3,7 @@
 - **Indexed Branch:** `feature/collective-skills-s1`
 - **Indexed Commit:** `458fe000662c85cbf46063080f6651fe10c4dd0c`
 - **Started (UTC):** `2026-12-16T01:41:37.813056+00:00`
-- **Last Updated (UTC):** `2026-12-16T01:43:41.307930+00:00`
+- **Last Updated (UTC):** `2026-12-16T01:44:46.354267+00:00`
 
 ## Batch Execution Ledger
 
@@ -16,7 +16,7 @@
 | Batch 5 — Feature & Workflow Atlas, UI Interactions & Concurrency Map | **COMPLETED** | `2026-12-16T01:42:18.633138+00:00` | `concurrency_primitives_total=378`, `concurrency_asyncio_task=79`, `concurrency_background_thread=11`, `concurrency_cancellation_token=4`, `concurrency_db_immediate_txn=222`, `concurrency_subprocess_job=24`, `concurrency_thread_lock=37`, `concurrency_worker_lease=1`, `features_mapped=18`, `feature_implementation_edges=471`, `routes_linked_to_features=287`, `tests_linked_to_features=1276` |
 | Batch 6 — Git Evolution History, Co-Change Coupling & Multi-Era Audit Import | **COMPLETED** | `2026-12-16T01:42:14.668519+00:00` | `git_commits_indexed=189`, `tracked_files_with_git_history=1131`, `cochange_coupled_pairs=120`, `hidden_cochanges_without_direct_import=67`, `audit_findings_imported_total=109`, `code_audit_2026_12=35`, `cis_deep_audit_2026_12=40`, `verified_work_2026_11=16`, `remediation_2026_10=18` |
 | Batch 7 — Unified Execution Graph, Reachability, Audit Coverage Ledger & FTS5 | **COMPLETED** | `2026-12-16T01:42:19.334993+00:00` | `reachable=2342`, `indirectly_reachable=930`, `test_only=2446`, `potentially_orphaned=23`, `coverage_records_total=592`, `files_logic_reviewed_L3_plus=224`, `files_awaiting_logic_review=63`, `routes_tracked_for_auth_audit=287`, `features_tracked=18`, `fts_documents=6405` |
-| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-16T01:43:41.307930+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=10/10` |
+| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-16T01:44:46.354267+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=10/10` |
 
 ## Resumability
 

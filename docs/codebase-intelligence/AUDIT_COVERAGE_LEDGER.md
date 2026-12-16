@@ -16,7 +16,7 @@
 | Target Kind | Total Targets | Logic Reviewed (`>= L3`) | Awaiting Logic Review (`< L3`) | Stale (`is_stale=1`) |
 |---|---:|---:|---:|---:|
 | `feature` | 18 | **18** | **0** | 0 |
-| `file` | 287 | **224** | **63** | 58 |
+| `file` | 287 | **224** | **63** | 0 |
 | `route` | 287 | **287** | **0** | 0 |
 
 ## 2. Top 35 Highest-Priority Unreviewed Production Files (Explainable Gap Ranking)

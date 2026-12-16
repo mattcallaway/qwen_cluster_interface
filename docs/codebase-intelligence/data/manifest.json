@@ -7,7 +7,8 @@
     "indexed_commit": "458fe000662c85cbf46063080f6651fe10c4dd0c",
     "indexed_branch": "feature/collective-skills-s1",
     "indexed_at": "2026-12-16T01:41:37.828560+00:00",
-    "repo_root_name": "qwen-collective-skills-s1"
+    "repo_root_name": "qwen-collective-skills-s1",
+    "last_build_seconds": "43.19"
   },
   "table_counts": {
     "files": 1133,
