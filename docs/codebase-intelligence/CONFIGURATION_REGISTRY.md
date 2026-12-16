@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `458fe000662c` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -94,11 +94,13 @@
 | `env_var` | `QC_PIPELINE_STAGE_SECRET` | `app/services/pipeline_parallel/pytorch_split_engine.py:159` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_POLL_INTERVAL` | `vps_agent/config.py:38` | `5` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_PORT` | `app/config.py:22` | `8000` | `optional` | 1 | 0 | — |
+| `env_var` | `QC_REVOKED_SKILLS` | `app/services/orchestration/skill_registry.py:54` | `` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_SANDBOX_RUNNER` | `vps_agent/executor.py:662` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_SANDBOX_SSH_KEY_PATH` | `app/services/orchestration/software_studio.py:855` | `` | `optional` | 1 | 3 | — |
 | `env_var` | `QC_SCRIPT_AUTHORIZATION_ENABLED` | `app/services/orchestration/script_authorization.py:35` | `—` | `optional` | 2 | 2 | — |
 | `env_var` | `QC_SECRET_KEY` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 4 | 0 | HMAC-SHA256 signing key for `qc_session` cookies and deterministic CSRF tokens (>=32 chars required in production). |
 | `env_var` | `QC_SESSION_EXPIRE_HOURS` | `app/config.py:30` | `72` | `optional` | 1 | 0 | Controls `verify_session_token` server-side token max-age (default 72h). |
+| `env_var` | `QC_SKILLS_MODE` | `app/services/orchestration/skill_registry.py:42` | `off` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_STUDIO_ALLOWED_SANDBOX_HOSTS` | `app/services/orchestration/software_studio.py:817` | `` | `optional` | 1 | 3 | — |
 | `env_var` | `QC_TASK_TIMEOUT` | `vps_agent/config.py:43` | `600` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_TEST_CONNECT_DELAY_MS` | `vps_agent/executor.py:203` | `0` | `optional` | 1 | 2 | — |

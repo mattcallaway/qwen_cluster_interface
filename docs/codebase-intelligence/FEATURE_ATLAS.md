@@ -1,6 +1,6 @@
 # FEATURE & USER WORKFLOW ATLAS
 
-> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `458fe000662c` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index trace-feature <feature_id>`.
 
@@ -9,7 +9,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 | Feature ID | Subsystem | Routes | Services | Table Ops | Linked Tests | Verification Status |
 |---|---|---:|---:|---:|---:|---|
 | `auth-and-session-security` | `auth_security` | 3 | 2 | 8 | 77 | `partially_verified_mixed_tests (57 passing, 6 failing)` |
-| `autonomous-project-orchestrator` | `orchestration` | 38 | 7 | 74 | 295 | `partially_verified_mixed_tests (211 passing, 37 failing)` |
+| `autonomous-project-orchestrator` | `orchestration` | 38 | 7 | 74 | 297 | `partially_verified_mixed_tests (211 passing, 37 failing)` |
 | `autonomous-web-research-and-citations` | `research` | 10 | 33 | 42 | 212 | `partially_verified_mixed_tests (196 passing, 10 failing)` |
 | `autonomous-work-mode-compositional-dag` | `work_mode` | 21 | 3 | 44 | 15 | `verified_by_tests (12 passing, 0 failing)` |
 | `cas-artifacts-and-deliverables` | `artifacts_deliverables` | 19 | 5 | 44 | 79 | `partially_verified_mixed_tests (54 passing, 16 failing)` |
@@ -21,7 +21,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 | `operator-dashboard-settings-and-backups` | `core_control_server` | 10 | 4 | 25 | 88 | `partially_verified_mixed_tests (82 passing, 1 failing)` |
 | `paged-kv-and-pipeline-parallel` | `pipeline_parallel` | 0 | 15 | 1 | 114 | `verified_by_tests (92 passing, 0 failing)` |
 | `projects-paths-metrics-and-learning` | `projects_tasks_metrics` | 89 | 5 | 124 | 214 | `partially_verified_mixed_tests (181 passing, 16 failing)` |
-| `software-studio-and-mutation-verifier` | `studio_verifier` | 14 | 3 | 24 | 43 | `partially_verified_mixed_tests (35 passing, 3 failing)` |
+| `software-studio-and-mutation-verifier` | `studio_verifier` | 14 | 3 | 24 | 44 | `partially_verified_mixed_tests (35 passing, 3 failing)` |
 | `standing-watches-and-feed-monitors` | `standing_watch` | 19 | 3 | 32 | 11 | `verified_by_tests (10 passing, 0 failing)` |
 | `system-observatory-and-alerting` | `observatory` | 16 | 8 | 38 | 19 | `partially_verified_mixed_tests (15 passing, 1 failing)` |
 | `tasks-and-worker-lease-protocol` | `worker_leases` | 22 | 4 | 53 | 167 | `partially_verified_mixed_tests (146 passing, 15 failing)` |
@@ -55,7 +55,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/static/js/orchestrator.js`, `app/static/js/orchestrator_new.js`
 - **Database Operations (74):** `DELETE:orchestration_scheduler_lock`, `DELETE:project_epistemic_fts`, `FTS_MATCH:knowledge_records_fts`, `FTS_MATCH:project_epistemic_fts`, `INSERT:knowledge_impacts`, `INSERT:orchestration_approvals`, `INSERT:orchestration_attempts`, `INSERT:orchestration_checkpoints`, `INSERT:orchestration_events`, `INSERT:orchestration_plan_revisions` *(+64 more)*
 - **Config Flags:** `config:env_var:QC_ORCHESTRATOR_ENABLED`
-- **Linked Tests:** `295` test cases · **Historical Audit Findings:** `AUD-01 (verified_historical)`, `AUD-02 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-07 (verified_historical)`, `AUD-10a (verified_historical)`, `AUD-12 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0015 (resolved)`
+- **Linked Tests:** `297` test cases · **Historical Audit Findings:** `AUD-01 (verified_historical)`, `AUD-02 (verified_historical)`, `AUD-04 (verified_historical)`, `AUD-05 (verified_historical)`, `AUD-06 (verified_historical)`, `AUD-07 (verified_historical)`, `AUD-10a (verified_historical)`, `AUD-12 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0015 (resolved)`
 - **Execution Trace:**
   1. UI Template: app/static/js/orchestrator.js
   2. HTTP Route: POST /api/v1/orchestrator/runs -> app/routes/orchestration.py
@@ -267,7 +267,7 @@ Query full trace + UI controls for any feature via `.\.venv\Scripts\python.exe -
 - **UI Templates (2):** `app/templates/studio/detail.html`, `app/templates/studio/index.html`
 - **Database Operations (24):** `DELETE:software_studio_mutants`, `DELETE:software_studio_snapshots`, `INSERT:software_review_items`, `INSERT:software_studio_mutants`, `INSERT:software_studio_runs`, `INSERT:software_studio_snapshots`, `SELECT:artifact_versions`, `SELECT:artifacts`, `SELECT:infrastructure_nodes`, `SELECT:machines` *(+14 more)*
 - **Config Flags:** `config:env_var:QC_ALLOWED_WORKSPACE_ROOTS`, `config:env_var:QC_KNOWN_HOSTS_PATH`
-- **Linked Tests:** `43` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0007 (resolved)`, `CIS-AUD-0022 (resolved)`, `CIS-AUD-0040 (resolved)`
+- **Linked Tests:** `44` test cases · **Historical Audit Findings:** `AUD-0002 (open)`, `AUD-06 (verified_historical)`, `CIS-AUD-0002 (resolved)`, `CIS-AUD-0007 (resolved)`, `CIS-AUD-0022 (resolved)`, `CIS-AUD-0040 (resolved)`
 - **Execution Trace:**
   1. UI Template: app/templates/studio/detail.html
   2. HTTP Route: GET /api/v1/studio/sandbox -> app/routes/studio.py

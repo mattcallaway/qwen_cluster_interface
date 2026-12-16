@@ -1,13 +1,13 @@
 {
   "all_passed": true,
-  "checks_total": 9,
-  "checks_passed": 9,
+  "checks_total": 10,
+  "checks_passed": 10,
   "checks": [
     {
       "check": "inventory_reconciliation",
       "passed": true,
-      "git_tracked_count": 1114,
-      "indexed_tracked_count": 1114,
+      "git_tracked_count": 1131,
+      "indexed_tracked_count": 1131,
       "missing_tracked": [],
       "extra_tracked": []
     },
@@ -21,7 +21,7 @@
       "check": "independent_ast_symbol_reconciliation",
       "passed": true,
       "sampled_files": 30,
-      "verified_top_level_defs": 641,
+      "verified_top_level_defs": 647,
       "missing_defs": []
     },
     {
@@ -70,7 +70,7 @@
       "check": "jsonl_sqlite_roundtrip_parity",
       "passed": true,
       "tables_verified": 18,
-      "hydrated_fts_rows": 6321,
+      "hydrated_fts_rows": 6405,
       "mismatches": {}
     },
     {
@@ -111,6 +111,19 @@
         "deleted": [
           "app/gamma.py"
         ]
+      }
+    },
+    {
+      "check": "skills_registry_integrity_and_zero_authority",
+      "passed": true,
+      "details": {
+        "valid": true,
+        "manifest_version": "1.0.0",
+        "manifest_sha256": "3cc9d0ad7593129460d8e7bbfaa0b93db5db79640c3dff963220e9db6acf9c77",
+        "capability_count": 13,
+        "skill_entry_count": 6,
+        "verified_card_count": 6,
+        "errors": []
       }
     }
   ]

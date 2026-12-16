@@ -1,21 +1,21 @@
 # SYMBOL DICTIONARY
 
-> Indexed Commit `7fbdee16ff04` (`refactor/deliberation-phase-8-10-2026-12-15`) · Generated `2026-12-16T00:53:08.807059+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `458fe000662c` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Full machine-readable catalog (`5,659` records): `docs/codebase-intelligence/data/symbols.jsonl`.
+Full machine-readable catalog (`5,741` records): `docs/codebase-intelligence/data/symbols.jsonl`.
 Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.query_index symbol <name>`.
 
 ## 1. Symbol Counts by Kind
 
 | Symbol Kind | Count |
 |---|---:|
-| `function` | 3,146 |
-| `method` | 742 |
-| `constant` | 646 |
-| `module` | 429 |
-| `class` | 283 |
+| `function` | 3,192 |
+| `method` | 752 |
+| `constant` | 662 |
+| `module` | 434 |
+| `class` | 287 |
 | `async_function` | 211 |
-| `fixture` | 115 |
+| `fixture` | 116 |
 | `js_function` | 53 |
 | `variable` | 22 |
 | `async_method` | 12 |
@@ -24,10 +24,10 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 
 | Reachability Classification | Symbol Count | Meaning |
 |---|---:|---|
-| `test_only` | 2,406 | Conservative static graph reachability from production vs test roots |
-| `reachable` | 2,319 | Conservative static graph reachability from production vs test roots |
-| `indirectly_reachable` | 919 | Conservative static graph reachability from production vs test roots |
-| `potentially_orphaned` | 15 | Conservative static graph reachability from production vs test roots |
+| `test_only` | 2,446 | Conservative static graph reachability from production vs test roots |
+| `reachable` | 2,342 | Conservative static graph reachability from production vs test roots |
+| `indirectly_reachable` | 930 | Conservative static graph reachability from production vs test roots |
+| `potentially_orphaned` | 23 | Conservative static graph reachability from production vs test roots |
 
 ## 3. Top 30 Production Cyclomatic Complexity Hotspots
 
@@ -54,6 +54,7 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `vps_agent.executor.execute_task` | `function` | `vps_agent/executor.py:773-1322` | 550 | **98** | `reachable` |
 | `app.services.worker.submit_task_result` | `function` | `app/services/worker.py:1783-2176` | 394 | **98** | `reachable` |
 | `app.services.orchestration.working_memory.execute_checkpointed_work_boundary` | `function` | `app/services/orchestration/working_memory.py:1636-2218` | 583 | **97** | `reachable` |
+| `app.services.orchestration.skill_evidence.inspect_project_defect_lifecycle` | `function` | `app/services/orchestration/skill_evidence.py:131-337` | 207 | **97** | `reachable` |
 | `app.services.orchestration.compositional_dag.compile_compositional_dag` | `function` | `app/services/orchestration/compositional_dag.py:533-857` | 325 | **93** | `reachable` |
 | `app.services.orchestration.code_proposals.CodeProposalReview` | `class` | `app/services/orchestration/code_proposals.py:71-274` | 204 | **93** | `reachable` |
 | `app.services.research.feedback.ProjectEvidenceFeedback` | `class` | `app/services/research/feedback.py:35-246` | 212 | **91** | `reachable` |
@@ -62,7 +63,6 @@ Query any symbol via `.\.venv\Scripts\python.exe -m tools.codebase_intelligence.
 | `vps_agent.research_runtime.extraction.DocumentExtractor` | `class` | `vps_agent/research_runtime/extraction.py:138-407` | 270 | **87** | `reachable` |
 | `vps_agent.agent.VPSWorkerAgent` | `class` | `vps_agent/agent.py:76-611` | 536 | **86** | `reachable` |
 | `app.services.orchestration.evaluator.evaluate_deliverable_acceptance` | `function` | `app/services/orchestration/evaluator.py:881-1121` | 241 | **86** | `reachable` |
-| `app.services.research.planner.ResearchPlanner` | `class` | `app/services/research/planner.py:90-376` | 287 | **82** | `reachable` |
 
 ## 4. Duplicate / Shadowed Sibling Definitions (`#2` Disambiguated IDs)
 
