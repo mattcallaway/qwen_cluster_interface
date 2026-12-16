@@ -1,0 +1,483 @@
+{
+  "schema": "qc.skills_upstream_candidate_register.v2",
+  "increment": "S1_and_S0.2",
+  "generated_at": "2026-12-16T01:30:00Z",
+  "hardware_and_model_envelope": {
+    "gpu": "NVIDIA GeForce GTX 1650 SUPER (4096 MiB VRAM, Driver 560.94, CUDA 7.5)",
+    "python": "3.12.10 (MSC v.1943 64 bit AMD64)",
+    "local_models": [
+      "qwen2.5:1.5b",
+      "qwen2.5:3b"
+    ],
+    "max_skill_card_body_chars": 1200,
+    "default_runtime_status": "disabled"
+  },
+  "skill_and_spec_repositories": [
+    {
+      "id": "agentskills-spec",
+      "capability_area": "skill_packaging_specification",
+      "repository_url": "https://github.com/agentskills/agentskills",
+      "pinned_commit_sha": "83021e2be457a9b6679148719c1f6074f0ad975e",
+      "license_spdx": "Apache-2.0 (code) AND CC-BY-4.0 (docs)",
+      "status": "spec_reference_only",
+      "reusable_components": [
+        "SKILL.md YAML frontmatter grammar (name, description, optional license/compatibility/metadata)"
+      ],
+      "verified_files": {
+        "LICENSE": "993da3f8d330d69108e521636555f7783ef81d46b904394c59ec5ff651331fe5",
+        "docs/LICENSE": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
+        "docs/specification.mdx": "b9079c0c10b7930e8c6a20ff2bc10cda2a3343c55185120e3f1116a1a529b220"
+      }
+    },
+    {
+      "id": "obra-superpowers",
+      "capability_area": "software_engineering_and_advanced_debugging",
+      "repository_url": "https://github.com/obra/superpowers",
+      "pinned_commit_sha": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license_spdx": "MIT",
+      "copyright_notice": "Copyright (c) 2025 Jesse Vincent",
+      "status": "disabled",
+      "reusable_components": [
+        "Offline methodological benchmark only (raw SKILL.md files are 9.5 KB each, ~8x our 1,200-char ceiling)"
+      ],
+      "verified_files": {
+        "LICENSE": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "skills/systematic-debugging/SKILL.md": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8",
+        "skills/test-driven-development/SKILL.md": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+      }
+    },
+    {
+      "id": "pbakaus-impeccable",
+      "capability_area": "design_critique_and_interface_polish",
+      "repository_url": "https://github.com/pbakaus/impeccable",
+      "pinned_commit_sha": "637e3adaa1adc72a38bbb80c82e1f200f239ceec",
+      "license_spdx": "Apache-2.0",
+      "copyright_notice": "Copyright 2025 Paul Bakaus (with NOTICE.md obligations)",
+      "status": "disabled",
+      "reusable_components": [
+        "Offline UI critique rubric structure benchmark only (~50 KB combined raw markdown, >41x ceiling; extension/ MPL-2.0 and OFL-1.1 assets excluded)"
+      ],
+      "verified_files": {
+        "LICENSE": "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812",
+        "NOTICE.md": "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308",
+        ".agents/skills/impeccable/SKILL.md": "13a9adb502237d409e1341df034d020df6206bd44f6879d80b4ded48d751d20b",
+        ".agents/skills/impeccable/reference/critique.md": "c2701c41d54fe44de34d0abf083a34695e587a14ac74111f4bd3ef48ab883aa1",
+        ".agents/skills/impeccable/reference/critique-rubric.md": "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866"
+      }
+    },
+    {
+      "id": "anthropics-skills",
+      "capability_area": "packaging_and_evaluation_reference",
+      "repository_url": "https://github.com/anthropics/skills",
+      "pinned_commit_sha": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license_spdx": "MIXED_PER_SUBFOLDER (Apache-2.0 on frontend-design & webapp-testing; no root LICENSE)",
+      "status": "disabled",
+      "reusable_components": [
+        "Reference packaging conventions only; permanently excluded from vendoring"
+      ],
+      "verified_files": {
+        "THIRD_PARTY_NOTICES.md": "a8ff7a84dee9dfb42ab448de281784387ceafdf63881b7c070ee2de7f6ed865c",
+        "skills/frontend-design/LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+        "skills/webapp-testing/LICENSE.txt": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+      }
+    }
+  ],
+  "tool_and_library_candidates": [
+    {
+      "id": "ruff",
+      "capability_area": "software_engineering",
+      "package": "ruff==0.17.7",
+      "repository_url": "https://github.com/astral-sh/ruff",
+      "pinned_commit_sha": "68ee7e86ace3143d849d0b76b1e62da668a8dc91",
+      "artifact": "ruff-0.17.7-py3-none-win_amd64.whl",
+      "artifact_sha256": "ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "10.5 MB native Rust wheel, 0 MiB VRAM, <50 ms CPU execution, ~25 MB peak RSS",
+      "existing_overlap": "Complements `ast.parse` and pytest in `tool_catalogue.py` / `ruff_check_adapter.py` with fast undefined-name (F821) and bugbear (B) checks before pytest runs.",
+      "reusable_components": [
+        "Check-only CLI (`ruff check --no-fix --isolated --output-format json`) paired with AST/diff-aware `ruff_check_adapter.py`"
+      ],
+      "acceptance_criteria": "Zero false-positive rejections on shifted pre-existing warnings; catches 100% of seeded F821/E9/B006 defects in <100 ms; C1/C2 pass rate >= C0 on CODE-01..10 without latency > +0.3s/step.",
+      "recommendation": "approved_for_s2_trial",
+      "status": "disabled"
+    },
+    {
+      "id": "playwright-python",
+      "capability_area": "web_interaction_and_visual_verification",
+      "package": "playwright==1.64.0",
+      "repository_url": "https://github.com/microsoft/playwright-python",
+      "pinned_commit_sha": "387a8a943bb397962f19085c376a301b440029b6",
+      "artifact": "playwright-1.64.0-py3-none-win_amd64.whl",
+      "artifact_sha256": "2c14d105548876b15bea5e7eca77bf0d8ff4ba0c607c1ae931067f3d1b010369",
+      "pinned_browser": "chromium-1248 / chromium_headless_shell-1248 (156.0.8078.4)",
+      "license_spdx": "Apache-2.0",
+      "installed_in_venv": "1.64.0",
+      "dependencies": [
+        "greenlet",
+        "pyee"
+      ],
+      "resource_profile": "Already installed in .venv + cached in %LOCALAPPDATA%\\ms-playwright; ~180-280 MB RSS per headless browser context; 0 MiB VRAM when launched with --disable-gpu.",
+      "existing_overlap": "Upgrades static HTML/CSS/JS string checks in `tool_catalogue.verify_web_application_behavior` with genuine layout bounding boxes and keyboard focus verification.",
+      "reusable_components": [
+        "Headless Chromium loopback harness (`chromium_headless_shell-1248`, `--disable-gpu`, external origins blocked via `page.route`)"
+      ],
+      "acceptance_criteria": "100% external network block verified; serialized outside Ollama GPU calls; detects real 360px overflow and keyboard focus defects across UI-01..10.",
+      "recommendation": "approved_for_s3_trial",
+      "status": "disabled"
+    },
+    {
+      "id": "axe-core",
+      "capability_area": "accessibility_verification",
+      "package": "axe-core@4.14.1",
+      "repository_url": "https://github.com/dequelabs/axe-core",
+      "pinned_commit_sha": "c3f48c6357ceafa6677492091adbf89a72cad527",
+      "artifact": "axe-core-4.14.1.tgz (package/axe.min.js)",
+      "artifact_sha256": "29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c",
+      "license_spdx": "MPL-2.0",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "653 KB unmodified standalone JS file injected into Playwright page; 0 MiB VRAM, <80 ms per audit.",
+      "existing_overlap": "No WCAG contrast/ARIA role engine currently exists in `tool_catalogue.py`.",
+      "reusable_components": [
+        "Unmodified `axe.min.js` + `LICENSE` file injected via `page.add_script_tag(path=...)` in local Playwright checks"
+      ],
+      "acceptance_criteria": "Unmodified file SHA-256 verified at load; detects seeded WCAG contrast, missing button-name, and ARIA role defects on UI-01..10.",
+      "recommendation": "approved_for_s3_trial",
+      "status": "disabled"
+    },
+    {
+      "id": "aider-chat",
+      "capability_area": "software_engineering_and_repo_mapping",
+      "package": "aider-chat==0.86.2",
+      "repository_url": "https://github.com/Aider-AI/aider",
+      "pinned_commit_sha": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
+      "artifact": "aider_chat-0.86.2-py3-none-any.whl",
+      "artifact_sha256": "64f6a0c66c9f4633ad9f479bca3e64ebcba02b9da03c6b604b74a44736b2416e",
+      "license_spdx": "Apache-2.0",
+      "installed_in_venv": null,
+      "dependencies": [
+        "301 exact-pinned (==) dependencies; conflicts directly with existing FastAPI 0.143.0 / BeautifulSoup4 4.15.0 .venv"
+      ],
+      "resource_profile": "Heavy dependency tree + tree-sitter/scipy stack; unsuitable for runtime installation.",
+      "existing_overlap": "HIGH OVERLAP: Qwen Collective's CIS (`tools/codebase_intelligence/`) already provides SQLite-backed AST symbol maps, call graphs, and reverse-dependency queries, and `apply_and_verify_repository_patch` handles atomic patching.",
+      "reusable_components": [
+        "DO NOT INSTALL PACKAGE. Architectural design reference only: compact ranked symbol-signature context budgets and SEARCH/REPLACE block edit protocol ideas for multi-function files."
+      ],
+      "acceptance_criteria": "Never installed as a dependency; any first-party SEARCH/REPLACE edit parser must pass 100% of existing repository bugfix holdouts with <400 token prompt overhead on qwen2.5:3b.",
+      "recommendation": "architectural_reference_only_do_not_install",
+      "status": "disabled"
+    },
+    {
+      "id": "pyright",
+      "capability_area": "type_checking",
+      "package": "pyright==1.1.414",
+      "repository_url": "https://github.com/microsoft/pyright",
+      "pinned_commit_sha": "c952004ff3de3caeebb5d9a46666633f94545551",
+      "artifact": "pyright-1.1.414-py3-none-any.whl",
+      "artifact_sha256": "2a6b4b3298c9eec174c5ed83bd338de6eee82df2992f3e1930e6199d381be36f",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [
+        "nodeenv>=1.6.0 (bootstraps Node.js runtime on first invocation if Node is absent)",
+        "typing-extensions>=4.1"
+      ],
+      "resource_profile": "0 MiB VRAM, 150-350 MB Node.js RSS, 0.8-2.5s cold start per invocation.",
+      "existing_overlap": "No static Python type checker currently exists in `tool_catalogue.py`.",
+      "reusable_components": [
+        "Check-only JSON type diagnostics (`pyright --outputjson <scoped_file>`) using pre-installed local Node.js (avoiding runtime `nodeenv` network downloads)"
+      ],
+      "acceptance_criteria": "Offline invocation (`--skipunannotated` off, zero runtime npm/nodeenv downloads) detects return-type and `Optional`/None dereference bugs missed by Ruff on multi-file studio bundles within <2.0s.",
+      "recommendation": "candidate_post_s2_type_verification",
+      "status": "disabled"
+    },
+    {
+      "id": "hypothesis",
+      "capability_area": "property_based_testing",
+      "package": "hypothesis==6.176.0",
+      "repository_url": "https://github.com/HypothesisWorks/hypothesis",
+      "pinned_commit_sha": "e508a0145c41f70edde07c84331c937054ece40a",
+      "artifact": "hypothesis-6.176.0-cp312-cp312-win_amd64.whl",
+      "artifact_sha256": "69948642177ceb69892ac19d4868219cdbace366e7fba6c6b8229f0612bdf341",
+      "license_spdx": "MPL-2.0",
+      "installed_in_venv": null,
+      "dependencies": [
+        "sortedcontainers<3.0.0,>=2.1.0"
+      ],
+      "resource_profile": "1.0 MB wheel, 0 MiB VRAM, <300 ms CPU for `max_examples=50`, `database=None`.",
+      "existing_overlap": "Extends example-based unit/holdout cases in `protected_repo_verifier.py` and `financial_ledger.py` with automatic counterexample shrinking.",
+      "reusable_components": [
+        "Controller-authored invariant strategies (`@settings(max_examples=50, deadline=200, database=None, derandomize=True)`) inside bounded WindowsJob test runners"
+      ],
+      "acceptance_criteria": "MPL-2.0 library imported unmodified; deterministic `derandomize=True` mode catches seeded boundary/rounding counterexamples missed by 3-example unit tests in <1.0s.",
+      "recommendation": "candidate_s4_invariant_testing",
+      "status": "disabled"
+    },
+    {
+      "id": "z3-solver",
+      "capability_area": "formal_constraint_solving_and_planning_scheduling",
+      "package": "z3-solver==5.5.0.0",
+      "repository_url": "https://github.com/Z3Prover/z3",
+      "pinned_commit_sha": "607fb14d38280b4ba9915fb71d3cb06e14641505",
+      "artifact": "z3_solver-5.5.0.0-py3-none-win_amd64.whl",
+      "artifact_sha256": "da263914d924fae7893d4c85a6fcecfe5fd114a6db44919d38ed7b7ff7efef5c",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "17.7 MB self-contained native C++ wheel, 0 MiB VRAM, <100 ms for bounded scheduling/feasibility (<200 variables) with solver `timeout=2000` ms.",
+      "existing_overlap": "Existing `compare_options_against_constraints` handles single-winner supplier filtering, but cannot solve multi-resource scheduling, combinatorial assignment, or UNSAT core extraction.",
+      "reusable_components": [
+        "Typed declarative JSON-to-Z3 `Optimize` / `Solver` adapter with `unsat_core()` explanation for multi-constraint scheduling and resource allocation (never executing raw LLM-generated Python Z3 code unsandboxed)"
+      ],
+      "acceptance_criteria": "100% exact SAT/UNSAT + minimal UNSAT core attribution on 10 multi-constraint scheduling/allocation tasks where 3B prose reasoning fails.",
+      "recommendation": "candidate_s4_constraint_and_scheduling_solver",
+      "status": "disabled"
+    },
+    {
+      "id": "sympy",
+      "capability_area": "mathematical_reasoning",
+      "package": "sympy==1.14.0",
+      "repository_url": "https://github.com/sympy/sympy",
+      "pinned_commit_sha": "01e99ccc508e09b1bac238c06e7c37d2217257c9",
+      "artifact": "sympy-1.14.0-py3-none-any.whl",
+      "artifact_sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+      "license_spdx": "BSD-3-Clause",
+      "installed_in_venv": null,
+      "dependencies": [
+        "mpmath<1.4,>=1.1.0"
+      ],
+      "resource_profile": "6.3 MB pure-Python wheel, 0 MiB VRAM, 50-400 ms CPU.",
+      "existing_overlap": "Financial/quote arithmetic is already covered by Python `Decimal` in `financial_ledger.py` and `tool_catalogue.py`; SymPy adds symbolic algebra, unit/dimensional equivalence, and closed-form equation checks.",
+      "reusable_components": [
+        "Safe AST-whitelisted symbolic expression parser (NEVER `sympify()` on raw untrusted strings, which uses `eval`) for formula equivalence and algebraic verification"
+      ],
+      "acceptance_criteria": "Zero `eval`-based `sympify` calls; verifies algebraic equivalence and rate/unit formulas on held-out STEM/engineering tasks.",
+      "recommendation": "candidate_post_s4_symbolic_math",
+      "status": "disabled"
+    },
+    {
+      "id": "dspy",
+      "capability_area": "prompt_optimization",
+      "package": "dspy==3.5.0",
+      "repository_url": "https://github.com/stanfordnlp/dspy",
+      "pinned_commit_sha": "f1b0fb5ce239916654423297555ea364bb83818e",
+      "artifact": "dspy-3.5.0-py3-none-any.whl",
+      "artifact_sha256": "4e7b7eb62058b614f8debcbd907aa4252b539fccd555b077068b050141ab6fdd",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [
+        "14 core dependencies including litellm/gepa/diskcache/json-repair/cloudpickle"
+      ],
+      "resource_profile": "Multi-rollout prompt compilation requires dozens to hundreds of LLM calls (prohibitive at runtime on a single 4 GB GTX 1650 SUPER).",
+      "existing_overlap": "Conflicts with Qwen Collective's deterministic `context_manager.build_inference_prompt` and authenticated worker-lease architecture if embedded at runtime.",
+      "reusable_components": [
+        "OFFLINE BENCHMARK/DESIGN REFERENCE ONLY: metric-driven dev/holdout split discipline for tuning compact <400-char first-party `SKILL.md` wording offline, never imported into runtime app."
+      ],
+      "acceptance_criteria": "Never installed in runtime `.venv`; any offline-tuned card revision must ship as an immutable static `SKILL.md` version (`0.2.0`) evaluated on unseen holdout tasks.",
+      "recommendation": "offline_reference_only_do_not_install",
+      "status": "disabled"
+    },
+    {
+      "id": "markitdown",
+      "capability_area": "document_processing",
+      "package": "markitdown==0.1.10",
+      "repository_url": "https://github.com/microsoft/markitdown",
+      "pinned_commit_sha": "3ad018d01cdd2227f8e0942c18b199df547503b5",
+      "artifact": "markitdown-0.1.10-py3-none-any.whl",
+      "artifact_sha256": "06972598b8181beac613fb4187625516f88f9c541a62db667a53f0b7edba7a1d",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [
+        "magika<2,>=0.6.1 (ONNX file classifier)",
+        "markdownify",
+        "defusedxml",
+        "beautifulsoup4",
+        "requests"
+      ],
+      "resource_profile": "Pulls `magika` ONNX runtime (~60-120 MB RAM) even for deterministic extension-known files.",
+      "existing_overlap": "HIGH OVERLAP: Qwen Collective already has `app/routes/files.py` + `multiformat-file-ingestion-and-comparison` + `defusedxml` + `beautifulsoup4 4.15.0` + `inspect_untrusted_source_for_directive_injection`.",
+      "reusable_components": [
+        "Prefer targeted pure-Python extractors (`openpyxl` for `.xlsx`, `pypdf` for `.pdf`) behind existing upload size limits and directive-injection sanitization rather than pulling `magika` ONNX into `.venv`."
+      ],
+      "acceptance_criteria": "Only considered if specific Office formats (`.pptx`/`.docx`) are required; every extracted chunk must pass `inspect_untrusted_source_for_directive_injection`.",
+      "recommendation": "defer_prefer_lightweight_format_extractors",
+      "status": "disabled"
+    },
+    {
+      "id": "sqlglot",
+      "capability_area": "database_engineering",
+      "package": "sqlglot==30.40.0",
+      "repository_url": "https://github.com/tobymao/sqlglot",
+      "pinned_commit_sha": "4d8b5d52404e37bbef1e91ae413275c13a4976fa",
+      "artifact": "sqlglot-30.40.0-py3-none-any.whl",
+      "artifact_sha256": "508b8a662e360206b1c5559fba2576f081603a54248db888b623f4d8f89b5617",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "878 KB zero-dependency pure-Python wheel, 0 MiB VRAM, <20 ms per SQL AST parse.",
+      "existing_overlap": "Complements SQLite schema/migration checks with zero-execution SQL AST validation, read-only `SELECT` enforcement, and column/table lineage extraction.",
+      "reusable_components": [
+        "Check-only SQL AST parser verifying read-only queries (`DROP`/`DELETE`/`UPDATE` rejection), join predicates, and schema compatibility before any SQLite/analytics execution."
+      ],
+      "acceptance_criteria": "Zero external dependencies; blocks 100% of mutating or multi-statement SQL ASTs and flags unknown schema columns before execution.",
+      "recommendation": "high_value_zero_dep_candidate_post_s3",
+      "status": "disabled"
+    },
+    {
+      "id": "duckdb",
+      "capability_area": "database_engineering_and_analytical_sql",
+      "package": "duckdb==2.0.1",
+      "repository_url": "https://github.com/duckdb/duckdb",
+      "pinned_commit_sha": "bef405e32c2539440931cb686cb35a676c25ba27",
+      "artifact": "duckdb-2.0.1-cp312-abi3-win_amd64.whl",
+      "artifact_sha256": "67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "16.1 MB wheel, 0 MiB VRAM, configurable `memory_limit='256MB'` & `enable_external_access=false`.",
+      "existing_overlap": "`tool_catalogue.analyze_structured_dataset` already handles single-table grouping and z-score anomalies in pure Python; Python `sqlite3` is already built in.",
+      "reusable_components": [
+        "Defer until multi-table Parquet/CSV analytical joins exceed built-in `sqlite3` in-memory capabilities; if adopted later, enforce `enable_external_access=false` to prevent SSRF/local-file exfiltration."
+      ],
+      "acceptance_criteria": "Must enforce `enable_external_access=false` and `memory_limit='256MB'`; built-in `sqlite3` (:memory:) suffices for <100k-row relational verification first.",
+      "recommendation": "defer_use_stdlib_sqlite3_first",
+      "status": "disabled"
+    },
+    {
+      "id": "openpyxl",
+      "capability_area": "spreadsheet_analysis",
+      "package": "openpyxl==3.1.5",
+      "repository_url": "https://foss.heptapod.net/openpyxl/openpyxl",
+      "pinned_commit_sha": null,
+      "artifact": "openpyxl-3.1.5-py2.py3-none-any.whl",
+      "artifact_sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [
+        "et-xmlfile"
+      ],
+      "resource_profile": "251 KB pure-Python wheel, 0 MiB VRAM, streaming `read_only=True` mode keeps RAM <40 MB.",
+      "existing_overlap": "Current `analyze_structured_dataset` handles CSV/JSON rows, not multi-sheet `.xlsx` formulas vs cached values.",
+      "reusable_components": [
+        "Dual-pass `.xlsx` inspector (`data_only=False` formula AST + `data_only=True` cached values, paired with `defusedxml`) to catch broken cell ranges and hardcoded overrides in spreadsheets."
+      ],
+      "acceptance_criteria": "Streaming `read_only=True` bounded by row/cell caps; detects formula-vs-value discrepancies and off-by-one `SUM` ranges on held-out `.xlsx` workbooks.",
+      "recommendation": "high_value_lightweight_candidate_post_s4",
+      "status": "disabled"
+    },
+    {
+      "id": "networkx",
+      "capability_area": "planning_and_scheduling",
+      "package": "networkx==3.7",
+      "repository_url": "https://github.com/networkx/networkx",
+      "pinned_commit_sha": "09a2bf00d4a8f1c1fc468751acce84eeafd60a83",
+      "artifact": "networkx-3.7-py3-none-any.whl",
+      "artifact_sha256": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+      "license_spdx": "BSD-3-Clause",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "2.1 MB zero-dependency pure-Python wheel, 0 MiB VRAM, <10 ms for <1,000-node DAGs.",
+      "existing_overlap": "HIGH OVERLAP for simple DAGs: `app/services/orchestration/task_graph.py` (`detect_cycle`, topological ordering) already covers task-contract DAGs; `networkx` only needed for critical-path (CPM), max-flow/min-cut, or resource-constrained graph analysis.",
+      "reusable_components": [
+        "Critical-path method (CPM) slack calculation and shortest-path/flow verification if general project-scheduling deliverables are added."
+      ],
+      "acceptance_criteria": "Do not duplicate `task_graph.py`; adopt only if general critical-path/flow tasks demonstrate need beyond stdlib `graphlib` + `task_graph.py`.",
+      "recommendation": "defer_existing_task_graph_covers_core_dags",
+      "status": "disabled"
+    },
+    {
+      "id": "matplotlib",
+      "capability_area": "data_visualization",
+      "package": "matplotlib==3.11.2",
+      "repository_url": "https://github.com/matplotlib/matplotlib",
+      "pinned_commit_sha": "8edf56057f04e9daf5383d2618ab8a18c14a9e8a",
+      "artifact": "matplotlib-3.11.2-cp312-cp312-win_amd64.whl",
+      "artifact_sha256": "c5c1c68ee401fc98271263410f0e5ce88285abacf7627132914e8adf3d70ff43",
+      "license_spdx": "PSF-2.0 / Matplotlib-1.3+",
+      "installed_in_venv": null,
+      "dependencies": [
+        "numpy>=1.25",
+        "pillow>=9",
+        "fonttools>=4.28.2",
+        "contourpy",
+        "kiwisolver",
+        "cycler",
+        "pyparsing",
+        "python-dateutil"
+      ],
+      "resource_profile": "9.3 MB wheel (+ NumPy/Pillow ~35 MB), headless `Agg` backend uses 0 MiB VRAM and ~70 MB RSS.",
+      "existing_overlap": "No server-side chart renderer currently exists; lightweight SVG/HTML charts can also be rendered deterministically via first-party SVG templates + `S3` headless Chromium (`playwright 1.64.0`) with zero extra Python packages!",
+      "reusable_components": [
+        "Prefer declarative JSON chart specs rendered to deterministic SVG + verified in existing headless Chromium (`chromium-1248`) before adding Matplotlib + NumPy binary wheels."
+      ],
+      "acceptance_criteria": "Every plotted series value must be verified against upstream `analyze_structured_dataset` / `Decimal` outputs (axis-scale & zero-truncation check).",
+      "recommendation": "defer_prefer_declarative_svg_plus_playwright_first",
+      "status": "disabled"
+    },
+    {
+      "id": "markdown-it-py",
+      "capability_area": "technical_writing",
+      "package": "markdown-it-py==4.2.0 (installed) / 4.3.0 (latest)",
+      "repository_url": "https://github.com/executablebooks/markdown-it-py",
+      "pinned_commit_sha": "a805451ce8463d8c31e44bdc6bedeb3cae714577",
+      "artifact": "markdown_it_py-4.3.0-py3-none-any.whl",
+      "artifact_sha256": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+      "license_spdx": "MIT",
+      "installed_in_venv": "4.2.0",
+      "dependencies": [
+        "mdurl~=0.1"
+      ],
+      "resource_profile": "Already installed in .venv (`4.2.0`)! 97 KB pure-Python CommonMark AST parser, 0 MiB VRAM, <5 ms CPU.",
+      "existing_overlap": "Complements regex checks in `completion_policy.py` and `verifiers.py` with exact Markdown AST section, table, link, and fenced-code structure verification.",
+      "reusable_components": [
+        "Already-installed `markdown_it.MarkdownIt` token AST inspector for verifying required deliverable sections, table column parity, and citation link targets."
+      ],
+      "acceptance_criteria": "Zero package installation required (uses installed `4.2.0`); verifies heading hierarchy, balanced code fences, and citation anchors in <10 ms.",
+      "recommendation": "ready_in_venv_for_s4_deliverable_structure_checks",
+      "status": "disabled"
+    },
+    {
+      "id": "rank-bm25",
+      "capability_area": "local_knowledge_retrieval_and_research_reconciliation",
+      "package": "rank-bm25==0.2.2",
+      "repository_url": "https://github.com/dorianbrown/rank_bm25",
+      "pinned_commit_sha": "47aa3ddf8dc1ebeb7ef4e65f2b4536af44594099",
+      "artifact": "rank_bm25-0.2.2-py3-none-any.whl",
+      "artifact_sha256": "7bd4a95571adadfc271746fa146a4bcfd89c0cf731e49c3d1ad863290adbe8ae",
+      "license_spdx": "Apache-2.0",
+      "installed_in_venv": null,
+      "dependencies": [
+        "numpy"
+      ],
+      "resource_profile": "8 KB pure-Python file, but declares `numpy` dependency.",
+      "existing_overlap": "COMPLETE OVERLAP: Qwen Collective ALREADY runs native SQLite `FTS5` (`bm25(...)` ranking) in `working_memory.py` (`WorkingMemoryRetriever.search_project_epistemic_fts`) and `tools/codebase_intelligence/schema.py` (`search_fts`) in C speed with zero extra dependencies!",
+      "reusable_components": [
+        "DO NOT INSTALL. Extend existing SQLite `FTS5` `bm25()` + query-token decomposition and section-anchor metadata in `working_memory.py` instead."
+      ],
+      "acceptance_criteria": "Existing SQLite FTS5 `bm25()` outperforms Python-level BM25 with 0 extra dependencies and 0 MiB VRAM.",
+      "recommendation": "rejected_superseded_by_existing_sqlite_fts5",
+      "status": "disabled"
+    },
+    {
+      "id": "pysnooper",
+      "capability_area": "advanced_debugging",
+      "package": "pysnooper==1.2.3",
+      "repository_url": "https://github.com/cool-RR/PySnooper",
+      "pinned_commit_sha": "4be5c156ffc3315011c42ba521c4d8487052d289",
+      "artifact": "PySnooper-1.2.3-py2.py3-none-any.whl",
+      "artifact_sha256": "546372f0e72da89f8d1b89e758b7c05a478d65288569a1ca2cc1620e7b1b1944",
+      "license_spdx": "MIT",
+      "installed_in_venv": null,
+      "dependencies": [],
+      "resource_profile": "15 KB pure-Python wheel, 0 MiB VRAM; uses Python `sys.settrace`.",
+      "existing_overlap": "Python 3.12 stdlib `sys.monitoring` (PEP 669) + `bdb`/`trace`/`traceback` are already built into Python 3.12.10 with lower overhead and without decorator mutation of target files!",
+      "reusable_components": [
+        "Prefer a 60-line first-party stdlib `sys.monitoring` bounded variable-divergence tracer inside the sandboxed test runner (capped at 80 trace lines so 3B context is never flooded)."
+      ],
+      "acceptance_criteria": "Bounded trace summary (`<= 600` chars) pinpoints first variable divergence line on failing tests without modifying target source or installing external tracers.",
+      "recommendation": "prefer_stdlib_sys_monitoring_bounded_tracer",
+      "status": "disabled"
+    }
+  ]
+}
