@@ -15,7 +15,7 @@ Guarantees:
 """
 from __future__ import annotations
 
-from datetime import date as _iso_date
+from datetime import date as _iso_date, datetime as _iso_datetime, timezone as _iso_tz
 import hashlib
 import json
 import re
@@ -27,6 +27,9 @@ from app.services.orchestration.common import get_run_for_project, jdump, jload,
 
 DEFAULT_EFFECTIVE_AS_OF_DATE = "2026-11-04"
 _STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_STRICT_ISO_TIMESTAMP_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|z|[+-]\d{2}:\d{2})?$"
+)
 
 
 def validate_iso_as_of_date(raw_date: Any) -> str:
@@ -41,6 +44,71 @@ def validate_iso_as_of_date(raw_date: Any) -> str:
     except ValueError as exc:
         raise ValueError(f"Invalid calendar as_of_date {raw_date!r}: {exc}") from exc
     return s
+
+
+def parse_chronological_evidence_date(
+    raw_value: Any,
+    *,
+    field_name: str = "effective_date",
+    context_label: str = "",
+) -> str:
+    """Parse an evidence chronological field into a canonical UTC ISO-8601 calendar date (`YYYY-MM-DD`).
+
+    Accepted grammar (`DELIB-023` / `D1.2`):
+      1. Strict zero-padded ISO-8601 Gregorian calendar date: `YYYY-MM-DD`.
+      2. Strict zero-padded ISO-8601 timestamp: `YYYY-MM-DD[T ]HH:MM:SS[.f{1..9}][Z|±HH:MM]`
+         (converted to UTC when offset-aware, or interpreted as UTC when naive, and normalized to `YYYY-MM-DD`).
+
+    Rejects non-strings, non-zero-padded dates (e.g. `'2027-1-1'`), locale dates, and impossible Gregorian
+    dates (e.g. `'2026-02-31'`, `'2025-02-29'`) with a specific field-identifying `ValueError`.
+    """
+    ctx_suffix = f" ({context_label})" if context_label else ""
+    if not isinstance(raw_value, str):
+        raise ValueError(
+            f"Invalid {field_name} {raw_value!r}{ctx_suffix}: expected ISO-8601 YYYY-MM-DD or timestamp string."
+        )
+    s = raw_value.strip()
+    if _STRICT_ISO_DATE_RE.match(s):
+        try:
+            _iso_date.fromisoformat(s)
+        except ValueError as exc:
+            raise ValueError(f"Invalid calendar {field_name} {raw_value!r}{ctx_suffix}: {exc}") from exc
+        return s
+
+    ts_m = _STRICT_ISO_TIMESTAMP_RE.match(s)
+    if ts_m:
+        date_part, time_part, frac_part, tz_part = ts_m.groups()
+        try:
+            _iso_date.fromisoformat(date_part)
+        except ValueError as exc:
+            raise ValueError(f"Invalid calendar {field_name} {raw_value!r}{ctx_suffix}: {exc}") from exc
+        frac_norm = f".{frac_part[:6].ljust(6, '0')}" if frac_part else ""
+        tz_norm = "+00:00" if (tz_part in (None, "", "Z", "z")) else tz_part
+        iso_norm = f"{date_part}T{time_part}{frac_norm}{tz_norm}"
+        try:
+            dt = _iso_datetime.fromisoformat(iso_norm)
+        except ValueError as exc:
+            raise ValueError(f"Invalid timestamp {field_name} {raw_value!r}{ctx_suffix}: {exc}") from exc
+        return dt.astimezone(_iso_tz.utc).date().isoformat()
+
+    raise ValueError(
+        f"Invalid {field_name} {raw_value!r}{ctx_suffix}: expected strict ISO-8601 YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS[Z|±HH:MM]."
+    )
+
+
+def validate_quote_chronology_records(quotes: Any) -> None:
+    """Validate explicit chronological fields (`effective_date`, `date`, `valid_until`) on quote payloads."""
+    if not isinstance(quotes, list):
+        return
+    for idx, q in enumerate(quotes):
+        if not isinstance(q, dict):
+            continue
+        sup_label = str(q.get("supplier_id") or q.get("option_id") or q.get("name") or f"index_{idx}")
+        rev_label = q.get("revision", 1)
+        ctx = f"supplier='{sup_label}' revision={rev_label}"
+        for fname in ("effective_date", "date", "valid_until"):
+            if fname in q and q[fname] is not None and str(q[fname]).strip() != "":
+                parse_chronological_evidence_date(q[fname], field_name=fname, context_label=ctx)
 
 INPUT_KIND_TO_TOOLS: Dict[str, Set[str]] = {
     "raw_quotes": {"resolve_quote_revisions", "compare_options_against_constraints"},
@@ -328,6 +396,7 @@ def record_project_domain_inputs(
         persisted = _scan_persisted_domain_inputs(project_id)
 
     if quotes_data is not None:
+        validate_quote_chronology_records(quotes_data)
         _upsert_kind(
             "raw_quotes",
             quotes_data,

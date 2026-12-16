@@ -49,6 +49,57 @@ def handle_supplier_step(ctx: ExecutionStepContext) -> str:
             qualifiers={"decision_summary": ctx.op_summary, "producing_actor": "deterministic_tool"},
         )
 
+        if len(quote_res.get("resolved_quotes") or {}) == 0:
+            blocker_detail = (
+                f"NO_ELIGIBLE_QUOTES: 0 active supplier quotes eligible as of {eff_as_of_date} "
+                f"(future_excluded={len(quote_res.get('future_revisions_excluded') or [])}, "
+                f"invalid_dates={len(quote_res.get('invalid_date_records') or [])})."
+            )
+            wm.execute_checkpointed_work_boundary(
+                ctx.project_id,
+                ctx.tkey,
+                lambda _pkt: {
+                    "epistemic_category": "verification_failure",
+                    "verification_status": "blocked",
+                    "statement": blocker_detail,
+                    "publish_artifact": {
+                        "filename": ctx.next_tc["expected_output"],
+                        "content_bytes": quote_bytes,
+                    },
+                    "output_summary": {
+                        "active_suppliers": 0,
+                        "effective_as_of_date": eff_as_of_date,
+                        "blocker": blocker_detail,
+                        "decision_summary": ctx.op_summary,
+                    },
+                    "next_action": "supply_chronologically_eligible_quotes",
+                },
+            )
+            with db_transaction() as c:
+                c.execute(
+                    "UPDATE project_task_contracts SET status = 'blocked', blocker_conditions_json = ?, updated_at = ? WHERE project_id = ? AND task_key = ?",
+                    (jdump([blocker_detail]), now_iso(), ctx.project_id, ctx.tkey),
+                )
+            context_manager.save_project_memory_state(
+                ctx.project_id,
+                run_id=ctx.run_id,
+                current_cycle_phase="blocked",
+                escalation_step=7,
+                next_action={"action": "supply_chronologically_eligible_quotes", "blocker": blocker_detail},
+            )
+            ctx.steps_executed.append({
+                "task_key": ctx.tkey,
+                "status": "blocked",
+                "blocker": blocker_detail,
+                "selected_tool": ctx.val_gate["selected_tool"],
+                "action_origin": ctx.action_origin,
+                "proposal_validity": True,
+                "action_appropriateness": "unmeasured" if ctx.action_origin == "template" else True,
+                "execution_outcome": "succeeded",
+                "task_outcome": "blocked",
+            })
+            return "halt"
+
         res1 = wm.execute_checkpointed_work_boundary(
             ctx.project_id,
             ctx.tkey,

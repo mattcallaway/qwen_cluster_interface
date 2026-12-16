@@ -1618,5 +1618,101 @@ class TestPhase101L1ConsumedEvidenceIdentityAndCrashRecovery:
         assert len(active_a2) == 2
 
 
+class TestPhase101D1ChronologicalGrammarAndEligibility:
+    """DELIB-023 (`D1.2`): Strict chronological date grammar, UTC normalization, and downstream quote eligibility."""
+
+    def test_d1_2_future_timestamps_impossible_dates_and_malformed_dates_never_verify_or_learn(
+        self, isolated_db: Path
+    ) -> None:
+        from app.services.orchestration import tool_catalogue as tc_mod
+
+        base_quote = {"supplier_id": "SUP-A", "revision": 1, "unit_price": 55, "lead_time_days": 3}
+
+        # 1. Valid future ISO calendar date & valid future UTC timestamps -> blocked cleanly with 0 learning
+        for future_dt in ("2027-01-01", "2027-01-01T00:00:00Z", "2026-11-04T22:30:00-05:00"):
+            pid, _ = _new_project("Compare supplier quotes")
+            out = dl.advance_deliberate_project(
+                pid,
+                use_live_worker=False,
+                quotes_data=[{**base_quote, "effective_date": future_dt}],
+                as_of_date="2026-11-04",
+            )
+            assert out["final_cycle_phase"] == "blocked", f"Future date {future_dt} was not blocked: {out}"
+            assert out["establishes_protected_acceptance"] is False
+            assert [r for r in dl.query_verified_procedures("supplier_option_evaluation") if r["project_id"] == pid] == []
+
+        # 2. Impossible calendar dates & non-padded malformed dates -> field-specific ValueError + 0 learning
+        for bad_dt in ("2026-02-31", "2025-02-29", "2027-1-1", "11/04/2026"):
+            pid_bad, _ = _new_project("Compare supplier quotes")
+            with pytest.raises(ValueError) as exc_info:
+                dl.advance_deliberate_project(
+                    pid_bad,
+                    use_live_worker=False,
+                    quotes_data=[{**base_quote, "effective_date": bad_dt}],
+                    as_of_date="2026-11-04",
+                )
+            err_msg = str(exc_info.value)
+            assert "effective_date" in err_msg
+            assert bad_dt in err_msg
+            assert [r for r in dl.query_verified_procedures("supplier_option_evaluation") if r["project_id"] == pid_bad] == []
+
+            # Direct tool invocation without intake wrapper also fails closed
+            direct_res = tc_mod.resolve_quote_revisions(
+                [{**base_quote, "effective_date": bad_dt}],
+                as_of_date="2026-11-04",
+            )
+            assert direct_res["resolved_quotes"] == {}
+            assert len(direct_res["invalid_date_records"]) == 1
+            assert direct_res["invalid_date_records"][0]["field"] == "effective_date"
+
+        # 3. Malformed valid_until field specifically names `valid_until`
+        pid_vu, _ = _new_project("Compare supplier quotes")
+        with pytest.raises(ValueError) as vu_exc:
+            dl.advance_deliberate_project(
+                pid_vu,
+                use_live_worker=False,
+                quotes_data=[{**base_quote, "effective_date": "2026-01-01", "valid_until": "2026-04-31"}],
+                as_of_date="2026-11-04",
+            )
+        assert "valid_until" in str(vu_exc.value)
+        assert "2026-04-31" in str(vu_exc.value)
+
+    def test_d1_2_mixed_current_and_future_timestamp_revisions_consistent_across_all_downstream_tools(
+        self, isolated_db: Path
+    ) -> None:
+        mixed_quotes = [
+            # Eligible UTC timestamp on 2026-11-04 (`2026-11-05T01:00:00+05:00` == `2026-11-04T20:00:00Z`)
+            {"supplier_id": "SUP-A", "revision": 1, "unit_price": "58.00", "delivery_days": 5, "effective_date": "2026-11-05T01:00:00+05:00"},
+            # Ineligible future UTC timestamp (`2027-01-01T00:00:00Z`) offering an artificially cheaper $30 price
+            {"supplier_id": "SUP-A", "revision": 2, "unit_price": "30.00", "delivery_days": 4, "effective_date": "2027-01-01T00:00:00Z"},
+            # Eligible competing supplier
+            {"supplier_id": "SUP-B", "revision": 1, "unit_price": "64.00", "delivery_days": 6, "effective_date": "2026-10-15"},
+        ]
+        pid, _ = _new_project("Compare supplier quotes and synthesize recommendation", constraints=["Maximum budget: $900"])
+        out = dl.advance_deliberate_project(
+            pid,
+            use_live_worker=False,
+            quotes_data=mixed_quotes,
+            as_of_date="2026-11-04",
+        )
+        assert out["final_cycle_phase"] == "completed"
+        assert out["establishes_protected_acceptance"] is True
+
+        tcs = {tc["task_key"]: tc for tc in wm.list_task_contracts(pid)}
+        t2_sum = tcs["t2_evaluate_constraints"]["output_summary"]
+        assert t2_sum["recommended_supplier"] == "SUP-A"
+        assert t2_sum["recommended_revision"] == 1
+        assert t2_sum["total_cost"] == "580.00"
+        assert len(t2_sum["comparison_snapshot"]["quote_resolution"]["future_revisions_excluded"]) == 1
+
+        t3_art_id = tcs["t3_synthesize_recommendation"]["output_artifact_ids"][-1]
+        memo_path = Path(am.resolve_for_download(pid, t3_art_id)["path"])
+        memo_text = memo_path.read_text(encoding="utf-8")
+        assert "SUP-A" in memo_text
+        assert "580.00" in memo_text
+        assert "300.00" not in memo_text
+
+
+
 
 
