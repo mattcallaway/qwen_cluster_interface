@@ -138,7 +138,7 @@ def test_s1_immutable_v010_cards_and_13_capabilities() -> None:
     reg = sr.SkillRegistry.load_default()
     val = reg.validate_all_cards()
     assert val["valid"] is True, val["errors"]
-    assert val["verified_card_count"] == 6
+    assert val["verified_card_count"] == 7
 
     expected_caps = {
         "systematic_debugging",
@@ -157,10 +157,10 @@ def test_s1_immutable_v010_cards_and_13_capabilities() -> None:
     }
     assert expected_caps.issubset(set(reg.capabilities.keys()))
 
-    by_id = {e["id"]: e for e in reg.entries}
-    assert set(by_id.keys()) == set(EXPECTED_V010_CARD_SPECS.keys())
+    v010_by_id = {e["id"]: e for e in reg.entries if e["version"] == "0.1.0"}
+    assert set(v010_by_id.keys()) == set(EXPECTED_V010_CARD_SPECS.keys())
     for sid, (exp_bytes, exp_body, exp_sha) in EXPECTED_V010_CARD_SPECS.items():
-        entry = by_id[sid]
+        entry = v010_by_id[sid]
         assert entry["version"] == "0.1.0"
         assert entry["immutable_baseline"] is True
         assert entry["authority"] == []
@@ -170,6 +170,15 @@ def test_s1_immutable_v010_cards_and_13_capabilities() -> None:
         assert parsed["total_bytes"] == exp_bytes
         assert parsed["body_chars"] == exp_body
         assert parsed["sha256"] == exp_sha
+
+    v020_repair = next(e for e in reg.entries if e["id"] == "repair-with-test" and e["version"] == "0.2.0")
+    assert v020_repair["immutable_baseline"] is False
+    assert v020_repair["authority"] == []
+    parsed_020, err_020 = reg.load_verified_card(v020_repair)
+    assert err_020 is None and parsed_020 is not None
+    assert parsed_020["total_bytes"] == 545
+    assert parsed_020["body_chars"] == 422
+    assert parsed_020["sha256"] == "0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb"
 
 
 def test_s1_reproduce_all_28_standalone_prototype_checks() -> None:
@@ -974,24 +983,24 @@ def test_s1_multiple_applicable_skills_ambiguity_and_version_upgrades(tmp_path: 
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(src.read_bytes())
 
-    v020_dir = tmp_path / "cards" / "repair-with-test" / "0.2.0"
-    v020_dir.mkdir(parents=True, exist_ok=True)
-    v020_bytes = (
-        "---\nname: repair-with-test\ndescription: Prepare a narrow repair (v0.2.0).\n---\n\n"
+    v030_dir = tmp_path / "cards" / "repair-with-test" / "0.3.0"
+    v030_dir.mkdir(parents=True, exist_ok=True)
+    v030_bytes = (
+        "---\nname: repair-with-test\ndescription: Prepare a narrow repair (v0.3.0).\n---\n\n"
         "Restore the broken invariant inside its owning function without altering public signatures. "
         "Keep unrelated code intact and follow the patch response format.\n"
     ).encode("utf-8")
-    (v020_dir / "SKILL.md").write_bytes(v020_bytes)
+    (v030_dir / "SKILL.md").write_bytes(v030_bytes)
 
     upgraded_manifest = copy.deepcopy(base_manifest)
-    upgraded_manifest["manifest_version"] = "1.1.0"
-    repair_base = next(e for e in base_manifest["skills"] if e["id"] == "repair-with-test")
+    upgraded_manifest["manifest_version"] = "1.2.0"
+    repair_base = next(e for e in base_manifest["skills"] if e["id"] == "repair-with-test" and e["version"] == "0.1.0")
     upgraded_manifest["skills"].append({
         **copy.deepcopy(repair_base),
-        "version": "0.2.0",
+        "version": "0.3.0",
         "immutable_baseline": False,
-        "relative_path": "cards/repair-with-test/0.2.0/SKILL.md",
-        "sha256": hashlib.sha256(v020_bytes).hexdigest(),
+        "relative_path": "cards/repair-with-test/0.3.0/SKILL.md",
+        "sha256": hashlib.sha256(v030_bytes).hexdigest(),
     })
     reg_v2 = sr.SkillRegistry.from_dicts(manifest_obj=upgraded_manifest, skills_root=tmp_path)
 
@@ -1012,11 +1021,11 @@ def test_s1_multiple_applicable_skills_ambiguity_and_version_upgrades(tmp_path: 
         registry=reg_v2,
     )
     assert sel_v2["decision"] == "shadow_selected"
-    assert sel_v2["selected_skill"]["version"] == "0.2.0"
+    assert sel_v2["selected_skill"]["version"] == "0.3.0"
     assert any(r["id"] == "repair-with-test" and r["version"] == "0.1.0" and r["reason_code"] == "superseded_by_newer_version" for r in sel_v2["rejected_alternatives"])
 
-    # Revoking 0.2.0 falls back cleanly to non-revoked 0.1.0; revoking "repair-with-test" disables all versions
-    reg_rev_020 = reg_v2.with_revocations(["repair-with-test@0.2.0"])
+    # Revoking 0.3.0 and 0.2.0 falls back cleanly to non-revoked 0.1.0; revoking "repair-with-test" disables all versions
+    reg_rev_newer = reg_v2.with_revocations(["repair-with-test@0.3.0", "repair-with-test@0.2.0"])
     sel_fallback = sr.evaluate_shadow_skill_selection(
         contract={"task_key": "t2", "verifier_id": "verifier:protected_repo_bugfix_v1"},
         ledger=ledger,
@@ -1027,7 +1036,7 @@ def test_s1_multiple_applicable_skills_ambiguity_and_version_upgrades(tmp_path: 
             "failing_test": {"state": "failure_reproduced", "origin": "receipt", "source_ref": "f1"},
         },
         skills_mode="shadow",
-        registry=reg_rev_020,
+        registry=reg_rev_newer,
     )
     assert sel_fallback["decision"] == "shadow_selected"
     assert sel_fallback["selected_skill"]["version"] == "0.1.0"
@@ -1061,7 +1070,7 @@ def test_s1_multiple_applicable_skills_ambiguity_and_version_upgrades(tmp_path: 
         registry=reg_comp,
     )
     assert sel_comp["decision"] == "abstain_ambiguous_candidates"
-    assert sel_comp["ambiguity"]["competing_skill_ids"] == ["repair-with-test@0.2.0", "surgical-patch@0.1.0"]
+    assert sel_comp["ambiguity"]["competing_skill_ids"] == ["repair-with-test@0.3.0", "surgical-patch@0.1.0"]
 
 
 # ---------------------------------------------------------------------------

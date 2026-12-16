@@ -410,10 +410,21 @@ def select_prototype_card(
     else:
         entries = list(registry)
 
-    matches = [
+    raw_matches = [
         s for s in entries
         if s.get("contract") == task.get("contract") and s.get("stage") == task.get("stage")
     ]
+    # Preserve Check #27 (duplicate identical (id, version) entries trigger abstain),
+    # while resolving distinct semver versions of the same skill id to the highest active version.
+    seen_pairs = [(str(s.get("id") or ""), str(s.get("version") or "0.1.0")) for s in raw_matches]
+    if len(seen_pairs) != len(set(seen_pairs)):
+        return None, "abstain"
+    by_sid: Dict[str, List[Dict[str, Any]]] = {}
+    for s_item in raw_matches:
+        by_sid.setdefault(str(s_item.get("id") or ""), []).append(s_item)
+    matches: List[Dict[str, Any]] = []
+    for _sid, vers in by_sid.items():
+        matches.append(sorted(vers, key=lambda e: _parse_semver_tuple(str(e.get("version") or "0.1.0")), reverse=True)[0])
     if len(matches) != 1:
         return None, "abstain"
     s = matches[0]
@@ -1049,4 +1060,104 @@ def build_skill_shadow_telemetry_summary(
         "error_count": len(errors),
         "errors": errors,
         "evaluations": list(evaluations),
+    }
+
+
+APPROVED_S2_TRIAL_SKILLS: Set[Tuple[str, str]] = {
+    ("trace-defect", "0.1.0"),
+    ("repair-with-test", "0.2.0"),
+}
+
+
+def evaluate_s2_trial_skill_candidate(
+    *,
+    contract: Dict[str, Any],
+    ledger: Any,
+    domain: str,
+    domain_inputs: Dict[str, Any],
+    all_contracts: Sequence[Dict[str, Any]] = (),
+    epistemic_items: Sequence[Dict[str, Any]] = (),
+    repair_events: Sequence[Dict[str, Any]] = (),
+    preferred_model: str = "qwen2.5:3b",
+    remaining_context_chars: int = 6400,
+    registry: Optional[SkillRegistry] = None,
+    active_project_id: Optional[str] = None,
+    allowed_skill_versions: Optional[Set[Tuple[str, str]]] = None,
+) -> Dict[str, Any]:
+    """Isolated S2 experimental skill candidate selector (not reachable via production HTTP routes).
+
+    Runs full S1.1 integrity, domain/stage/verifier, model-compatibility, and evidence-prerequisite
+    qualification, then verifies that the winning `(id, version)` is explicitly approved for the
+    controlled S2 trial (`trace-defect@0.1.0`, `repair-with-test@0.2.0`) and returns the verified
+    card body for post-assembly token-budget evaluation.
+    """
+    reg = registry or SkillRegistry.load_default()
+    eval_rep = evaluate_shadow_skill_selection(
+        contract=contract,
+        ledger=ledger,
+        domain=domain,
+        domain_inputs=domain_inputs,
+        all_contracts=all_contracts,
+        epistemic_items=epistemic_items,
+        repair_events=repair_events,
+        preferred_model=preferred_model,
+        remaining_context_chars=remaining_context_chars,
+        skills_mode="shadow",
+        registry=reg,
+        active_project_id=active_project_id,
+    )
+    sel = eval_rep.get("selected_skill")
+    if eval_rep.get("decision") != "shadow_selected" or not isinstance(sel, dict):
+        return {
+            "eligible": False,
+            "evaluation": eval_rep,
+            "card": None,
+            "omission_reason": str(eval_rep.get("decision") or "not_selected"),
+        }
+
+    sid = str(sel.get("id") or "")
+    ver = str(sel.get("version") or "")
+    whitelist = allowed_skill_versions if allowed_skill_versions is not None else APPROVED_S2_TRIAL_SKILLS
+    if (sid, ver) not in whitelist:
+        return {
+            "eligible": False,
+            "evaluation": eval_rep,
+            "card": None,
+            "omission_reason": f"skill_version_not_in_s2_trial_whitelist:{sid}@{ver}",
+        }
+
+    matched_entry = next(
+        (e for e in reg.entries if e.get("id") == sid and e.get("version") == ver),
+        None,
+    )
+    if matched_entry is None:
+        return {
+            "eligible": False,
+            "evaluation": eval_rep,
+            "card": None,
+            "omission_reason": "matched_entry_missing",
+        }
+    parsed_card, card_err = reg.load_verified_card(matched_entry)
+    if card_err or parsed_card is None:
+        return {
+            "eligible": False,
+            "evaluation": eval_rep,
+            "card": None,
+            "omission_reason": f"card_verification_failed:{card_err}",
+        }
+
+    return {
+        "eligible": True,
+        "evaluation": eval_rep,
+        "card": {
+            "id": sid,
+            "version": ver,
+            "sha256": parsed_card["sha256"],
+            "body": parsed_card["body"],
+            "body_chars": parsed_card["body_chars"],
+            "total_bytes": parsed_card["total_bytes"],
+            "primary_capability": sel.get("primary_capability", ""),
+            "capabilities": list(sel.get("capabilities") or []),
+        },
+        "omission_reason": "",
     }
