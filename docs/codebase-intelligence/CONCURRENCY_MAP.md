@@ -1,6 +1,6 @@
 # CONCURRENCY & BACKGROUND EXECUTION MAP
 
-> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!WARNING]
 > This is a **structural concurrency map**, not a proof of race-condition absence. No deep multi-thread/multi-node race audit was performed in the prior partial audit.

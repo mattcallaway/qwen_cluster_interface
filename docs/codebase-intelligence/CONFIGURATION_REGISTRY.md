@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -35,15 +35,18 @@
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--tasks-max` | `scripts/qwen-sandbox-runner.py:120` | `32` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--timeout` | `scripts/qwen-sandbox-runner.py:121` | `300` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--workspace` | `scripts/qwen-sandbox-runner.py:117` | `—` | `required` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--allow-dirty-preflight` | `tools/run_s2_benchmark_resumable.py:680` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--authorize-scored-480-execution` | `tools/run_s2_benchmark_resumable.py:719` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--dry-run-validate` | `tools/run_s2_benchmark_resumable.py:675` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--experiment-id` | `tools/run_s2_benchmark_resumable.py:701` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--max-trials-this-invocation` | `tools/run_s2_benchmark_resumable.py:707` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--output-dir` | `tools/run_s2_benchmark_resumable.py:685` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--resume` | `tools/run_s2_benchmark_resumable.py:691` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--simulate-pre-inference-outage-at-row` | `tools/run_s2_benchmark_resumable.py:713` | `None` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--synthetic-rehearsal` | `tools/run_s2_benchmark_resumable.py:696` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/export_s221_rehearsal_evidence.py:--allow-dirty-worktree` | `tools/export_s221_rehearsal_evidence.py:382` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/export_s221_rehearsal_evidence.py:--export-dir` | `tools/export_s221_rehearsal_evidence.py:380` | `DEFAULT_EXPORT_DIR` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/export_s221_rehearsal_evidence.py:--verify-from-published-jsonl` | `tools/export_s221_rehearsal_evidence.py:381` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--allow-dirty-preflight` | `tools/run_s2_benchmark_resumable.py:778` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--authorize-scored-480-execution` | `tools/run_s2_benchmark_resumable.py:817` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--dry-run-validate` | `tools/run_s2_benchmark_resumable.py:773` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--experiment-id` | `tools/run_s2_benchmark_resumable.py:799` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--max-trials-this-invocation` | `tools/run_s2_benchmark_resumable.py:805` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--output-dir` | `tools/run_s2_benchmark_resumable.py:783` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--resume` | `tools/run_s2_benchmark_resumable.py:789` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--simulate-pre-inference-outage-at-row` | `tools/run_s2_benchmark_resumable.py:811` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--synthetic-rehearsal` | `tools/run_s2_benchmark_resumable.py:794` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `tools/run_s2_smoke_test.py:--model` | `tools/run_s2_smoke_test.py:381` | `qwen2.5:3b` | `optional` | 1 | 0 | — |
 | `cli_arg` | `tools/run_s2_smoke_test.py:--output-dir` | `tools/run_s2_smoke_test.py:380` | `—` | `required` | 1 | 0 | — |
 | `cli_arg` | `tools/run_s2_smoke_test.py:--seed` | `tools/run_s2_smoke_test.py:382` | `202601` | `optional` | 1 | 0 | — |

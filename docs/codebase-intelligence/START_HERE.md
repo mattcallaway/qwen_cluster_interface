@@ -1,21 +1,21 @@
 # START HERE — Qwen Collective Codebase Intelligence
 
-> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Measured Repository Snapshot
 
 | Dimension | Measured Count | Details |
 |---|---:|---|
-| **Repository entries inventoried** | **1,167** | `1165` tracked · `0` untracked · `2` ignored |
-| **Content-indexed text files** | **1,074** | `0` active Python parser errors |
-| **Indexed symbols** | **6,020** | Python classes, functions, async defs, methods, fixtures, constants + JS functions |
+| **Repository entries inventoried** | **1,178** | `1176` tracked · `0` untracked · `2` ignored |
+| **Content-indexed text files** | **1,085** | `0` active Python parser errors |
+| **Indexed symbols** | **6,116** | Python classes, functions, async defs, methods, fixtures, constants + JS functions |
 | **HTTP routes registered** | **287** | `273` `control_server` · `9` `qc_gpu_worker` · `3` `legacy_vps_worker` (100% live FastAPI parity) |
-| **Typed execution/dependency edges** | **28,377** | `CALLS`, `IMPORTS`, `INHERITS`, `HANDLED_BY`, `READS_TABLE`, `WRITES_TABLE`, `READS_CONFIG`, `TESTS_*`, `UI_CALLS_ROUTE` |
-| **Unresolved dynamic references** | **27** | Dynamic imports, `getattr`, dynamic SQL queries explicitly isolated |
-| **Data models & persistence stores** | **122** | `118` SQLite tables / FTS5 indexes + `4` filesystem vaults (`2,190` SQL query sites) |
-| **Configuration settings** | **141** | Environment variables, Pydantic `Settings` fields, and CLI flags |
+| **Typed execution/dependency edges** | **28,786** | `CALLS`, `IMPORTS`, `INHERITS`, `HANDLED_BY`, `READS_TABLE`, `WRITES_TABLE`, `READS_CONFIG`, `TESTS_*`, `UI_CALLS_ROUTE` |
+| **Unresolved dynamic references** | **28** | Dynamic imports, `getattr`, dynamic SQL queries explicitly isolated |
+| **Data models & persistence stores** | **122** | `118` SQLite tables / FTS5 indexes + `4` filesystem vaults (`2,194` SQL query sites) |
+| **Configuration settings** | **144** | Environment variables, Pydantic `Settings` fields, and CLI flags |
 | **Product & operational features** | **18** | End-to-end mapped from UI templates → routes → services → SQLite tables → tests |
-| **Test functions cataloged** | **1,465** | Across `156` test files, linked to latest JUnit pass/fail outcomes & coverage % |
+| **Test functions cataloged** | **1,476** | Across `156` test files, linked to latest JUnit pass/fail outcomes & coverage % |
 | **Imported multi-era audit findings** | **109** | `35` Dec 2026 (`AUD-0001..0040`) + `16` Nov 2026 (`AUD-01..12`) + `18` Oct 2026 (`F-01..18`) |
 
 ## 2. Where Should You Go First?

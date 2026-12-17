@@ -1,18 +1,18 @@
 # TECHNOLOGY CATALOG
 
-> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Languages & File Formats by Git State
 
 | Language / Format | Git State | File Count | Total Lines |
 |---|---|---:|---:|
-| `python` | `tracked` | 452 | 184,637 |
-| `markdown` | `tracked` | 301 | 43,466 |
-| `json` | `tracked` | 165 | 116,023 |
+| `python` | `tracked` | 455 | 188,070 |
+| `markdown` | `tracked` | 302 | 43,630 |
+| `json` | `tracked` | 169 | 127,039 |
 | `binary_image` | `tracked` | 91 | 0 |
 | `text` | `tracked` | 57 | 26,609 |
 | `html_jinja2` | `tracked` | 37 | 9,851 |
-| `jsonl` | `tracked` | 22 | 48,465 |
+| `jsonl` | `tracked` | 25 | 50,306 |
 | `batch` | `tracked` | 6 | 147 |
 | `powershell` | `tracked` | 5 | 480 |
 | `javascript` | `tracked` | 4 | 501 |
