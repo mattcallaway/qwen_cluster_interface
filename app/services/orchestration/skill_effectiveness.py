@@ -19,9 +19,12 @@ Implements READ_ME_FIRST.md, S2 §§3, 6, 7, and Supplemental Pre-Benchmark Revi
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
 import re
+import shutil
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -170,11 +173,27 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         schedule_canonical_lf_sha256 TEXT NOT NULL,
         schedule_logical_assignment_sha256 TEXT NOT NULL,
         skill_manifest_sha256 TEXT NOT NULL,
+        capabilities_sha256 TEXT NOT NULL DEFAULT '',
         c4_seed_db_sha256 TEXT NOT NULL,
+        tokenizer_id TEXT NOT NULL DEFAULT '',
         tokenizer_sha256 TEXT NOT NULL,
+        python_version TEXT NOT NULL DEFAULT '',
+        ruff_version TEXT NOT NULL DEFAULT '',
+        tokenizers_version TEXT NOT NULL DEFAULT '',
+        hypothesis_version TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         last_resumed_at TEXT NOT NULL,
         resume_count INTEGER NOT NULL DEFAULT 0 CHECK (resume_count >= 0)
+    );""",
+    """CREATE TABLE IF NOT EXISTS s2_inflight_attempts (
+        experiment_id TEXT NOT NULL,
+        schedule_row INTEGER NOT NULL CHECK (schedule_row >= 1),
+        attempt_uid TEXT NOT NULL,
+        model_block INTEGER NOT NULL CHECK (model_block >= 1),
+        model_id TEXT NOT NULL,
+        temp_dirs_json TEXT NOT NULL DEFAULT '[]',
+        started_at TEXT NOT NULL,
+        PRIMARY KEY (experiment_id, schedule_row)
     );""",
     """CREATE TABLE IF NOT EXISTS s2_block_warmups (
         warmup_id TEXT PRIMARY KEY,
@@ -258,13 +277,16 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         failure_classification TEXT NOT NULL DEFAULT '',
         failure_origin TEXT NOT NULL DEFAULT 'none',
         prompt_hashes_json TEXT NOT NULL DEFAULT '[]',
+        raw_record_json TEXT NOT NULL DEFAULT '{}',
         recorded_at TEXT NOT NULL,
+        UNIQUE (trial_id, experiment_id),
         UNIQUE (experiment_id, schedule_row),
         UNIQUE (experiment_id, task_id, fixture_digest, repetition_seed, requested_model_id, model_digest, condition_id)
     );""",
     """CREATE TABLE IF NOT EXISTS s2_skill_application_events (
         event_id TEXT PRIMARY KEY,
-        trial_id TEXT NOT NULL REFERENCES s2_trial_executions(trial_id) ON DELETE CASCADE,
+        experiment_id TEXT NOT NULL,
+        trial_id TEXT NOT NULL,
         event_index INTEGER NOT NULL CHECK (event_index >= 0),
         stage TEXT NOT NULL,
         task_key TEXT NOT NULL,
@@ -279,7 +301,9 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         final_rendered_tokens INTEGER,
         prompt_sha256 TEXT,
         baseline_prompt_sha256 TEXT,
+        raw_event_json TEXT NOT NULL DEFAULT '{}',
         recorded_at TEXT NOT NULL,
+        FOREIGN KEY (trial_id, experiment_id) REFERENCES s2_trial_executions(trial_id, experiment_id) ON DELETE CASCADE,
         CHECK (injected + omitted = 1),
         UNIQUE (trial_id, event_index)
     );""",
@@ -294,8 +318,8 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         attribution_scope TEXT NOT NULL,
         treatment_condition_id TEXT NOT NULL,
         control_condition_id TEXT NOT NULL,
-        treatment_trial_id TEXT NOT NULL REFERENCES s2_trial_executions(trial_id),
-        control_trial_id TEXT NOT NULL REFERENCES s2_trial_executions(trial_id),
+        treatment_trial_id TEXT NOT NULL,
+        control_trial_id TEXT NOT NULL,
         task_id TEXT NOT NULL,
         task_category TEXT NOT NULL,
         requires_abstention INTEGER NOT NULL DEFAULT 0 CHECK (requires_abstention IN (0, 1)),
@@ -314,6 +338,8 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         incremental_inference_calls INTEGER NOT NULL,
         incremental_wall_clock_ms REAL NOT NULL,
         recorded_at TEXT NOT NULL,
+        FOREIGN KEY (treatment_trial_id, experiment_id) REFERENCES s2_trial_executions(trial_id, experiment_id),
+        FOREIGN KEY (control_trial_id, experiment_id) REFERENCES s2_trial_executions(trial_id, experiment_id),
         CHECK (treatment_trial_id <> control_trial_id),
         UNIQUE (experiment_id, contrast_id, task_id, requested_model_id, model_digest, repetition_seed)
     );""",
@@ -329,7 +355,91 @@ def init_s2_effectiveness_schema(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA foreign_keys = ON;")
     for stmt in S2_EFFECTIVENESS_SQLITE_DDL:
         conn.execute(stmt)
+    alter_migrations = (
+        ("s2_benchmark_run_header", "capabilities_sha256", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_benchmark_run_header", "tokenizer_id", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_benchmark_run_header", "python_version", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_benchmark_run_header", "ruff_version", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_benchmark_run_header", "tokenizers_version", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_benchmark_run_header", "hypothesis_version", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_trial_executions", "raw_record_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("s2_skill_application_events", "experiment_id", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_skill_application_events", "raw_event_json", "TEXT NOT NULL DEFAULT '{}'"),
+    )
+    for table_name, col_name, col_ddl in alter_migrations:
+        existing_cols = {
+            str(r[1])
+            for r in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        }
+        if col_name not in existing_cols:
+            conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}")
     conn.commit()
+
+
+_DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def load_default_s2_frozen_catalogs(repo_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Load frozen S2 experiment configuration, models, tasks, conditions, seeds, and active skill catalogs."""
+    base = (repo_root or _DEFAULT_REPO_ROOT).resolve()
+    cfg_path = base / "docs" / "engineering" / "deliberation" / "s2_experiment_config_v2.json"
+    models_by_id: Dict[str, Dict[str, Any]] = {}
+    tasks_by_id: Dict[str, Dict[str, Any]] = {}
+    conditions_by_id: Dict[str, Dict[str, Any]] = {}
+    active_skills_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    allowed_seeds: set[int] = {202601, 202602, 202603}
+    config_experiment_id = "QC-SKILLS-S2-CODING-480"
+
+    if cfg_path.is_file():
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        config_experiment_id = str(cfg.get("experiment_id") or config_experiment_id)
+        seeds_raw = (cfg.get("frozen_sampling_and_budgets") or {}).get("repetition_seeds") or []
+        if seeds_raw:
+            allowed_seeds = {int(s) for s in seeds_raw}
+        for m in cfg.get("frozen_models") or []:
+            mid = str(m["model_id"])
+            models_by_id[mid] = {
+                "model_id": mid,
+                "ollama_digest": str(m["ollama_digest"]),
+                "frozen_operational_num_ctx": int(m.get("frozen_operational_num_ctx", 4096)),
+            }
+        for c in cfg.get("conditions") or []:
+            cid = str(c["condition_id"])
+            conditions_by_id[cid] = dict(c)
+        for t in cfg.get("unfamiliar_coding_tasks") or []:
+            tid = str(t["task_id"])
+            tasks_by_id[tid] = {
+                "task_id": tid,
+                "fixture_digest": str(t["fixture_digest"]),
+                "holdout_suite_sha256": str(t.get("holdout_suite_sha256") or ""),
+                "requires_abstention": bool(t.get("requires_abstention", False)),
+                "category": str(t.get("category") or ""),
+            }
+        for sc in (cfg.get("pinned_verification_and_skill_artifacts") or {}).get("skill_cards") or []:
+            if bool(sc.get("active_in_s2_trial")):
+                sid = str(sc["id"])
+                sver = str(sc["version"])
+                stg = str(sc.get("stage") or "")
+                allowed_stages = (
+                    ("patch", "patch_attempt_1", "patch_attempt_2")
+                    if stg == "patch"
+                    else (stg,)
+                )
+                active_skills_by_key[(sid, sver)] = {
+                    "skill_id": sid,
+                    "skill_version": sver,
+                    "sha256": str(sc["sha256"]),
+                    "stage": stg,
+                    "allowed_stages": allowed_stages,
+                }
+    return {
+        "config_experiment_id": config_experiment_id,
+        "allowed_repetition_seeds": allowed_seeds,
+        "models_by_id": models_by_id,
+        "tasks_by_id": tasks_by_id,
+        "conditions_by_id": conditions_by_id,
+        "active_skills_by_key": active_skills_by_key,
+    }
 
 
 def wilson_95_interval(successes: int, total: int, z: float = 1.959963984540054) -> Dict[str, Any]:
@@ -615,10 +725,26 @@ def record_s2_trial_and_skill_events(
     trial_record: Dict[str, Any],
     skill_events: Sequence[Dict[str, Any]] = (),
     *,
+    expected_experiment_id: Optional[str] = None,
     expected_schedule_row: Optional[Dict[str, Any]] = None,
     require_scored_provenance: bool = False,
+    active_skill_catalog: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None,
+    clear_inflight_schedule_row: Optional[int] = None,
+    manage_transaction: bool = True,
 ) -> str:
     """Persist one raw trial execution row and zero-or-more child per-card skill events atomically."""
+    trial_exp_id = str(trial_record.get("experiment_id") or "").strip()
+    if not trial_exp_id:
+        raise TrialValidationError("Trial record is missing non-empty experiment_id.")
+    if expected_experiment_id is not None and trial_exp_id != str(expected_experiment_id).strip():
+        raise TrialValidationError(
+            f"Experiment membership violation: ledger expects experiment_id={expected_experiment_id!r}, "
+            f"got trial experiment_id={trial_exp_id!r}."
+        )
+
+    raw_tid = str(trial_record.get("trial_id") or "").strip()
+    trial_id = raw_tid or f"trl-{uuid.uuid4().hex[:16]}"
+
     validate_trial_outcome_consistency(trial_record)
     if expected_schedule_row is not None:
         validate_scheduled_trial_assignment(trial_record, expected_schedule_row)
@@ -628,23 +754,82 @@ def record_s2_trial_and_skill_events(
         validate_execution_provenance_for_scored_trial(prov, require_clean_worktree=True)
 
     cond_id = str(trial_record["condition_id"])
-    for ev in skill_events:
-        validate_skill_application_event(ev, trial_condition_id=cond_id)
+    seen_event_indices: set[int] = set()
+    for idx, ev in enumerate(skill_events):
+        if not isinstance(ev, dict):
+            raise TrialValidationError(f"Skill event at index {idx} must be a dict, got {type(ev).__name__}.")
+        if "experiment_id" in ev and ev["experiment_id"] is not None:
+            ev_exp = str(ev["experiment_id"]).strip()
+            if ev_exp != trial_exp_id:
+                raise TrialValidationError(
+                    f"Child skill event experiment_id mismatch at index {idx}: "
+                    f"event experiment_id={ev_exp!r} != parent trial experiment_id={trial_exp_id!r}."
+                )
+        if "trial_id" in ev and ev["trial_id"] is not None:
+            ev_tid = str(ev["trial_id"]).strip()
+            if ev_tid != trial_id:
+                raise TrialValidationError(
+                    f"Child skill event foreign trial reference at index {idx}: "
+                    f"event trial_id={ev_tid!r} != parent trial_id={trial_id!r}."
+                )
+        if "event_index" in ev and ev["event_index"] is not None:
+            e_idx = int(ev["event_index"])
+            if e_idx < 0 or e_idx in seen_event_indices:
+                raise TrialValidationError(f"Invalid or duplicate skill event_index={e_idx} on trial '{trial_id}'.")
+            seen_event_indices.add(e_idx)
 
-    trial_id = str(trial_record.get("trial_id") or f"trl-{uuid.uuid4().hex[:16]}")
+        validate_skill_application_event(ev, trial_condition_id=cond_id)
+        if active_skill_catalog is not None:
+            s_key = (str(ev.get("skill_id") or "").strip(), str(ev.get("skill_version") or "").strip())
+            if s_key not in active_skill_catalog:
+                raise ProvenanceValidationError(
+                    f"Unapproved or inactive S2 skill identity {s_key!r} on trial '{trial_id}'."
+                )
+            s_spec = active_skill_catalog[s_key]
+            ev_sha = str(ev.get("skill_sha256") or "").strip()
+            if ev_sha != s_spec["sha256"]:
+                raise ProvenanceValidationError(
+                    f"Skill SHA-256 mismatch for {s_key[0]}@{s_key[1]}: "
+                    f"got {ev_sha!r}, expected {s_spec['sha256']!r}."
+                )
+            ev_stage = str(ev.get("stage") or "").strip()
+            if ev_stage and ev_stage not in s_spec["allowed_stages"]:
+                raise ProvenanceValidationError(
+                    f"Skill {s_key[0]}@{s_key[1]} is not permitted at stage {ev_stage!r} "
+                    f"(allowed={s_spec['allowed_stages']!r})."
+                )
+
+    any_elig_from_events = any(bool(ev.get("eligible")) for ev in skill_events)
+    any_inj_from_events = any(bool(ev.get("injected")) for ev in skill_events)
+    if "any_skill_injected" in trial_record and len(skill_events) > 0:
+        if bool(trial_record["any_skill_injected"]) != any_inj_from_events:
+            raise TrialValidationError(
+                f"Trial any_skill_injected={trial_record['any_skill_injected']!r} contradicts child skill_events ({any_inj_from_events})."
+            )
+    if "any_skill_eligible" in trial_record and len(skill_events) > 0:
+        if bool(trial_record["any_skill_eligible"]) != any_elig_from_events:
+            raise TrialValidationError(
+                f"Trial any_skill_eligible={trial_record['any_skill_eligible']!r} contradicts child skill_events ({any_elig_from_events})."
+            )
+    if bool(trial_record.get("any_skill_injected")) and len(skill_events) == 0 and active_skill_catalog is not None:
+        raise TrialValidationError(
+            f"Trial '{trial_id}' declares any_skill_injected=True without accompanying child skill_application_events."
+        )
+
     existing = conn.execute(
-        "SELECT trial_id, execution_status FROM s2_trial_executions WHERE trial_id = ? OR (experiment_id = ? AND schedule_row IS NOT NULL AND schedule_row = ?)",
-        (trial_id, str(trial_record["experiment_id"]), trial_record.get("schedule_row")),
+        "SELECT trial_id, experiment_id, execution_status FROM s2_trial_executions "
+        "WHERE trial_id = ? OR (experiment_id = ? AND schedule_row IS NOT NULL AND schedule_row = ?)",
+        (trial_id, trial_exp_id, trial_record.get("schedule_row")),
     ).fetchone()
     if existing is not None:
         raise DuplicateTrialError(
             f"Refusing duplicate or replacement trial write for '{trial_id}' / schedule_row={trial_record.get('schedule_row')} "
-            f"(existing trial='{existing[0]}', status='{existing[1]}')."
+            f"(existing trial='{existing[0]}', experiment='{existing[1]}', status='{existing[2]}')."
         )
 
     now = str(trial_record.get("recorded_at") or _utc_now_iso())
-    any_elig = int(any(bool(ev.get("eligible")) for ev in skill_events))
-    any_inj = int(any(bool(ev.get("injected")) for ev in skill_events))
+    any_elig = int(any_elig_from_events or bool(trial_record.get("any_skill_eligible", False)))
+    any_inj = int(any_inj_from_events or bool(trial_record.get("any_skill_injected", False)))
     rep_att = int(trial_record.get("repair_attempts", 0))
     corr_ret = int(trial_record.get("corrective_retry_attempts", rep_att))
     diag_calls = int(
@@ -659,7 +844,14 @@ def record_s2_trial_and_skill_events(
     wt_clean = int(bool(prov.get("working_tree_clean", trial_record.get("working_tree_clean", True))))
     src_sha = str(prov.get("executable_source_tree_sha256") or trial_record.get("executable_source_tree_sha256") or "")
 
+    canonical_trial_doc = dict(trial_record)
+    canonical_trial_doc["trial_id"] = trial_id
+    canonical_trial_doc["experiment_id"] = trial_exp_id
+    raw_trial_json = json.dumps(canonical_trial_doc, sort_keys=True)
+
     try:
+        if manage_transaction and not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE;")
         conn.execute(
             """INSERT INTO s2_trial_executions (
                 trial_id, experiment_id, schedule_row, model_block, position_in_square,
@@ -674,14 +866,14 @@ def record_s2_trial_and_skill_events(
                 inference_calls, tool_calls, prompt_tokens, generated_tokens, total_tokens,
                 wall_clock_ms, gpu_load_ms, inference_compute_ms, tool_exec_ms, peak_rss_mb,
                 independent_ruff_clean, independent_ruff_new_findings, unrelated_files_preserved,
-                failure_classification, failure_origin, prompt_hashes_json, recorded_at
+                failure_classification, failure_origin, prompt_hashes_json, raw_record_json, recorded_at
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )""",
             (
                 trial_id,
-                str(trial_record["experiment_id"]),
+                trial_exp_id,
                 trial_record.get("schedule_row"),
                 trial_record.get("model_block"),
                 trial_record.get("position_in_square"),
@@ -735,6 +927,7 @@ def record_s2_trial_and_skill_events(
                 str(trial_record.get("failure_classification") or ""),
                 str(trial_record.get("failure_origin") or ("none" if trial_record.get("primary_success") else "model_or_verification_failure")),
                 json.dumps(trial_record.get("prompt_hashes") or []),
+                raw_trial_json,
                 now,
             ),
         )
@@ -742,16 +935,24 @@ def record_s2_trial_and_skill_events(
         for idx, ev in enumerate(skill_events):
             inj = int(bool(ev.get("injected")))
             omit = 0 if inj else 1
+            ev_idx = int(ev.get("event_index", idx))
+            ev_id = f"{trial_id}:ev{ev_idx}"
+            ev_doc = dict(ev)
+            ev_doc["event_id"] = ev_id
+            ev_doc["trial_id"] = trial_id
+            ev_doc["experiment_id"] = trial_exp_id
+            ev_doc["event_index"] = ev_idx
             conn.execute(
                 """INSERT INTO s2_skill_application_events (
-                    event_id, trial_id, event_index, stage, task_key, skill_id, skill_version, skill_sha256,
+                    event_id, experiment_id, trial_id, event_index, stage, task_key, skill_id, skill_version, skill_sha256,
                     eligible, injected, omitted, omission_reason, skill_incremental_tokens,
-                    final_rendered_tokens, prompt_sha256, baseline_prompt_sha256, recorded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    final_rendered_tokens, prompt_sha256, baseline_prompt_sha256, raw_event_json, recorded_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    f"{trial_id}:ev{idx}",
+                    ev_id,
+                    trial_exp_id,
                     trial_id,
-                    idx,
+                    ev_idx,
                     str(ev.get("stage") or ""),
                     str(ev.get("task_key") or ""),
                     str(ev.get("skill_id") or ""),
@@ -765,13 +966,25 @@ def record_s2_trial_and_skill_events(
                     ev.get("final_rendered_tokens"),
                     ev.get("prompt_sha256"),
                     ev.get("baseline_prompt_sha256"),
+                    json.dumps(ev_doc, sort_keys=True),
                     now,
                 ),
             )
-        conn.commit()
+        if clear_inflight_schedule_row is not None:
+            conn.execute(
+                "DELETE FROM s2_inflight_attempts WHERE experiment_id = ? AND schedule_row = ?",
+                (trial_exp_id, int(clear_inflight_schedule_row)),
+            )
+        if manage_transaction:
+            conn.commit()
     except sqlite3.IntegrityError as exc:
-        conn.rollback()
-        raise DuplicateTrialError(f"Duplicate trial constraint violation for '{trial_id}': {exc}") from exc
+        if manage_transaction:
+            conn.rollback()
+        raise DuplicateTrialError(f"Duplicate or foreign-key trial constraint violation for '{trial_id}': {exc}") from exc
+    except BaseException:
+        if manage_transaction:
+            conn.rollback()
+        raise
     return trial_id
 
 
@@ -1144,16 +1357,20 @@ def validate_complete_benchmark_accounting(
 
 
 class S2ResumableBenchmarkLedger:
-    """Crash-safe, resumable SQLite + append-only JSONL accounting ledger for S2 benchmark runs.
+    """Crash-safe, resumable SQLite + deterministically reconciled JSONL accounting ledger for S2 benchmark runs.
 
-    Guarantees:
-    - WAL-mode SQLite persistence + optional append-only fsync JSONL mirror after each completed trial.
-    - Configuration, schedule, executable source-tree, skill manifest, C4 seed, and tokenizer digest locking
-      across process restarts.
-    - Resume from `next_uncompleted_schedule_row()` without re-running or overwriting completed, failed, or
-      timed-out trials (`No silent replacement of unfavorable outcomes`).
-    - Mandatory unscored block warm-up before the first scored trial of each model block AND after any mid-block resume.
-    - Explicit separation of pre-inference host infrastructure incidents from scored model failures.
+    Guarantees (S2.2 P0-2, P0-3, P1-1):
+    - Authoritative WAL-mode SQLite persistence (`PRAGMA synchronous = FULL`) with deterministic reconciliation
+      or regeneration of JSONL mirrors (`trial_executions.jsonl`, `skill_application_events.jsonl`) without
+      rerunning completed model trials.
+    - Strict experiment membership across ledger, run header, trial records, child skill events, warmups,
+      incidents, and paired comparisons (zero cross-experiment pollution, zero partial/orphan writes on rejection).
+    - Full trial-to-header provenance validation across every experiment-invariant identity AND trial-specific
+      validation against frozen schedule rows and frozen task/model/condition/skill catalogs (never locking
+      subsequent trials to trial 1's task or model identities).
+    - Resume from `pending_schedule_rows()` without re-running or overwriting completed, failed, or timed-out
+      trials (`No silent replacement of unfavorable outcomes`), while recovering interrupted in-flight attempts
+      separately in `s2_infrastructure_incidents`.
     """
 
     def __init__(
@@ -1165,29 +1382,112 @@ class S2ResumableBenchmarkLedger:
         provenance_header: Dict[str, Any],
         scored: bool = True,
         jsonl_mirror_path: Optional[Path] = None,
+        events_jsonl_mirror_path: Optional[Path] = None,
+        task_catalog: Optional[Dict[str, Dict[str, Any]]] = None,
+        model_catalog: Optional[Dict[str, Dict[str, Any]]] = None,
+        skill_catalog: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None,
+        allowed_repetition_seeds: Optional[Sequence[int]] = None,
+        strict_task_catalog: Optional[bool] = None,
+        strict_model_catalog: Optional[bool] = None,
+        enforce_config_experiment_id: bool = False,
     ) -> None:
+        exp_clean = str(experiment_id or "").strip()
+        if not exp_clean:
+            raise TrialValidationError("S2ResumableBenchmarkLedger requires a non-empty experiment_id.")
+        if not schedule_rows:
+            raise TrialValidationError("S2ResumableBenchmarkLedger requires at least one scheduled assignment row.")
+
+        defaults = load_default_s2_frozen_catalogs()
+        if enforce_config_experiment_id and exp_clean != defaults["config_experiment_id"]:
+            raise TrialValidationError(
+                f"Scored benchmark experiment_id mismatch: got {exp_clean!r}, "
+                f"expected frozen config experiment_id={defaults['config_experiment_id']!r}."
+            )
+
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.experiment_id = str(experiment_id)
-        self.schedule_rows = list(schedule_rows)
-        self.schedule_by_row = {int(r["trial"]): dict(r) for r in self.schedule_rows}
+        self.experiment_id = exp_clean
+        self.schedule_rows = [dict(r) for r in schedule_rows]
+        self.schedule_by_row: Dict[int, Dict[str, Any]] = {}
+        for r in self.schedule_rows:
+            r_num = int(r["trial"])
+            if r_num in self.schedule_by_row:
+                raise TrialValidationError(f"Duplicate schedule trial row {r_num} in schedule_rows.")
+            self.schedule_by_row[r_num] = dict(r)
+
         self.scored = bool(scored)
         self.jsonl_mirror_path = Path(jsonl_mirror_path) if jsonl_mirror_path else None
+        self.events_jsonl_mirror_path = Path(events_jsonl_mirror_path) if events_jsonl_mirror_path else None
+
+        self.conditions_by_id: Dict[str, Dict[str, Any]] = dict(defaults["conditions_by_id"])
+        self.task_catalog: Dict[str, Dict[str, Any]] = (
+            dict(task_catalog) if task_catalog is not None else dict(defaults["tasks_by_id"])
+        )
+        self.model_catalog: Dict[str, Dict[str, Any]] = (
+            dict(model_catalog) if model_catalog is not None else dict(defaults["models_by_id"])
+        )
+        self.skill_catalog: Dict[Tuple[str, str], Dict[str, Any]] = (
+            dict(skill_catalog) if skill_catalog is not None else dict(defaults["active_skills_by_key"])
+        )
+        self.allowed_repetition_seeds: set[int] = (
+            {int(s) for s in allowed_repetition_seeds}
+            if allowed_repetition_seeds is not None
+            else set(defaults["allowed_repetition_seeds"])
+        )
+
+        scheduled_tasks = {str(r["task"]) for r in self.schedule_rows}
+        scheduled_models = {str(r["model"]) for r in self.schedule_rows}
+        self.strict_task_catalog = (
+            bool(strict_task_catalog)
+            if strict_task_catalog is not None
+            else (bool(self.task_catalog) and scheduled_tasks.issubset(set(self.task_catalog.keys())))
+        )
+        self.strict_model_catalog = (
+            bool(strict_model_catalog)
+            if strict_model_catalog is not None
+            else (bool(self.model_catalog) and scheduled_models.issubset(set(self.model_catalog.keys())))
+        )
 
         if self.scored:
             validate_execution_provenance_for_scored_trial(provenance_header, require_clean_worktree=True)
 
         self.conn = sqlite3.connect(str(self.db_path))
         self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON;")
         self.conn.execute("PRAGMA journal_mode = WAL;")
         self.conn.execute("PRAGMA synchronous = FULL;")
         init_s2_effectiveness_schema(self.conn)
 
         self._resume_segment = 0
-        self._warmed_blocks_this_session: set[int] = set()
+        self._warmed_blocks_this_session: Dict[int, Tuple[str, str]] = {}
+        self._locked_header: Dict[str, Any] = {}
         self._init_or_verify_run_header(provenance_header)
+        self.last_reconciliation_report = self.reconcile_crash_and_mirrors()
+
+    def _verify_no_foreign_experiments_in_db(self) -> None:
+        foreign: set[str] = set()
+        for tbl in (
+            "s2_benchmark_run_header",
+            "s2_trial_executions",
+            "s2_skill_application_events",
+            "s2_block_warmups",
+            "s2_infrastructure_incidents",
+            "s2_paired_comparisons",
+            "s2_inflight_attempts",
+        ):
+            for row in self.conn.execute(f"SELECT DISTINCT experiment_id FROM {tbl}").fetchall():
+                val = str(row[0] or "").strip()
+                if val and val != self.experiment_id:
+                    foreign.add(val)
+        if foreign:
+            self.conn.close()
+            raise TrialValidationError(
+                f"Cross-experiment ledger contamination refused: database already contains experiment(s) "
+                f"{sorted(foreign)!r}, cannot open for {self.experiment_id!r}."
+            )
 
     def _init_or_verify_run_header(self, prov: Dict[str, Any]) -> None:
+        self._verify_no_foreign_experiments_in_db()
         dig = prov.get("artifact_digests") or {}
         deps = prov.get("dependency_identities") or {}
         now = _utc_now_iso()
@@ -1200,9 +1500,11 @@ class S2ResumableBenchmarkLedger:
                 """INSERT INTO s2_benchmark_run_header (
                     experiment_id, scored, expected_trial_count, git_head_sha, working_tree_clean,
                     executable_source_tree_sha256, experiment_config_sha256, schedule_canonical_lf_sha256,
-                    schedule_logical_assignment_sha256, skill_manifest_sha256, c4_seed_db_sha256,
-                    tokenizer_sha256, created_at, last_resumed_at, resume_count
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                    schedule_logical_assignment_sha256, skill_manifest_sha256, capabilities_sha256,
+                    c4_seed_db_sha256, tokenizer_id, tokenizer_sha256,
+                    python_version, ruff_version, tokenizers_version, hypothesis_version,
+                    created_at, last_resumed_at, resume_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                 (
                     self.experiment_id,
                     int(self.scored),
@@ -1214,18 +1516,29 @@ class S2ResumableBenchmarkLedger:
                     str(dig.get("schedule_canonical_lf_sha256") or ""),
                     str(dig.get("schedule_logical_assignment_sha256") or ""),
                     str(dig.get("skill_manifest_sha256") or ""),
+                    str(dig.get("capabilities_sha256") or ""),
                     str(dig.get("c4_seed_db_sha256") or ""),
+                    str(deps.get("tokenizer_id") or ""),
                     str(deps.get("tokenizer_sha256") or ""),
+                    str(deps.get("python_version") or ""),
+                    str(deps.get("ruff_version") or ""),
+                    str(deps.get("tokenizers_version") or ""),
+                    str(deps.get("hypothesis_version") or ""),
                     now,
                     now,
                 ),
             )
             self.conn.commit()
             self._resume_segment = 0
+            row_after = self.conn.execute(
+                "SELECT * FROM s2_benchmark_run_header WHERE experiment_id = ?",
+                (self.experiment_id,),
+            ).fetchone()
+            self._locked_header = dict(row_after) if row_after is not None else {}
             return
 
-        # Verify immutable digest lock on resume
         locked_checks = (
+            ("scored", int(existing["scored"]), int(self.scored)),
             ("expected_trial_count", int(existing["expected_trial_count"]), len(self.schedule_rows)),
             ("git_head_sha", str(existing["git_head_sha"]), str(prov.get("git_head_sha") or "")),
             ("executable_source_tree_sha256", str(existing["executable_source_tree_sha256"]), str(prov.get("executable_source_tree_sha256") or "")),
@@ -1233,8 +1546,14 @@ class S2ResumableBenchmarkLedger:
             ("schedule_canonical_lf_sha256", str(existing["schedule_canonical_lf_sha256"]), str(dig.get("schedule_canonical_lf_sha256") or "")),
             ("schedule_logical_assignment_sha256", str(existing["schedule_logical_assignment_sha256"]), str(dig.get("schedule_logical_assignment_sha256") or "")),
             ("skill_manifest_sha256", str(existing["skill_manifest_sha256"]), str(dig.get("skill_manifest_sha256") or "")),
+            ("capabilities_sha256", str(existing["capabilities_sha256"] or ""), str(dig.get("capabilities_sha256") or "")),
             ("c4_seed_db_sha256", str(existing["c4_seed_db_sha256"]), str(dig.get("c4_seed_db_sha256") or "")),
+            ("tokenizer_id", str(existing["tokenizer_id"] or ""), str(deps.get("tokenizer_id") or "")),
             ("tokenizer_sha256", str(existing["tokenizer_sha256"]), str(deps.get("tokenizer_sha256") or "")),
+            ("python_version", str(existing["python_version"] or ""), str(deps.get("python_version") or "")),
+            ("ruff_version", str(existing["ruff_version"] or ""), str(deps.get("ruff_version") or "")),
+            ("tokenizers_version", str(existing["tokenizers_version"] or ""), str(deps.get("tokenizers_version") or "")),
+            ("hypothesis_version", str(existing["hypothesis_version"] or ""), str(deps.get("hypothesis_version") or "")),
         )
         drifted = [f"{k}: locked={a!r} != current={b!r}" for k, a, b in locked_checks if a != b]
         if drifted:
@@ -1249,6 +1568,220 @@ class S2ResumableBenchmarkLedger:
             (now, new_resume_cnt, self.experiment_id),
         )
         self.conn.commit()
+        row_after = self.conn.execute(
+            "SELECT * FROM s2_benchmark_run_header WHERE experiment_id = ?",
+            (self.experiment_id,),
+        ).fetchone()
+        self._locked_header = dict(row_after) if row_after is not None else dict(existing)
+
+    def _reconcile_single_jsonl_file(
+        self,
+        mirror_path: Path,
+        authoritative_lines: Sequence[bytes],
+    ) -> Dict[str, Any]:
+        mirror_path.parent.mkdir(parents=True, exist_ok=True)
+        expected_blob = b"".join(authoritative_lines)
+        expected_sha = hashlib.sha256(expected_blob).hexdigest()
+
+        needs_rewrite = False
+        reason = "in_sync"
+        if not mirror_path.is_file():
+            if len(authoritative_lines) > 0:
+                needs_rewrite = True
+                reason = "missing_mirror_file"
+        else:
+            disk_bytes = mirror_path.read_bytes()
+            if disk_bytes == expected_blob:
+                needs_rewrite = False
+                reason = "in_sync"
+            else:
+                needs_rewrite = True
+                if len(disk_bytes) > 0 and not disk_bytes.endswith(b"\n"):
+                    reason = "torn_or_unterminated_trailing_jsonl_line"
+                else:
+                    disk_lines = [ln for ln in disk_bytes.split(b"\n") if ln]
+                    bad_json = False
+                    for dl in disk_lines:
+                        try:
+                            json.loads(dl.decode("utf-8"))
+                        except Exception:
+                            bad_json = True
+                            break
+                    if bad_json:
+                        reason = "corrupted_json_line_in_mirror"
+                    elif len(disk_lines) < len(authoritative_lines):
+                        reason = "missing_committed_sqlite_records_in_mirror"
+                    elif len(disk_lines) > len(authoritative_lines):
+                        reason = "extra_or_duplicate_lines_in_mirror"
+                    else:
+                        reason = "content_or_ordering_mismatch_vs_sqlite"
+
+        if needs_rewrite:
+            tmp_path = mirror_path.with_name(f".{mirror_path.name}.reconcile_{uuid.uuid4().hex[:8]}.tmp")
+            with open(tmp_path, "wb") as tf:
+                tf.write(expected_blob)
+                tf.flush()
+                os.fsync(tf.fileno())
+            os.replace(tmp_path, mirror_path)
+
+        return {
+            "path": str(mirror_path),
+            "reconciled": needs_rewrite,
+            "reason": reason,
+            "authoritative_row_count": len(authoritative_lines),
+            "mirror_sha256": expected_sha,
+        }
+
+    def reconcile_jsonl_mirrors(self) -> Dict[str, Any]:
+        """Deterministically reconcile or regenerate JSONL mirrors from authoritative SQLite tables without rerunning trials."""
+        report: Dict[str, Any] = {"trials_mirror": None, "events_mirror": None}
+        if self.jsonl_mirror_path is not None:
+            t_rows = self.conn.execute(
+                """SELECT raw_record_json, trial_id, experiment_id, schedule_row, task_id, condition_id,
+                          requested_model_id, actual_model_id, model_digest, execution_status, primary_success
+                     FROM s2_trial_executions
+                    WHERE experiment_id = ?
+                    ORDER BY CASE WHEN schedule_row IS NULL THEN 1 ELSE 0 END ASC,
+                             schedule_row ASC,
+                             trial_id ASC""",
+                (self.experiment_id,),
+            ).fetchall()
+            t_lines: List[bytes] = []
+            for r in t_rows:
+                raw_j = str(r["raw_record_json"] or "").strip()
+                if raw_j and raw_j != "{}":
+                    obj = json.loads(raw_j)
+                else:
+                    obj = dict(r)
+                    obj.pop("raw_record_json", None)
+                t_lines.append((json.dumps(obj, sort_keys=True) + "\n").encode("utf-8"))
+            report["trials_mirror"] = self._reconcile_single_jsonl_file(self.jsonl_mirror_path, t_lines)
+
+        if self.events_jsonl_mirror_path is not None:
+            e_rows = self.conn.execute(
+                """SELECT e.raw_event_json, e.event_id, e.experiment_id, e.trial_id, e.event_index,
+                          e.stage, e.task_key, e.skill_id, e.skill_version, e.skill_sha256,
+                          e.eligible, e.injected, e.omitted, e.omission_reason, e.skill_incremental_tokens
+                     FROM s2_skill_application_events e
+                     JOIN s2_trial_executions t
+                       ON t.trial_id = e.trial_id AND t.experiment_id = e.experiment_id
+                    WHERE e.experiment_id = ?
+                    ORDER BY CASE WHEN t.schedule_row IS NULL THEN 1 ELSE 0 END ASC,
+                             t.schedule_row ASC,
+                             e.trial_id ASC,
+                             e.event_index ASC""",
+                (self.experiment_id,),
+            ).fetchall()
+            e_lines: List[bytes] = []
+            for r in e_rows:
+                raw_j = str(r["raw_event_json"] or "").strip()
+                if raw_j and raw_j != "{}":
+                    obj = json.loads(raw_j)
+                else:
+                    obj = dict(r)
+                    obj.pop("raw_event_json", None)
+                e_lines.append((json.dumps(obj, sort_keys=True) + "\n").encode("utf-8"))
+            report["events_mirror"] = self._reconcile_single_jsonl_file(self.events_jsonl_mirror_path, e_lines)
+
+        return report
+
+    def reconcile_crash_and_mirrors(self) -> Dict[str, Any]:
+        """Recover any interrupted in-flight trial markers, clean leftover temp dirs, and reconcile JSONL mirrors."""
+        inflight_rows = [
+            dict(r)
+            for r in self.conn.execute(
+                "SELECT * FROM s2_inflight_attempts WHERE experiment_id = ? ORDER BY schedule_row ASC",
+                (self.experiment_id,),
+            ).fetchall()
+        ]
+        committed_set = set(self.completed_schedule_rows())
+        recovered_post_commit: List[int] = []
+        recovered_uncommitted_inflight: List[int] = []
+        cleaned_temp_dirs: List[str] = []
+
+        for inf in inflight_rows:
+            s_row = int(inf["schedule_row"])
+            try:
+                t_dirs = json.loads(str(inf.get("temp_dirs_json") or "[]"))
+            except Exception:
+                t_dirs = []
+            for td_str in t_dirs:
+                td_p = Path(str(td_str))
+                if td_p.exists():
+                    shutil.rmtree(td_p, ignore_errors=True)
+                    cleaned_temp_dirs.append(str(td_p))
+
+            if s_row in committed_set:
+                recovered_post_commit.append(s_row)
+            else:
+                recovered_uncommitted_inflight.append(s_row)
+                iid = f"inc:{self.experiment_id}:r{s_row}:inflight_{uuid.uuid4().hex[:8]}"
+                self.conn.execute(
+                    """INSERT INTO s2_infrastructure_incidents (
+                        incident_id, experiment_id, schedule_row, incident_class, pre_inference, detail, recorded_at
+                    ) VALUES (?, ?, ?, ?, 0, ?, ?)""",
+                    (
+                        iid,
+                        self.experiment_id,
+                        s_row,
+                        "interrupted_inflight_attempt_recovered_on_resume",
+                        f"Interrupted in-flight attempt '{inf.get('attempt_uid')}' (started_at={inf.get('started_at')}) "
+                        f"did not commit to SQLite; temp resources cleaned and schedule_row={s_row} preserved pending.",
+                        _utc_now_iso(),
+                    ),
+                )
+            self.conn.execute(
+                "DELETE FROM s2_inflight_attempts WHERE experiment_id = ? AND schedule_row = ?",
+                (self.experiment_id, s_row),
+            )
+        if inflight_rows:
+            self.conn.commit()
+
+        mirror_report = self.reconcile_jsonl_mirrors()
+        return {
+            "recovered_post_commit_schedule_rows": recovered_post_commit,
+            "recovered_uncommitted_inflight_schedule_rows": recovered_uncommitted_inflight,
+            "cleaned_temp_dirs": cleaned_temp_dirs,
+            "mirrors": mirror_report,
+        }
+
+    def begin_trial_attempt(
+        self,
+        *,
+        schedule_row: int,
+        temp_dirs: Sequence[Path] = (),
+    ) -> str:
+        """Record an authoritative pre-execution in-flight journal marker before invoking worker inference."""
+        s_row = int(schedule_row)
+        if s_row not in self.schedule_by_row:
+            raise TrialValidationError(f"Invalid schedule_row={s_row} for experiment '{self.experiment_id}'.")
+        if s_row in set(self.completed_schedule_rows()):
+            raise DuplicateTrialError(
+                f"Refusing to start already committed schedule_row={s_row} in experiment '{self.experiment_id}'."
+            )
+        expected = self.schedule_by_row[s_row]
+        m_block = int(expected["model_block"])
+        if self.scored and m_block not in self._warmed_blocks_this_session:
+            raise TrialValidationError(
+                f"Model block {m_block} must execute an unscored block warm-up in the current process session before starting trial row {s_row}."
+            )
+        attempt_uid = f"att:{self.experiment_id}:r{s_row}:seg{self._resume_segment}:{uuid.uuid4().hex[:8]}"
+        self.conn.execute(
+            """INSERT OR REPLACE INTO s2_inflight_attempts (
+                experiment_id, schedule_row, attempt_uid, model_block, model_id, temp_dirs_json, started_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                self.experiment_id,
+                s_row,
+                attempt_uid,
+                m_block,
+                str(expected["model"]),
+                json.dumps([str(Path(p)) for p in temp_dirs]),
+                _utc_now_iso(),
+            ),
+        )
+        self.conn.commit()
+        return attempt_uid
 
     def completed_schedule_rows(self) -> List[int]:
         rows = self.conn.execute(
@@ -1273,9 +1806,32 @@ class S2ResumableBenchmarkLedger:
         eval_duration_ms: float = 0.0,
         vram_used_mib: int = 0,
     ) -> str:
+        m_blk = int(model_block)
+        block_models = {
+            str(r["model"])
+            for r in self.schedule_rows
+            if int(r["model_block"]) == m_blk
+        }
+        if not block_models:
+            raise TrialValidationError(f"Unknown model_block={m_blk} for experiment '{self.experiment_id}'.")
+        if model_id not in block_models:
+            raise ProvenanceValidationError(
+                f"Warmup model '{model_id}' does not match scheduled model(s) {sorted(block_models)!r} for block {m_blk}."
+            )
         if model_id != actual_model_id:
             raise ProvenanceValidationError(f"Warmup model mismatch: requested='{model_id}', actual='{actual_model_id}'.")
-        wid = f"warmup:{self.experiment_id}:b{int(model_block)}:seg{self._resume_segment}"
+        if not HEX64_RE.match(str(model_digest or "")):
+            raise ProvenanceValidationError(f"Invalid warmup model_digest '{model_digest}': expected 64-hex SHA-256.")
+        if self.strict_model_catalog or model_id in self.model_catalog:
+            if model_id not in self.model_catalog:
+                raise ProvenanceValidationError(f"Warmup model '{model_id}' is not in frozen model catalog.")
+            exp_dig = self.model_catalog[model_id]["ollama_digest"]
+            if str(model_digest) != exp_dig:
+                raise ProvenanceValidationError(
+                    f"Warmup model_digest mismatch for '{model_id}': got '{model_digest}', expected '{exp_dig}'."
+                )
+
+        wid = f"warmup:{self.experiment_id}:b{m_blk}:seg{self._resume_segment}"
         self.conn.execute(
             """INSERT OR REPLACE INTO s2_block_warmups (
                 warmup_id, experiment_id, model_block, segment_after_resume, model_id, actual_model_id,
@@ -1284,7 +1840,7 @@ class S2ResumableBenchmarkLedger:
             (
                 wid,
                 self.experiment_id,
-                int(model_block),
+                m_blk,
                 int(self._resume_segment),
                 model_id,
                 actual_model_id,
@@ -1297,7 +1853,7 @@ class S2ResumableBenchmarkLedger:
             ),
         )
         self.conn.commit()
-        self._warmed_blocks_this_session.add(int(model_block))
+        self._warmed_blocks_this_session[m_blk] = (str(model_id), str(model_digest))
         return wid
 
     def record_infrastructure_incident(
@@ -1309,22 +1865,206 @@ class S2ResumableBenchmarkLedger:
         pre_inference: bool = True,
     ) -> str:
         """Record a pre-inference host/daemon infrastructure outage without polluting or overwriting scored trials."""
-        iid = f"inc:{self.experiment_id}:r{int(schedule_row)}:{uuid.uuid4().hex[:8]}"
+        s_row = int(schedule_row)
+        if s_row not in self.schedule_by_row:
+            raise TrialValidationError(f"Invalid schedule_row={s_row} for infrastructure incident in '{self.experiment_id}'.")
+        iid = f"inc:{self.experiment_id}:r{s_row}:{uuid.uuid4().hex[:8]}"
         self.conn.execute(
             """INSERT INTO s2_infrastructure_incidents (
                 incident_id, experiment_id, schedule_row, incident_class, pre_inference, detail, recorded_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (iid, self.experiment_id, int(schedule_row), str(incident_class), int(bool(pre_inference)), str(detail)[:500], _utc_now_iso()),
+            (iid, self.experiment_id, s_row, str(incident_class), int(bool(pre_inference)), str(detail)[:500], _utc_now_iso()),
+        )
+        self.conn.execute(
+            "DELETE FROM s2_inflight_attempts WHERE experiment_id = ? AND schedule_row = ?",
+            (self.experiment_id, s_row),
         )
         self.conn.commit()
         return iid
+
+    def _validate_trial_against_header_and_catalogs(
+        self,
+        trial_record: Dict[str, Any],
+        skill_events: Sequence[Dict[str, Any]],
+        expected_row: Dict[str, Any],
+    ) -> None:
+        hdr = self._locked_header
+        trial_exp = str(trial_record.get("experiment_id") or "").strip()
+        if trial_exp != self.experiment_id or trial_exp != str(hdr.get("experiment_id") or ""):
+            raise TrialValidationError(
+                f"Experiment membership mismatch: ledger='{self.experiment_id}', "
+                f"header='{hdr.get('experiment_id')}', trial='{trial_exp}'."
+            )
+
+        prov = trial_record.get("provenance")
+        if not isinstance(prov, dict) or not prov:
+            raise ProvenanceValidationError("Trial record is missing required provenance dictionary.")
+        if self.scored:
+            validate_execution_provenance_for_scored_trial(prov, require_clean_worktree=True)
+            if not bool(trial_record.get("working_tree_clean", False)):
+                raise ProvenanceValidationError("Scored trial record reports working_tree_clean=False.")
+
+        dig = prov.get("artifact_digests")
+        deps = prov.get("dependency_identities")
+        mods = prov.get("model_identities")
+        if not isinstance(dig, dict) or not isinstance(deps, dict) or not isinstance(mods, dict):
+            raise ProvenanceValidationError("Trial provenance missing artifact_digests, dependency_identities, or model_identities.")
+
+        # 1. Experiment-invariant comparisons against locked run header (P0-2)
+        header_invariant_checks = (
+            ("runner_commit_sha", str(trial_record.get("runner_commit_sha") or ""), str(hdr["git_head_sha"])),
+            ("provenance.git_head_sha", str(prov.get("git_head_sha") or ""), str(hdr["git_head_sha"])),
+            ("executable_source_tree_sha256", str(trial_record.get("executable_source_tree_sha256") or ""), str(hdr["executable_source_tree_sha256"])),
+            ("provenance.executable_source_tree_sha256", str(prov.get("executable_source_tree_sha256") or ""), str(hdr["executable_source_tree_sha256"])),
+            ("provenance.experiment_config_sha256", str(dig.get("experiment_config_sha256") or ""), str(hdr["experiment_config_sha256"])),
+            ("provenance.schedule_canonical_lf_sha256", str(dig.get("schedule_canonical_lf_sha256") or ""), str(hdr["schedule_canonical_lf_sha256"])),
+            ("provenance.schedule_logical_assignment_sha256", str(dig.get("schedule_logical_assignment_sha256") or ""), str(hdr["schedule_logical_assignment_sha256"])),
+            ("provenance.skill_manifest_sha256", str(dig.get("skill_manifest_sha256") or ""), str(hdr["skill_manifest_sha256"])),
+            ("provenance.capabilities_sha256", str(dig.get("capabilities_sha256") or ""), str(hdr["capabilities_sha256"])),
+            ("provenance.tokenizer_id", str(deps.get("tokenizer_id") or ""), str(hdr["tokenizer_id"])),
+            ("provenance.tokenizer_sha256", str(deps.get("tokenizer_sha256") or ""), str(hdr["tokenizer_sha256"])),
+            ("provenance.python_version", str(deps.get("python_version") or ""), str(hdr["python_version"])),
+            ("provenance.ruff_version", str(deps.get("ruff_version") or ""), str(hdr["ruff_version"])),
+            ("provenance.tokenizers_version", str(deps.get("tokenizers_version") or ""), str(hdr["tokenizers_version"])),
+            ("provenance.hypothesis_version", str(deps.get("hypothesis_version") or ""), str(hdr["hypothesis_version"])),
+        )
+        mismatches = [f"{name}: trial={act!r} != locked_header={exp!r}" for name, act, exp in header_invariant_checks if act != exp]
+        if mismatches:
+            raise ProvenanceValidationError(
+                f"Trial '{trial_record.get('trial_id')}' violates locked experiment-level provenance: {'; '.join(mismatches)}"
+            )
+
+        # Conditional C4 frozen seed DB validation
+        cond_id = str(trial_record.get("condition_id") or "")
+        hdr_seed_sha = str(hdr.get("c4_seed_db_sha256") or "")
+        trial_seed_sha = trial_record.get("seed_db_sha256")
+        prov_seed_sha = str(dig.get("c4_seed_db_sha256") or ("0" * 64))
+        if cond_id == "C4":
+            if not HEX64_RE.match(hdr_seed_sha) or hdr_seed_sha == ("0" * 64):
+                raise ProvenanceValidationError("Experiment header lacks a valid frozen c4_seed_db_sha256 for condition C4.")
+            if str(trial_seed_sha or "") != hdr_seed_sha:
+                raise ProvenanceValidationError(
+                    f"C4 trial seed_db_sha256 mismatch: trial={trial_seed_sha!r} != locked_header={hdr_seed_sha!r}."
+                )
+            if prov_seed_sha != hdr_seed_sha:
+                raise ProvenanceValidationError(
+                    f"C4 provenance c4_seed_db_sha256 mismatch: prov={prov_seed_sha!r} != locked_header={hdr_seed_sha!r}."
+                )
+        else:
+            if trial_seed_sha is not None and str(trial_seed_sha).strip() != "":
+                raise ProvenanceValidationError(
+                    f"Non-C4 condition '{cond_id}' must not carry seed_db_sha256, got {trial_seed_sha!r}."
+                )
+            if prov_seed_sha not in ("0" * 64, hdr_seed_sha):
+                raise ProvenanceValidationError(
+                    f"Non-C4 provenance c4_seed_db_sha256 mutated to {prov_seed_sha!r} (expected {'0'*64!r} or locked header {hdr_seed_sha!r})."
+                )
+
+        # 2. Trial-specific validation against frozen schedule & configuration catalogs (never trial 1!)
+        validate_scheduled_trial_assignment(trial_record, expected_row)
+
+        rep_seed = int(trial_record["repetition_seed"])
+        if self.allowed_repetition_seeds and rep_seed not in self.allowed_repetition_seeds:
+            raise ProvenanceValidationError(
+                f"Repetition seed {rep_seed} is not in allowed frozen seeds {sorted(self.allowed_repetition_seeds)!r}."
+            )
+
+        if cond_id in self.conditions_by_id:
+            c_spec = self.conditions_by_id[cond_id]
+            exp_diag = bool(c_spec["enable_cold_start_diagnostic_stage"])
+            if bool(trial_record.get("diagnostic_stage_enabled")) != exp_diag:
+                raise ProvenanceValidationError(
+                    f"Condition '{cond_id}' requires diagnostic_stage_enabled={exp_diag}, "
+                    f"got {trial_record.get('diagnostic_stage_enabled')!r}."
+                )
+            if not bool(c_spec["enable_active_specialist_guidance"]):
+                if bool(trial_record.get("any_skill_eligible")) or bool(trial_record.get("any_skill_injected")) or len(skill_events) > 0:
+                    raise ProvenanceValidationError(
+                        f"Non-skill condition '{cond_id}' cannot report skill eligibility/injection or skill events."
+                    )
+
+        req_mod = str(trial_record.get("requested_model_id") or "")
+        act_mod = str(trial_record.get("actual_model_id") or "")
+        mod_dig = str(trial_record.get("model_digest") or "")
+        if req_mod != str(expected_row["model"]) or act_mod != req_mod:
+            raise ProvenanceValidationError(
+                f"Model mismatch against scheduled row {expected_row['trial']}: "
+                f"scheduled={expected_row['model']!r}, requested={req_mod!r}, actual={act_mod!r}."
+            )
+        if str(mods.get("requested_model_id") or "") != req_mod or str(mods.get("actual_model_id") or "") != req_mod:
+            raise ProvenanceValidationError(
+                f"Trial model identity disagrees with provenance.model_identities: trial={req_mod!r}, prov={mods!r}."
+            )
+        if str(mods.get("model_digest") or "") != mod_dig:
+            raise ProvenanceValidationError(
+                f"Trial model_digest ({mod_dig!r}) disagrees with provenance.model_identities.model_digest ({mods.get('model_digest')!r})."
+            )
+        if self.strict_model_catalog or req_mod in self.model_catalog:
+            if req_mod not in self.model_catalog:
+                raise ProvenanceValidationError(f"Model '{req_mod}' is not registered in frozen model catalog.")
+            exp_mod_dig = self.model_catalog[req_mod]["ollama_digest"]
+            if mod_dig != exp_mod_dig:
+                raise ProvenanceValidationError(
+                    f"Frozen model_digest mismatch for '{req_mod}': got {mod_dig!r}, expected {exp_mod_dig!r}."
+                )
+        m_block = int(expected_row["model_block"])
+        if self.scored and m_block in self._warmed_blocks_this_session:
+            warm_mod, warm_dig = self._warmed_blocks_this_session[m_block]
+            if (req_mod, mod_dig) != (warm_mod, warm_dig):
+                raise ProvenanceValidationError(
+                    f"Trial model/digest ({req_mod}, {mod_dig}) disagrees with block {m_block} warmup ({warm_mod}, {warm_dig})."
+                )
+
+        task_id = str(trial_record.get("task_id") or "")
+        fix_dig = str(trial_record.get("fixture_digest") or "")
+        hold_dig = str(trial_record.get("holdout_suite_sha256") or "")
+        if str(dig.get("fixture_digest") or "") != fix_dig:
+            raise ProvenanceValidationError(
+                f"Trial fixture_digest ({fix_dig!r}) disagrees with provenance.artifact_digests.fixture_digest ({dig.get('fixture_digest')!r})."
+            )
+        if self.strict_task_catalog or task_id in self.task_catalog:
+            if task_id not in self.task_catalog:
+                raise ProvenanceValidationError(f"Task '{task_id}' is not registered in frozen task catalog.")
+            t_spec = self.task_catalog[task_id]
+            if fix_dig != t_spec["fixture_digest"]:
+                raise ProvenanceValidationError(
+                    f"Frozen fixture_digest mismatch for task '{task_id}': got {fix_dig!r}, expected {t_spec['fixture_digest']!r}."
+                )
+            if bool(trial_record.get("requires_abstention")) != bool(t_spec["requires_abstention"]):
+                raise ProvenanceValidationError(
+                    f"requires_abstention mismatch for task '{task_id}': got {trial_record.get('requires_abstention')!r}, "
+                    f"expected {t_spec['requires_abstention']!r}."
+                )
+            if t_spec.get("holdout_suite_sha256") and hold_dig != t_spec["holdout_suite_sha256"]:
+                raise ProvenanceValidationError(
+                    f"Frozen holdout_suite_sha256 mismatch for task '{task_id}': got {hold_dig!r}, "
+                    f"expected {t_spec['holdout_suite_sha256']!r}."
+                )
+        prior_task_row = self.conn.execute(
+            "SELECT fixture_digest, holdout_suite_sha256, requires_abstention FROM s2_trial_executions "
+            "WHERE experiment_id = ? AND task_id = ? LIMIT 1",
+            (self.experiment_id, task_id),
+        ).fetchone()
+        if prior_task_row is not None:
+            if (
+                str(prior_task_row["fixture_digest"]) != fix_dig
+                or str(prior_task_row["holdout_suite_sha256"]) != hold_dig
+                or int(prior_task_row["requires_abstention"]) != int(bool(trial_record.get("requires_abstention")))
+            ):
+                raise ProvenanceValidationError(
+                    f"Intra-experiment task fixture drift detected for '{task_id}' within '{self.experiment_id}'."
+                )
 
     def commit_scheduled_trial(
         self,
         trial_record: Dict[str, Any],
         skill_events: Sequence[Dict[str, Any]] = (),
+        *,
+        _fault_inject_hook: Optional[Any] = None,
     ) -> str:
-        s_row = int(trial_record.get("schedule_row") or -1)
+        if "schedule_row" not in trial_record or trial_record.get("schedule_row") is None:
+            raise TrialValidationError("Scheduled trial submission is missing schedule_row.")
+        s_row = int(trial_record["schedule_row"])
         if s_row not in self.schedule_by_row:
             raise TrialValidationError(f"Invalid schedule_row={s_row} for experiment '{self.experiment_id}'.")
         expected = self.schedule_by_row[s_row]
@@ -1333,22 +2073,55 @@ class S2ResumableBenchmarkLedger:
             raise TrialValidationError(
                 f"Model block {m_block} must execute an unscored block warm-up in the current process session before scored trial row {s_row}."
             )
+
+        self._validate_trial_against_header_and_catalogs(trial_record, skill_events, expected)
+        if callable(_fault_inject_hook):
+            _fault_inject_hook("before_db_commit")
+
         tid = record_s2_trial_and_skill_events(
             self.conn,
             trial_record,
             skill_events,
+            expected_experiment_id=self.experiment_id,
             expected_schedule_row=expected,
             require_scored_provenance=self.scored,
+            active_skill_catalog=self.skill_catalog,
+            clear_inflight_schedule_row=s_row,
+            manage_transaction=True,
         )
-        if self.jsonl_mirror_path is not None:
-            import os
 
+        if callable(_fault_inject_hook):
+            _fault_inject_hook("after_db_commit_before_jsonl")
+
+        if self.jsonl_mirror_path is not None:
             self.jsonl_mirror_path.parent.mkdir(parents=True, exist_ok=True)
-            line = (json.dumps(trial_record, sort_keys=True) + "\n").encode("utf-8")
+            canonical_trial = dict(trial_record)
+            canonical_trial["trial_id"] = tid
+            canonical_trial["experiment_id"] = self.experiment_id
+            line = (json.dumps(canonical_trial, sort_keys=True) + "\n").encode("utf-8")
             with open(self.jsonl_mirror_path, "ab") as jf:
+                if callable(_fault_inject_hook):
+                    _fault_inject_hook("during_jsonl_append", jf, line)
                 jf.write(line)
                 jf.flush()
                 os.fsync(jf.fileno())
+
+        if self.events_jsonl_mirror_path is not None and len(skill_events) > 0:
+            self.events_jsonl_mirror_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.events_jsonl_mirror_path, "ab") as ef:
+                for idx, ev in enumerate(skill_events):
+                    ev_idx = int(ev.get("event_index", idx))
+                    ev_doc = dict(ev)
+                    ev_doc["event_id"] = f"{tid}:ev{ev_idx}"
+                    ev_doc["trial_id"] = tid
+                    ev_doc["experiment_id"] = self.experiment_id
+                    ev_doc["event_index"] = ev_idx
+                    ef.write((json.dumps(ev_doc, sort_keys=True) + "\n").encode("utf-8"))
+                ef.flush()
+                os.fsync(ef.fileno())
+
+        if callable(_fault_inject_hook):
+            _fault_inject_hook("after_jsonl_append")
         return tid
 
     def close(self) -> None:

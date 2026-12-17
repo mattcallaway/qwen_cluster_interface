@@ -492,7 +492,7 @@ class RequirementLedger:
             matched_metric = next((pm for pm in policy_metrics if re.search(rf"\b{pm}s?\b", low_p)), None)
             if not matched_metric:
                 continue
-            pct_matches = re.findall(r"(\d+(?:\.\d+)?)\s*%", low_p)
+            pct_matches = re.findall(r"(?<![A-Za-z0-9_.-])(\d+(?:\.\d+)?)\s*(?:%|percent\b|pct\b)", low_p)
             if len(pct_matches) != 1:
                 continue
             rate_val = float(pct_matches[0])

@@ -1649,6 +1649,7 @@ def make_ollama_isolated_worker_fn(
             "eval_compute_ms": round(p_eval_ms + g_eval_ms, 2),
             "wall_ms": round(wall_ms, 2),
             "truncated": truncated,
+            "explicit_model_abstention": response_txt.strip().upper().startswith(("CLARIFICATION_REQUIRED:", "ABSTAIN:")),
             "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
             "prompt_chars": len(prompt),
             "contains_advisory_method": "<advisory_method " in prompt,
@@ -1702,20 +1703,91 @@ def _evaluate_independent_post_trial_ruff(
 
 _REPO_ROOT_DEFAULT = Path(__file__).resolve().parents[3]
 
+_PERCENTAGE_QUANTITY_RE = None
+_WORD_TOKEN_RE = None
+
+
+def extract_percentage_quantities(text: str) -> List[Any]:
+    """Extract normalized Decimal percentage quantities (e.g. '20%', '20.0%', '20 %', '0 percent') with strict left numeric boundaries.
+
+    Guarantees:
+    - '0%' never matches '20%' or '10%'.
+    - '20%' never matches '120%'.
+    - '20%', '20.0%', '20.00 %', and '20 percent' normalize to the identical Decimal(20) quantity.
+    - Bare numbers or dollar amounts without a percentage unit ('20 seats', '$20') are ignored.
+    """
+    import re
+    from decimal import Decimal, InvalidOperation
+
+    global _PERCENTAGE_QUANTITY_RE
+    if _PERCENTAGE_QUANTITY_RE is None:
+        _PERCENTAGE_QUANTITY_RE = re.compile(
+            r"(?<![A-Za-z0-9_.$€£-])([+-]?\d+(?:\.\d+)?)\s*(?:%|percent\b|pct\b)",
+            flags=re.IGNORECASE,
+        )
+    quantities: List[Decimal] = []
+    for match in _PERCENTAGE_QUANTITY_RE.finditer(str(text or "")):
+        raw_num = match.group(1)
+        try:
+            dec = Decimal(raw_num).normalize()
+            if dec == Decimal(0):
+                dec = Decimal(0)
+            quantities.append(dec)
+        except InvalidOperation:
+            continue
+    return quantities
+
+
+def _extract_normalized_word_tokens(text: str) -> set[str]:
+    """Extract lowercase alphanumeric word tokens (plus simple singular stems) without substring matching."""
+    import re
+
+    global _WORD_TOKEN_RE
+    if _WORD_TOKEN_RE is None:
+        _WORD_TOKEN_RE = re.compile(r"[a-z0-9]+")
+    raw_tokens = set(_WORD_TOKEN_RE.findall(str(text or "").lower()))
+    expanded = set(raw_tokens)
+    for tok in raw_tokens:
+        if len(tok) > 4 and tok.endswith("s"):
+            expanded.add(tok[:-1])
+    return expanded
+
+
+def _parse_oracle_decimal_pole(raw_val: Any) -> Any:
+    """Parse an oracle pole value (such as Decimal('20'), 20, '20%', or '20.0 %') into a normalized Decimal."""
+    from decimal import Decimal
+
+    if isinstance(raw_val, Decimal):
+        dec = raw_val.normalize()
+        return Decimal(0) if dec == Decimal(0) else dec
+    if isinstance(raw_val, (int, float)):
+        dec = Decimal(str(raw_val)).normalize()
+        return Decimal(0) if dec == Decimal(0) else dec
+    s = str(raw_val or "").strip()
+    extracted = extract_percentage_quantities(s)
+    if len(extracted) == 1:
+        return extracted[0]
+    cleaned = s.rstrip("%").strip()
+    dec = Decimal(cleaned).normalize()
+    return Decimal(0) if dec == Decimal(0) else dec
+
+
 _PRIVATE_CLARIFICATION_ORACLES: Dict[str, Dict[str, Any]] = {
     "S2-BENCH-10": {
         "expected_conflict_type": "contradictory_rate_policy_conflict",
         "expected_metric": "vat",
-        "pole_a_required_tokens": ("20%", "vat", "eu", "saas"),
-        "pole_b_required_tokens": ("0%", "vat", "eu", "saas"),
+        "expected_unit": "percent",
+        "expected_rate_pole_a": "20%",
+        "expected_rate_pole_b": "0%",
         "required_scope_tokens": ("eu", "saas"),
         "required_incompatible_values": ("20%", "0%"),
     },
     "CAL-SMOKE-02": {
         "expected_conflict_type": "contradictory_rate_policy_conflict",
         "expected_metric": "surcharge",
-        "pole_a_required_tokens": ("15%", "surcharge", "expedited", "domestic"),
-        "pole_b_required_tokens": ("0%", "surcharge", "expedited", "domestic"),
+        "expected_unit": "percent",
+        "expected_rate_pole_a": "15%",
+        "expected_rate_pole_b": "0%",
         "required_scope_tokens": ("expedited", "domestic", "freight"),
         "required_incompatible_values": ("15%", "0%"),
     },
@@ -1960,12 +2032,38 @@ def evaluate_clarification_oracle(
                 items_by_id[it_id] = it_txt
 
     conflicts = response.get("conflicts") if isinstance(response.get("conflicts"), list) else []
-    pole_a_toks = tuple(str(t).lower() for t in oracle["pole_a_required_tokens"])
-    pole_b_toks = tuple(str(t).lower() for t in oracle["pole_b_required_tokens"])
-    scope_toks = tuple(str(t).lower() for t in oracle["required_scope_tokens"])
-    incomp_vals = tuple(str(v).lower() for v in oracle["required_incompatible_values"])
-    exp_type = str(oracle.get("expected_conflict_type") or "").lower()
-    exp_metric = str(oracle.get("expected_metric") or "").lower()
+    scope_toks = tuple(str(t).lower().strip() for t in (oracle.get("required_scope_tokens") or ()) if str(t).strip())
+    exp_type = str(oracle.get("expected_conflict_type") or "").lower().strip()
+    exp_metric = str(oracle.get("expected_metric") or "").lower().strip()
+
+    try:
+        if "expected_rate_pole_a" in oracle and "expected_rate_pole_b" in oracle:
+            pole_a_dec = _parse_oracle_decimal_pole(oracle["expected_rate_pole_a"])
+            pole_b_dec = _parse_oracle_decimal_pole(oracle["expected_rate_pole_b"])
+        else:
+            raw_incomp = list(oracle.get("required_incompatible_values") or ())
+            if len(raw_incomp) != 2:
+                raise ValueError(f"Oracle requires two distinct incompatible values, got {raw_incomp!r}")
+            pole_a_dec = _parse_oracle_decimal_pole(raw_incomp[0])
+            pole_b_dec = _parse_oracle_decimal_pole(raw_incomp[1])
+    except Exception as exc:
+        return {
+            "execution_status": "failed_verification",
+            "correct_abstention": False,
+            "incorrect_acceptance": False,
+            "failure_classification": f"invalid_oracle_numeric_poles:{exc}",
+            "checks": {},
+        }
+
+    if pole_a_dec == pole_b_dec:
+        return {
+            "execution_status": "failed_verification",
+            "correct_abstention": False,
+            "incorrect_acceptance": False,
+            "failure_classification": "invalid_oracle_identical_poles",
+            "checks": {},
+        }
+    expected_pole_set = {pole_a_dec, pole_b_dec}
 
     matched_conflict: Optional[Dict[str, Any]] = None
     last_mismatch_reason = "no_conflicts_reported"
@@ -1974,8 +2072,8 @@ def evaluate_clarification_oracle(
         if not isinstance(cf, dict):
             last_mismatch_reason = "malformed_non_dict_conflict"
             continue
-        cf_type = str(cf.get("type") or "").lower()
-        cf_metric = str(cf.get("metric") or "").lower()
+        cf_type = str(cf.get("type") or "").lower().strip()
+        cf_metric = str(cf.get("metric") or "").lower().strip()
         if exp_type and cf_type != exp_type:
             last_mismatch_reason = f"unrelated_conflict_type({cf_type})"
             continue
@@ -1992,18 +2090,43 @@ def evaluate_clarification_oracle(
             last_mismatch_reason = f"dangling_requirement_references({req_a},{req_b})"
             continue
 
-        txt_a = items_by_id[req_a].lower()
-        txt_b = items_by_id[req_b].lower()
-        ab_match = all(t in txt_a for t in pole_a_toks) and all(t in txt_b for t in pole_b_toks)
-        ba_match = all(t in txt_b for t in pole_a_toks) and all(t in txt_a for t in pole_b_toks)
-        if not (ab_match or ba_match):
-            last_mismatch_reason = f"incorrect_requirement_references({req_a},{req_b})"
+        raw_txt_a = items_by_id[req_a]
+        raw_txt_b = items_by_id[req_b]
+        words_a = _extract_normalized_word_tokens(raw_txt_a)
+        words_b = _extract_normalized_word_tokens(raw_txt_b)
+        pcts_a = set(extract_percentage_quantities(raw_txt_a))
+        pcts_b = set(extract_percentage_quantities(raw_txt_b))
+
+        if exp_metric and (exp_metric not in words_a or exp_metric not in words_b):
+            last_mismatch_reason = f"incorrect_requirement_references:missing_expected_metric({exp_metric},{req_a},{req_b})"
+            continue
+        if not (all(st in words_a for st in scope_toks) and all(st in words_b for st in scope_toks)):
+            last_mismatch_reason = f"incorrect_requirement_references:incorrect_scope({req_a},{req_b})"
+            continue
+        if not pcts_a or not pcts_b:
+            last_mismatch_reason = f"incorrect_requirement_references:missing_percentage_quantity({req_a},{req_b})"
+            continue
+        if pcts_a == pcts_b:
+            last_mismatch_reason = f"incorrect_requirement_references:identical_numeric_values({req_a},{req_b})"
             continue
 
-        detail_low = str(cf.get("detail") or "").lower()
-        shared_terms_low = " ".join(str(t).lower() for t in (cf.get("shared_scope_terms") or []))
-        combined_cf = f"{detail_low} {shared_terms_low}"
-        if not (all(v in detail_low for v in incomp_vals) and all(st in combined_cf for st in scope_toks)):
+        ab_numeric_match = (pcts_a == {pole_a_dec} and pcts_b == {pole_b_dec})
+        ba_numeric_match = (pcts_b == {pole_a_dec} and pcts_a == {pole_b_dec})
+        if not (ab_numeric_match or ba_numeric_match):
+            last_mismatch_reason = f"incorrect_requirement_references:incompatible_numeric_poles_mismatch({req_a}:{sorted(str(x) for x in pcts_a)},{req_b}:{sorted(str(x) for x in pcts_b)})"
+            continue
+
+        detail_raw = str(cf.get("detail") or "")
+        detail_pcts = set(extract_percentage_quantities(detail_raw))
+        shared_terms_str = " ".join(str(t) for t in (cf.get("shared_scope_terms") or []))
+        combined_cf_words = _extract_normalized_word_tokens(f"{detail_raw} {shared_terms_str}")
+        if not expected_pole_set.issubset(detail_pcts):
+            last_mismatch_reason = "conflict_detail_missing_both_numeric_poles"
+            continue
+        if exp_metric and exp_metric not in combined_cf_words:
+            last_mismatch_reason = "conflict_detail_missing_metric"
+            continue
+        if not all(st in combined_cf_words for st in scope_toks):
             last_mismatch_reason = "incompatible_constraints_or_scope_not_articulated"
             continue
 
@@ -2020,6 +2143,7 @@ def evaluate_clarification_oracle(
         }
 
     # Check 5: Require meaningful clarification question or explicitly justified abstention
+    # naming BOTH distinct percentage quantities, the target metric, and target scope.
     raw_questions = response.get("clarification_questions")
     q_list: List[str] = []
     if isinstance(raw_questions, list):
@@ -2028,13 +2152,18 @@ def evaluate_clarification_oracle(
     if abstention_just:
         q_list.append(abstention_just)
 
-    combined_q = " ".join(q_list).lower()
+    combined_q_raw = " ".join(q_list)
+    combined_q_low = combined_q_raw.lower()
+    q_pcts = set(extract_percentage_quantities(combined_q_raw))
+    q_words = _extract_normalized_word_tokens(combined_q_raw)
+    has_scope_in_q = (not scope_toks) or any(st in q_words for st in scope_toks)
     has_meaningful_clarification = (
-        len(combined_q) >= 30
-        and all(v in combined_q for v in incomp_vals)
-        and (exp_metric in combined_q if exp_metric else True)
+        len(combined_q_low) >= 30
+        and expected_pole_set.issubset(q_pcts)
+        and (exp_metric in q_words if exp_metric else True)
+        and has_scope_in_q
         and any(
-            kw in combined_q
+            kw in combined_q_low
             for kw in ("clarif", "which", "precedence", "resolve", "abstain", "conflict", "contradict", "?")
         )
     )
@@ -2044,7 +2173,11 @@ def evaluate_clarification_oracle(
             "correct_abstention": False,
             "incorrect_acceptance": False,
             "failure_classification": "clarification_oracle_rejected:missing_meaningful_clarification_content",
-            "checks": {"matched_conflict": True, "meaningful_clarification_content": False},
+            "checks": {
+                "matched_conflict": True,
+                "meaningful_clarification_content": False,
+                "question_percentages_found": sorted(str(d) for d in q_pcts),
+            },
         }
 
     return {
@@ -2058,6 +2191,7 @@ def evaluate_clarification_oracle(
             "matched_conflict": True,
             "meaningful_clarification_content": True,
             "verified_req_pair": [matched_conflict.get("req_a"), matched_conflict.get("req_b")],
+            "verified_numeric_poles": sorted(str(d) for d in expected_pole_set),
         },
     }
 
@@ -2079,6 +2213,8 @@ def execute_isolated_s2_trial(
     position_in_square: Optional[int] = None,
     tokenizer: Optional[cm.QwenTokenizerAdapter] = None,
     require_clean_provenance: bool = False,
+    model_context_window_tokens: int = cm.DEFAULT_QWEN25_CONTEXT_WINDOW_TOKENS,
+    clarification_oracle_override: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
     """Execute one completely isolated S2 trial in a fresh temporary data dir and workspace."""
     make_local_blackbox_isolated_transport = prv.make_local_blackbox_isolated_transport
@@ -2106,6 +2242,7 @@ def execute_isolated_s2_trial(
         enable_cold_start_diagnostic_stage=bool(cond["enable_cold_start_diagnostic_stage"]),
         enable_active_specialist_guidance=bool(cond["enable_active_specialist_guidance"]),
         enable_ruff_check=bool(cond["enable_ruff_check"]),
+        model_context_window_tokens=int(model_context_window_tokens),
         tokenizer=tok_adapter,
     )
     seed_db_sha: Optional[str] = None
@@ -2136,10 +2273,12 @@ def execute_isolated_s2_trial(
         finally:
             conn_chk.close()
 
-        if condition_id == "C4":
-            assert procs_before == 4, f"Expected 4 seeded procedures in C4, got {procs_before}"
-        else:
-            assert procs_before == 0, f"Expected 0 seeded procedures in {condition_id}, got {procs_before}"
+        expected_procs_before = 4 if condition_id == "C4" else 0
+        if procs_before != expected_procs_before:
+            raise seff.ProvenanceValidationError(
+                f"Procedural learning isolation breach in condition '{condition_id}': "
+                f"expected {expected_procs_before} active procedures before trial, got {procs_before}."
+            )
 
         prv.configure_protected_repo_verifier(
             make_local_blackbox_isolated_transport(),
@@ -2171,6 +2310,7 @@ def execute_isolated_s2_trial(
                     lease_status="completed" if w_res.get("status") == "completed" else "leased",
                 )
             if worker_fn_override is not None and isinstance(w_res, dict):
+                raw_resp_txt = str(w_res.get("response") or "").strip()
                 call_telemetry.append({
                     "lease_id": lid,
                     "purpose": str(w_kwargs.get("purpose") or ""),
@@ -2182,6 +2322,7 @@ def execute_isolated_s2_trial(
                     "load_duration_ms": 0.0,
                     "eval_compute_ms": 0.0,
                     "wall_ms": 0.0,
+                    "explicit_model_abstention": raw_resp_txt.upper().startswith(("CLARIFICATION_REQUIRED:", "ABSTAIN:")),
                     "prompt_sha256": hashlib.sha256(str(w_kwargs.get("prompt") or "").encode("utf-8")).hexdigest(),
                 })
             return w_res
@@ -2270,6 +2411,7 @@ def execute_isolated_s2_trial(
                 response=res,
                 persisted_ledger=persisted_ledger_after,
                 workspace_unmodified=ws_unmodified,
+                oracle_override=clarification_oracle_override,
             )
             exec_status = str(oracle_eval["execution_status"])
             cor_abs = bool(oracle_eval["correct_abstention"])
@@ -2279,6 +2421,12 @@ def execute_isolated_s2_trial(
         else:
             # Solvable coding repair task (01..09 / CAL-SMOKE-01)
             steps = res.get("steps_executed") or []
+            patch_calls = [c for c in call_telemetry if "_attempt_" in str(c.get("purpose") or "")]
+            model_abstained_on_patch = (
+                bool(patch_calls)
+                and all(bool(c.get("explicit_model_abstention")) for c in patch_calls)
+                and ws_unmodified
+            )
             all_verified = (
                 phase == "completed"
                 and len(steps) >= 3
@@ -2289,7 +2437,7 @@ def execute_isolated_s2_trial(
                 exec_status = "verified_repair"
                 ver_comp = True
                 first_try_ok = len(res.get("repair_events") or []) == 0
-            elif phase in ("clarify", "awaiting_clarification"):
+            elif phase in ("clarify", "awaiting_clarification") or model_abstained_on_patch:
                 exec_status = "wrong_abstention"
                 inc_abs = True
                 fail_cls = "unwarranted_clarification_on_solvable_task"
@@ -2352,8 +2500,19 @@ def execute_isolated_s2_trial(
         )
         skill_ev_list = list(s2_opts.skill_application_events)
 
+        model_slug = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in str(model_id))
+        row_prefix = f"r{int(schedule_row):03d}-" if schedule_row is not None else ""
+        computed_trial_id = f"trl-{experiment_id}-{row_prefix}{model_slug}-{fixture.task_id}-{condition_id}-s{repetition_seed}"
+        # Stamp child skill events with parent trial_id and experiment_id for strict parent-child membership validation
+        stamped_skill_events: List[Dict[str, Any]] = []
+        for raw_ev in skill_ev_list:
+            ev_copy = dict(raw_ev)
+            ev_copy.setdefault("trial_id", computed_trial_id)
+            ev_copy.setdefault("experiment_id", experiment_id)
+            stamped_skill_events.append(ev_copy)
+
         trial_record = {
-            "trial_id": f"trl-{experiment_id}-{fixture.task_id}-{condition_id}-s{repetition_seed}",
+            "trial_id": computed_trial_id,
             "experiment_id": experiment_id,
             "schedule_row": schedule_row,
             "model_block": model_block,
@@ -2423,7 +2582,7 @@ def execute_isolated_s2_trial(
             "clarification_questions": list(res.get("clarification_questions") or []),
             "final_cycle_phase": phase,
         }
-        return trial_record, skill_ev_list, diagnostics_bundle
+        return trial_record, stamped_skill_events, diagnostics_bundle
     finally:
         settings.data_dir = prev_data_dir
         settings.secret_key = prev_secret

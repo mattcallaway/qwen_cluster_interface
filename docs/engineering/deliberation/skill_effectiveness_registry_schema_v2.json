@@ -160,6 +160,7 @@
         ],
         "properties": {
           "event_id": {"type": "string"},
+          "experiment_id": {"type": "string"},
           "trial_id": {"type": "string"},
           "event_index": {"type": "integer", "minimum": 0},
           "stage": {"type": "string"},

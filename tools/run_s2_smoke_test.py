@@ -39,7 +39,8 @@ def _verify_skill_omission_boundaries_on_smoke_card(tok: cm.QwenTokenizerAdapter
     reg = sr.SkillRegistry.load_default()
     entry = next(e for e in reg.entries if e["id"] == "repair-with-test" and e["version"] == "0.2.0")
     parsed, err = reg.load_verified_card(entry)
-    assert err is None and parsed is not None
+    if err is not None or parsed is None:
+        raise seff.TrialValidationError(f"Failed to load verified repair-with-test@0.2.0 card: {err}")
     card = {
         "id": entry["id"],
         "version": entry["version"],
@@ -60,27 +61,34 @@ def _verify_skill_omission_boundaries_on_smoke_card(tok: cm.QwenTokenizerAdapter
         model_context_window_tokens=4096,
         tokenizer=tok,
     )
-    assert probe["skill_injected"] is True
+    if probe["skill_injected"] is not True:
+        raise seff.TrialValidationError("Expected probe skill_injected=True at 4096 context window.")
     exact_fit_ctx = int(probe["final_rendered_tokens"]) + 384 + 64
     one_tok_overflow = cm.assemble_budgeted_inference_prompt(
         **base_kwargs,
         model_context_window_tokens=exact_fit_ctx - 1,
         tokenizer=tok,
     )
-    assert one_tok_overflow["skill_injected"] is False
-    assert one_tok_overflow["skill_omitted"] is True
-    assert one_tok_overflow["omission_reason"] == "context_token_budget_exceeded"
-    assert one_tok_overflow["overflow_tokens"] == 1
-    assert one_tok_overflow["prompt_sha256"] == one_tok_overflow["baseline_prompt_sha256"]
+    if (
+        one_tok_overflow["skill_injected"] is not False
+        or one_tok_overflow["skill_omitted"] is not True
+        or one_tok_overflow["omission_reason"] != "context_token_budget_exceeded"
+        or one_tok_overflow["overflow_tokens"] != 1
+        or one_tok_overflow["prompt_sha256"] != one_tok_overflow["baseline_prompt_sha256"]
+    ):
+        raise seff.TrialValidationError(f"1-token overflow boundary check failed: {one_tok_overflow}")
     unverified_tok = cm.QwenTokenizerAdapter(tokenizer_json_path=Path("__nonexistent_tokenizer__.json"))
     unverified_res = cm.assemble_budgeted_inference_prompt(
         **base_kwargs,
         model_context_window_tokens=4096,
         tokenizer=unverified_tok,
     )
-    assert unverified_res["skill_omitted"] is True
-    assert str(unverified_res["omission_reason"]).startswith("unverified_tokenizer")
-    assert unverified_res["prompt_sha256"] == one_tok_overflow["baseline_prompt_sha256"]
+    if (
+        unverified_res["skill_omitted"] is not True
+        or not str(unverified_res["omission_reason"]).startswith("unverified_tokenizer")
+        or unverified_res["prompt_sha256"] != one_tok_overflow["baseline_prompt_sha256"]
+    ):
+        raise seff.TrialValidationError(f"Unverified-tokenizer boundary check failed: {unverified_res}")
     return {
         "verified": True,
         "skill_tested": "repair-with-test@0.2.0",
@@ -170,8 +178,10 @@ def run_smoke_suite(
 
     # Verify we ONLY touch CAL-SMOKE-01 and CAL-SMOKE-02 (NEVER S2-BENCH-01..10!)
     smoke_tasks = s2f.build_disposable_smoke_calibration_tasks()
-    assert [t.task_id for t in smoke_tasks] == ["CAL-SMOKE-01", "CAL-SMOKE-02"]
-    assert all(not t.task_id.startswith("S2-BENCH-") for t in smoke_tasks)
+    if [t.task_id for t in smoke_tasks] != ["CAL-SMOKE-01", "CAL-SMOKE-02"] or any(
+        t.task_id.startswith("S2-BENCH-") for t in smoke_tasks
+    ):
+        raise seff.TrialValidationError("Smoke suite violated calibration-only task isolation gate.")
 
     # Balanced 8-arm sequences (Row 0 and Row 1 of the 8x8 balanced Latin square)
     arms_base = ["C0_prod", "C0", "C1", "C2", "C3", "C4", "D0", "D1"]
