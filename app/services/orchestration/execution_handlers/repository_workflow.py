@@ -499,7 +499,19 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                             **{k: v for k, v in budget_patch.items() if k != "prompt"},
                         })
                         if bool(getattr(s2_opts, "enable_active_specialist_guidance", False)):
-                            ev_c = optional_patch_card or ((patch_skill_eval or {}).get("evaluation", {}).get("selected_skill") or {})
+                            ev_c = (
+                                optional_patch_card
+                                or ((patch_skill_eval or {}).get("evaluation", {}).get("selected_skill") or {})
+                                or ((patch_skill_eval or {}).get("candidate_card_meta") or {})
+                            )
+                            if not ev_c.get("sha256"):
+                                reg_fallback = s2_opts.skill_registry or sr.SkillRegistry.load_default()
+                                ent_fb = next(
+                                    (e for e in reg_fallback.entries if e.get("id") == "repair-with-test" and e.get("version") == "0.2.0"),
+                                    None,
+                                )
+                                if ent_fb is not None:
+                                    ev_c = {"id": "repair-with-test", "version": "0.2.0", "sha256": str(ent_fb.get("sha256") or "")}
                             s2_opts.skill_application_events.append({
                                 "stage": f"patch_attempt_{attempt}",
                                 "task_key": ctx.tkey,

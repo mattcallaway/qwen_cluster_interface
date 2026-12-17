@@ -1106,23 +1106,45 @@ def evaluate_s2_trial_skill_candidate(
         registry=reg,
         active_project_id=active_project_id,
     )
+    whitelist = allowed_skill_versions if allowed_skill_versions is not None else APPROVED_S2_TRIAL_SKILLS
+
+    def _resolve_rejected_approved_meta() -> Optional[Dict[str, str]]:
+        target_stg = str(eval_rep.get("resolved_stage") or "")
+        for rej in eval_rep.get("rejected_alternatives") or []:
+            if not isinstance(rej, dict):
+                continue
+            if str(rej.get("reason") or "") in ("stage_mismatch", "verifier_mismatch"):
+                continue
+            r_id = str(rej.get("id") or "")
+            r_ver = str(rej.get("version") or "")
+            if (r_id, r_ver) in whitelist:
+                ent = next((e for e in reg.entries if e.get("id") == r_id and e.get("version") == r_ver), None)
+                if ent is not None and (not target_stg or str(ent.get("stage") or "") == target_stg):
+                    return {
+                        "id": r_id,
+                        "version": r_ver,
+                        "sha256": str(ent.get("sha256") or ""),
+                    }
+        return None
+
     sel = eval_rep.get("selected_skill")
     if eval_rep.get("decision") != "shadow_selected" or not isinstance(sel, dict):
         return {
             "eligible": False,
             "evaluation": eval_rep,
             "card": None,
+            "candidate_card_meta": _resolve_rejected_approved_meta(),
             "omission_reason": str(eval_rep.get("decision") or "not_selected"),
         }
 
     sid = str(sel.get("id") or "")
     ver = str(sel.get("version") or "")
-    whitelist = allowed_skill_versions if allowed_skill_versions is not None else APPROVED_S2_TRIAL_SKILLS
     if (sid, ver) not in whitelist:
         return {
             "eligible": False,
             "evaluation": eval_rep,
             "card": None,
+            "candidate_card_meta": _resolve_rejected_approved_meta(),
             "omission_reason": f"skill_version_not_in_s2_trial_whitelist:{sid}@{ver}",
         }
 

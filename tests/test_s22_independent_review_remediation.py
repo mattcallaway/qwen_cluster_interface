@@ -914,3 +914,42 @@ def test_s22_discovered_intake_ceiling_comma_float_crash_regression() -> None:
     assert res["has_conflicts"] is False
     assert res["conflicts"] == []
 
+
+def test_s22_discovered_ineligible_skill_event_preserves_authoritative_sha256(tmp_path: Path) -> None:
+    """Regression test for DELIB-047: uncorroborated diagnostic fallback (suspected_cause) must still stamp repair-with-test@0.2.0 sha256 on ineligible omission events."""
+    from app.services.orchestration import context_manager as cm, s2_synthetic_rehearsal as s2r
+
+    tok = cm.QwenTokenizerAdapter()
+    fx4 = next(t for t in s2r.build_synthetic_rehearsal_tasks() if t.task_id == "SYNTH-CAL-04")
+    worker, ctx_win, tag = s2r.make_synthetic_rehearsal_trial_plan(
+        fixture=fx4,
+        condition_id="C2",
+        model_id="qwen2.5:1.5b",
+        repetition_seed=202602,
+        tokenizer=tok,
+    )
+    assert tag == "diagnostic_failure_suspected_cause_fallback"
+    tr, evs, _ = s2f.execute_isolated_s2_trial(
+        experiment_id="EXP-DELIB-047",
+        fixture=fx4,
+        condition_id="C2",
+        model_id="qwen2.5:1.5b",
+        model_digest="65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+        repetition_seed=202602,
+        runner_commit_sha="auto",
+        trial_root_dir=tmp_path,
+        worker_fn_override=worker,
+        tokenizer=tok,
+        model_context_window_tokens=ctx_win,
+    )
+    assert tr["diagnostic_resulting_state"] == "suspected_cause"
+    assert len(evs) == 2
+    assert evs[0]["skill_id"] == "trace-defect" and evs[0]["injected"] is True
+    assert evs[1]["skill_id"] == "repair-with-test"
+    assert evs[1]["skill_version"] == "0.2.0"
+    assert evs[1]["eligible"] is False
+    assert evs[1]["injected"] is False
+    assert evs[1]["omitted"] is True
+    assert evs[1]["skill_sha256"] == "0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb"
+
+

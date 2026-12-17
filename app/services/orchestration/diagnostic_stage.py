@@ -517,7 +517,19 @@ def execute_cold_start_diagnostic_stage(
     })
 
     if trial_options.enable_active_specialist_guidance:
-        ev_card = optional_trace_card or ((skill_eval_record or {}).get("evaluation", {}).get("selected_skill") or {})
+        ev_card = (
+            optional_trace_card
+            or ((skill_eval_record or {}).get("evaluation", {}).get("selected_skill") or {})
+            or ((skill_eval_record or {}).get("candidate_card_meta") or {})
+        )
+        if not ev_card.get("sha256"):
+            reg_fb = trial_options.skill_registry or sr.SkillRegistry.load_default()
+            ent_fb = next(
+                (e for e in reg_fb.entries if e.get("id") == "trace-defect" and e.get("version") == "0.1.0"),
+                None,
+            )
+            if ent_fb is not None:
+                ev_card = {"id": "trace-defect", "version": "0.1.0", "sha256": str(ent_fb.get("sha256") or "")}
         trial_options.skill_application_events.append({
             "stage": "diagnose",
             "task_key": t2_task_key,
