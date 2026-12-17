@@ -1062,5 +1062,81 @@
     "verification": "tests/test_s22_independent_review_remediation.py::test_s22_discovered_ineligible_skill_event_preserves_authoritative_sha256",
     "status": "resolved",
     "commit": "7e7e408"
+  },
+  {
+    "issue_id": "DELIB-048",
+    "local_id": "S2.2.1-P0-1",
+    "related_issues": [
+      "DELIB-037",
+      "DELIB-043"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "S2.2.1 Independent Review P0-1",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; tools/run_s2_benchmark_resumable.py",
+    "evidence": "Fallback substitutions (body.get('model') or target_model, w_res.get('model') or model_id, record.get('actual_model_id') or req_mod) masked missing/empty response model identities, and sorted(...)[0] summarized mixed ['qwen2.5:1.5b', 'qwen2.5:3b'] trials as 'qwen2.5:1.5b'.",
+    "root_cause": "Fallback model substitution and lexical sort aggregation on multi-call trials.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "skill_effectiveness.py",
+      "tools/run_s2_benchmark_resumable.py"
+    ],
+    "proposed_correction": "Eliminate all fallback model substitutions; validate per-call observed_model and pre/post-call Ollama model digest; record call-ordered observed_model_identities and MIXED:<call_order> aggregation; abort immediately via ModelIntegrityViolationError; and halt the benchmark runner safely while persisting s2_infrastructure_incidents and model_integrity_incident_row_NNN.json without retrying or replacing contaminated trials.",
+    "regression_risk": "Mock workers in tests must return explicit matching model identities (verified across all 49 S2 tests).",
+    "acceptance_criteria": "All 9 P0-1 regression cases (1.5b ok, 3b ok, 1.5b->3b, 3b->1.5b, missing model, empty model, diagnosis mismatch, retry mismatch, digest drift) and runner safe-halt test pass.",
+    "verification": "tests/test_s221_live_inference_integrity.py + tools/run_s221_live_calibration_validation.py",
+    "status": "resolved",
+    "commit": "f04fee7"
+  },
+  {
+    "issue_id": "DELIB-049",
+    "local_id": "S2.2.1-P0-2",
+    "related_issues": [
+      "DELIB-034",
+      "DELIB-045"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "S2.2.1 Independent Review P0-2",
+    "location": "app/services/orchestration/diagnostic_stage.py; app/services/orchestration/execution_handlers/repository_workflow.py; app/services/orchestration/tool_catalogue.py; app/services/orchestration/s2_benchmark_fixtures.py",
+    "evidence": "diagnostic_stage.py passed timeout_seconds=180 (vs frozen 45s), repository_workflow.py passed timeout_seconds=230 (vs frozen 180s), and make_ollama_isolated_worker_fn did not catch direct Python 3.10+ TimeoutError / socket.timeout / HTTPException / ConnectionError / malformed JSON.",
+    "root_cause": "Lack of shared S2 monotonic trial deadline controller and incomplete transport exception handling.",
+    "dependencies": [
+      "diagnostic_stage.py",
+      "repository_workflow.py",
+      "tool_catalogue.py",
+      "s2_benchmark_fixtures.py"
+    ],
+    "proposed_correction": "Implement S2TrialBudgetController (clock_fn=time.monotonic, trial=180s, diag=min(45s, remaining)) across all S2 stages while leaving production (s2_trial_options=None) unchanged at 230s; record every attempted inference once; distinguish unknown token counts (token_counts_known=False, measured_total_tokens=None) from measured zero tokens; and track bounded cleanup_wall_clock_ms separately.",
+    "regression_risk": "None outside S2 because budget controller is strictly gated on s2_trial_options.budget_controller.",
+    "acceptance_criteria": "Diagnosis cannot exceed 45s; multi-call sequences cannot exceed 180s; no inference starts after exhaustion; all timeouts/transport errors produce single-count telemetry and durable timed_out/nonexecution records; production stays 230s.",
+    "verification": "tests/test_s221_live_inference_integrity.py",
+    "status": "resolved",
+    "commit": "f04fee7"
+  },
+  {
+    "issue_id": "DELIB-050",
+    "local_id": "S2.2.1-P1-1",
+    "related_issues": [
+      "DELIB-036",
+      "DELIB-043"
+    ],
+    "priority": "P1",
+    "classification": "architecture",
+    "source": "S2.2.1 Independent Review P1-1 + Full-Suite Regression Discovery",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; app/services/orchestration/s2_synthetic_rehearsal.py; docs/engineering/deliberation/s2_experiment_config_v2_1_amendment.json",
+    "evidence": "Physical SQLite C4 seed digest varied across fresh rebuilds (e444f7b72b53... vs 6f2be9fde603...) due solely to init_db()'s DEFAULT (datetime('now')) on knowledge_freshness_policies.updated_at; SYNTH-CAL-10 also used parameter name amount_cents colliding with Increment-19 static scan.",
+    "root_cause": "Wall-clock system policy timestamps inside physical SQLite image and single-digest representation.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "skill_effectiveness.py",
+      "s2_synthetic_rehearsal.py"
+    ],
+    "proposed_correction": "Establish dual physical (844f9a33...) and canonical semantic (95ec1c56...) C4 seed SHA-256 identities, normalize knowledge_freshness_policies.updated_at + VACUUM, verify 4-procedure (2+2) and empty-table invariants + pre/post-trial immutability, publish s2_experiment_config_v2_1_amendment.json preserving v2 untouched, and rename SYNTH-CAL-10 parameter to duty_base_cents.",
+    "regression_risk": "Preserves v2 config and historical rehearsal summary untouched.",
+    "acceptance_criteria": "Fresh rebuilds produce identical semantic SHA-256 and equivalent learning behavior; mutated procedures are rejected; all 1,708 executable repository tests pass.",
+    "verification": "tests/test_s221_live_inference_integrity.py + tests/test_increment19_fresh_variants_transfer_e2e.py",
+    "status": "resolved",
+    "commit": "6f0dd56"
   }
 ]

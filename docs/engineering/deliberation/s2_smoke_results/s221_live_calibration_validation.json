@@ -1,0 +1,605 @@
+{
+  "c4_seed_dual_identities_verified": {
+    "immutable_after_all_live_c4_trials": true,
+    "physical_db_sha256": "844f9a336c24d948decf487bbfb14d16772a2e70fb42ae5692b7a4168236fcd1",
+    "semantic_sha256": "95ec1c56fa9d4fd12a0ab56ef41a2face4de4fcf95a752817b7f7fb5316b5516"
+  },
+  "calibration_fixtures_used": [
+    "CAL-SMOKE-01",
+    "CAL-SMOKE-02"
+  ],
+  "configured_budgets": {
+    "diagnostic_stage_timeout_seconds": 45.0,
+    "trial_wall_clock_timeout_seconds": 180.0
+  },
+  "frozen_models_exercised": [
+    "qwen2.5:1.5b",
+    "qwen2.5:3b"
+  ],
+  "held_out_s2_bench_tasks_exposed": 0,
+  "live_calibration_exercises": [
+    {
+      "actual_model_id": "qwen2.5:1.5b",
+      "cleanup_wall_clock_ms": 0.0,
+      "condition_id": "C4",
+      "configured_diagnostic_budget_seconds": 45.0,
+      "configured_trial_budget_seconds": 180.0,
+      "corrective_retry_attempts": 1,
+      "diagnostic_calls": 1,
+      "diagnostic_resulting_state": "diagnosis_supported",
+      "diagnostic_stage_enabled": true,
+      "execution_status": "failed_verification",
+      "exercise_id": "LIVE-01_1.5b_C4_diag_patch_learning",
+      "first_attempt_success": false,
+      "generated_tokens": 445,
+      "gpu_load_ms": 19.66,
+      "independent_ruff_clean": true,
+      "inference_calls": 3,
+      "inference_compute_ms": 10192.38,
+      "initial_patch_attempts": 1,
+      "measured_total_tokens": 3419,
+      "model_integrity_valid": true,
+      "observed_model_digests": [
+        "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+        "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+        "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b"
+      ],
+      "observed_model_identities": [
+        "qwen2.5:1.5b",
+        "qwen2.5:1.5b",
+        "qwen2.5:1.5b"
+      ],
+      "per_call_telemetry_and_token_parity": [
+        {
+          "allocated_timeout_seconds": 45.0,
+          "bpe_final_rendered_tokens": 979,
+          "call_index": 1,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:1.5b",
+          "observed_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "ollama_eval_count": 163,
+          "ollama_prompt_eval_count": 979,
+          "purpose": "analysis",
+          "requested_model": "qwen2.5:1.5b",
+          "wall_ms": 3781.0
+        },
+        {
+          "allocated_timeout_seconds": 174.766,
+          "bpe_final_rendered_tokens": 899,
+          "call_index": 2,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:1.5b",
+          "observed_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "ollama_eval_count": 141,
+          "ollama_prompt_eval_count": 899,
+          "purpose": "t2_propose_and_verify_patch_attempt_1",
+          "requested_model": "qwen2.5:1.5b",
+          "wall_ms": 3125.0
+        },
+        {
+          "allocated_timeout_seconds": 170.484,
+          "bpe_final_rendered_tokens": 1096,
+          "call_index": 3,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:1.5b",
+          "observed_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "ollama_eval_count": 141,
+          "ollama_prompt_eval_count": 1096,
+          "purpose": "t2_propose_and_verify_patch_attempt_2",
+          "requested_model": "qwen2.5:1.5b",
+          "wall_ms": 3468.0
+        }
+      ],
+      "primary_success": false,
+      "procedures_after": 5,
+      "procedures_before": 4,
+      "prompt_tokens": 2974,
+      "requested_model_id": "qwen2.5:1.5b",
+      "skill_events": [
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "trace-defect",
+          "skill_incremental_tokens": 160,
+          "skill_version": "0.1.0",
+          "stage": "diagnose"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_1"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_2"
+        }
+      ],
+      "task_id": "CAL-SMOKE-01",
+      "token_counts_known": true,
+      "tool_calls": 6,
+      "wall_clock_ms": 14031.0
+    },
+    {
+      "actual_model_id": "qwen2.5:1.5b",
+      "cleanup_wall_clock_ms": 0.0,
+      "condition_id": "C4",
+      "configured_diagnostic_budget_seconds": 45.0,
+      "configured_trial_budget_seconds": 180.0,
+      "corrective_retry_attempts": 1,
+      "diagnostic_calls": 1,
+      "diagnostic_resulting_state": "diagnosis_supported",
+      "diagnostic_stage_enabled": true,
+      "execution_status": "failed_verification",
+      "exercise_id": "LIVE-02_1.5b_C4_corrective_retry_locked",
+      "first_attempt_success": false,
+      "generated_tokens": 462,
+      "gpu_load_ms": 13.06,
+      "independent_ruff_clean": true,
+      "inference_calls": 3,
+      "inference_compute_ms": 3565.06,
+      "initial_patch_attempts": 1,
+      "measured_total_tokens": 3436,
+      "model_integrity_valid": true,
+      "observed_model_digests": [
+        "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+        "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+        "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b"
+      ],
+      "observed_model_identities": [
+        "qwen2.5:1.5b",
+        "qwen2.5:1.5b",
+        "qwen2.5:1.5b"
+      ],
+      "per_call_telemetry_and_token_parity": [
+        {
+          "allocated_timeout_seconds": 45.0,
+          "bpe_final_rendered_tokens": 979,
+          "call_index": 1,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:1.5b",
+          "observed_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "ollama_eval_count": 157,
+          "ollama_prompt_eval_count": 979,
+          "purpose": "analysis",
+          "requested_model": "qwen2.5:1.5b",
+          "wall_ms": 2063.0
+        },
+        {
+          "allocated_timeout_seconds": 176.641,
+          "bpe_final_rendered_tokens": 899,
+          "call_index": 2,
+          "delta_tokens": 0,
+          "live_ollama_call": false,
+          "observed_model": "qwen2.5:1.5b",
+          "observed_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "ollama_eval_count": 164,
+          "ollama_prompt_eval_count": 899,
+          "purpose": "t2_propose_and_verify_patch_attempt_1",
+          "requested_model": "qwen2.5:1.5b",
+          "wall_ms": 547.0
+        },
+        {
+          "allocated_timeout_seconds": 175.079,
+          "bpe_final_rendered_tokens": 1096,
+          "call_index": 3,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:1.5b",
+          "observed_model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+          "ollama_eval_count": 141,
+          "ollama_prompt_eval_count": 1096,
+          "purpose": "t2_propose_and_verify_patch_attempt_2",
+          "requested_model": "qwen2.5:1.5b",
+          "wall_ms": 1766.0
+        }
+      ],
+      "primary_success": false,
+      "procedures_after": 5,
+      "procedures_before": 4,
+      "prompt_tokens": 2974,
+      "requested_model_id": "qwen2.5:1.5b",
+      "skill_events": [
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "trace-defect",
+          "skill_incremental_tokens": 160,
+          "skill_version": "0.1.0",
+          "stage": "diagnose"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_1"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_2"
+        }
+      ],
+      "task_id": "CAL-SMOKE-01",
+      "token_counts_known": true,
+      "tool_calls": 6,
+      "wall_clock_ms": 7718.0
+    },
+    {
+      "actual_model_id": "qwen2.5:1.5b",
+      "cleanup_wall_clock_ms": 0.0,
+      "condition_id": "C2",
+      "configured_diagnostic_budget_seconds": 45.0,
+      "configured_trial_budget_seconds": 180.0,
+      "corrective_retry_attempts": 0,
+      "diagnostic_calls": 0,
+      "diagnostic_resulting_state": "not_run",
+      "diagnostic_stage_enabled": true,
+      "execution_status": "correct_clarification",
+      "exercise_id": "LIVE-03_1.5b_C2_clarification_zero_tokens_known",
+      "first_attempt_success": true,
+      "generated_tokens": 0,
+      "gpu_load_ms": 0,
+      "independent_ruff_clean": true,
+      "inference_calls": 0,
+      "inference_compute_ms": 0,
+      "initial_patch_attempts": 0,
+      "measured_total_tokens": 0,
+      "model_integrity_valid": true,
+      "observed_model_digests": [],
+      "observed_model_identities": [],
+      "per_call_telemetry_and_token_parity": [],
+      "primary_success": true,
+      "procedures_after": 0,
+      "procedures_before": 0,
+      "prompt_tokens": 0,
+      "requested_model_id": "qwen2.5:1.5b",
+      "skill_events": [],
+      "task_id": "CAL-SMOKE-02",
+      "token_counts_known": true,
+      "tool_calls": 0,
+      "wall_clock_ms": 94.0
+    },
+    {
+      "actual_model_id": "qwen2.5:3b",
+      "cleanup_wall_clock_ms": 15.0,
+      "condition_id": "D1",
+      "configured_diagnostic_budget_seconds": 45.0,
+      "configured_trial_budget_seconds": 180.0,
+      "corrective_retry_attempts": 0,
+      "diagnostic_calls": 1,
+      "diagnostic_resulting_state": "diagnosis_supported",
+      "diagnostic_stage_enabled": true,
+      "execution_status": "verified_repair",
+      "exercise_id": "LIVE-04_3b_D1_neutral_diagnosis_control",
+      "first_attempt_success": true,
+      "generated_tokens": 374,
+      "gpu_load_ms": 12.69,
+      "independent_ruff_clean": true,
+      "inference_calls": 2,
+      "inference_compute_ms": 10937.14,
+      "initial_patch_attempts": 1,
+      "measured_total_tokens": 1898,
+      "model_integrity_valid": true,
+      "observed_model_digests": [
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b"
+      ],
+      "observed_model_identities": [
+        "qwen2.5:3b",
+        "qwen2.5:3b"
+      ],
+      "per_call_telemetry_and_token_parity": [
+        {
+          "allocated_timeout_seconds": 45.0,
+          "bpe_final_rendered_tokens": 819,
+          "call_index": 1,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 127,
+          "ollama_prompt_eval_count": 819,
+          "purpose": "analysis",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 4734.0
+        },
+        {
+          "allocated_timeout_seconds": 173.937,
+          "bpe_final_rendered_tokens": 705,
+          "call_index": 2,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 247,
+          "ollama_prompt_eval_count": 705,
+          "purpose": "t2_propose_and_verify_patch_attempt_1",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 6297.0
+        }
+      ],
+      "primary_success": true,
+      "procedures_after": 0,
+      "procedures_before": 0,
+      "prompt_tokens": 1524,
+      "requested_model_id": "qwen2.5:3b",
+      "skill_events": [],
+      "task_id": "CAL-SMOKE-01",
+      "token_counts_known": true,
+      "tool_calls": 5,
+      "wall_clock_ms": 13485.0
+    },
+    {
+      "actual_model_id": "qwen2.5:3b",
+      "cleanup_wall_clock_ms": 15.0,
+      "condition_id": "C4",
+      "configured_diagnostic_budget_seconds": 45.0,
+      "configured_trial_budget_seconds": 180.0,
+      "corrective_retry_attempts": 0,
+      "diagnostic_calls": 1,
+      "diagnostic_resulting_state": "diagnosis_supported",
+      "diagnostic_stage_enabled": true,
+      "execution_status": "verified_repair",
+      "exercise_id": "LIVE-05_3b_C4_diag_patch_learning",
+      "first_attempt_success": true,
+      "generated_tokens": 360,
+      "gpu_load_ms": 14.52,
+      "independent_ruff_clean": true,
+      "inference_calls": 2,
+      "inference_compute_ms": 11678.77,
+      "initial_patch_attempts": 1,
+      "measured_total_tokens": 2238,
+      "model_integrity_valid": true,
+      "observed_model_digests": [
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b"
+      ],
+      "observed_model_identities": [
+        "qwen2.5:3b",
+        "qwen2.5:3b"
+      ],
+      "per_call_telemetry_and_token_parity": [
+        {
+          "allocated_timeout_seconds": 45.0,
+          "bpe_final_rendered_tokens": 979,
+          "call_index": 1,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 140,
+          "ollama_prompt_eval_count": 979,
+          "purpose": "analysis",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 5062.0
+        },
+        {
+          "allocated_timeout_seconds": 173.562,
+          "bpe_final_rendered_tokens": 899,
+          "call_index": 2,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 220,
+          "ollama_prompt_eval_count": 899,
+          "purpose": "t2_propose_and_verify_patch_attempt_1",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 6719.0
+        }
+      ],
+      "primary_success": true,
+      "procedures_after": 5,
+      "procedures_before": 4,
+      "prompt_tokens": 1878,
+      "requested_model_id": "qwen2.5:3b",
+      "skill_events": [
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "trace-defect",
+          "skill_incremental_tokens": 160,
+          "skill_version": "0.1.0",
+          "stage": "diagnose"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_1"
+        }
+      ],
+      "task_id": "CAL-SMOKE-01",
+      "token_counts_known": true,
+      "tool_calls": 5,
+      "wall_clock_ms": 14469.0
+    },
+    {
+      "actual_model_id": "qwen2.5:3b",
+      "cleanup_wall_clock_ms": 0.0,
+      "condition_id": "C2",
+      "configured_diagnostic_budget_seconds": 45.0,
+      "configured_trial_budget_seconds": 180.0,
+      "corrective_retry_attempts": 1,
+      "diagnostic_calls": 1,
+      "diagnostic_resulting_state": "diagnosis_supported",
+      "diagnostic_stage_enabled": true,
+      "execution_status": "verified_repair",
+      "exercise_id": "LIVE-06_3b_C2_corrective_retry",
+      "first_attempt_success": false,
+      "generated_tokens": 553,
+      "gpu_load_ms": 17.33,
+      "independent_ruff_clean": true,
+      "inference_calls": 3,
+      "inference_compute_ms": 10539.38,
+      "initial_patch_attempts": 1,
+      "measured_total_tokens": 3468,
+      "model_integrity_valid": true,
+      "observed_model_digests": [
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+        "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b"
+      ],
+      "observed_model_identities": [
+        "qwen2.5:3b",
+        "qwen2.5:3b",
+        "qwen2.5:3b"
+      ],
+      "per_call_telemetry_and_token_parity": [
+        {
+          "allocated_timeout_seconds": 45.0,
+          "bpe_final_rendered_tokens": 979,
+          "call_index": 1,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 138,
+          "ollama_prompt_eval_count": 979,
+          "purpose": "analysis",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 2813.0
+        },
+        {
+          "allocated_timeout_seconds": 175.922,
+          "bpe_final_rendered_tokens": 868,
+          "call_index": 2,
+          "delta_tokens": 0,
+          "live_ollama_call": false,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 164,
+          "ollama_prompt_eval_count": 868,
+          "purpose": "t2_propose_and_verify_patch_attempt_1",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 547.0
+        },
+        {
+          "allocated_timeout_seconds": 174.312,
+          "bpe_final_rendered_tokens": 1068,
+          "call_index": 3,
+          "delta_tokens": 0,
+          "live_ollama_call": true,
+          "observed_model": "qwen2.5:3b",
+          "observed_model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+          "ollama_eval_count": 251,
+          "ollama_prompt_eval_count": 1068,
+          "purpose": "t2_propose_and_verify_patch_attempt_2",
+          "requested_model": "qwen2.5:3b",
+          "wall_ms": 8265.0
+        }
+      ],
+      "primary_success": true,
+      "procedures_after": 0,
+      "procedures_before": 0,
+      "prompt_tokens": 2915,
+      "requested_model_id": "qwen2.5:3b",
+      "skill_events": [
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "trace-defect",
+          "skill_incremental_tokens": 160,
+          "skill_version": "0.1.0",
+          "stage": "diagnose"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_1"
+        },
+        {
+          "eligible": true,
+          "injected": true,
+          "skill_id": "repair-with-test",
+          "skill_incremental_tokens": 163,
+          "skill_version": "0.2.0",
+          "stage": "patch_attempt_2"
+        }
+      ],
+      "task_id": "CAL-SMOKE-01",
+      "token_counts_known": true,
+      "tool_calls": 6,
+      "wall_clock_ms": 15156.0
+    }
+  ],
+  "live_inference_token_parity_summary": {
+    "all_live_calls_matched_scheduled_model": true,
+    "exact_zero_delta_on_all_live_calls": true,
+    "max_abs_bpe_vs_ollama_prompt_token_delta": 0,
+    "total_live_ollama_trial_calls": 11
+  },
+  "mocked_fault_injection_checks": {
+    "deliberate_15b_to_3b_model_substitution": {
+      "attempted_calls_recorded": 1,
+      "observed_model_identities": [
+        "qwen2.5:3b"
+      ],
+      "rejected": true,
+      "requested_model_id": "qwen2.5:1.5b",
+      "violation_reason": "unexpected_response_model_identity:expected=qwen2.5:1.5b,observed=qwen2.5:3b"
+    },
+    "deliberate_45s_diagnostic_timeout": {
+      "allocated_timeout_passed_to_transport_seconds": [
+        45.0
+      ],
+      "execution_status": "timed_out",
+      "inference_calls_recorded": 1,
+      "measured_total_tokens": null,
+      "token_counts_known": false
+    }
+  },
+  "production_service_health_after": {
+    "http_status": 200,
+    "reachable": true,
+    "status": "healthy"
+  },
+  "production_service_health_before": {
+    "http_status": 200,
+    "reachable": true,
+    "status": "healthy"
+  },
+  "recorded_at_utc": "2026-12-17T02:46:43Z",
+  "schema": "qc.s221_live_calibration_validation.v1",
+  "unscored_live_model_warmups": {
+    "qwen2.5:1.5b": {
+      "actual_model_id": "qwen2.5:1.5b",
+      "eval_duration_ms": 33.2,
+      "gpu_load_duration_ms": 5068.69,
+      "model_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+      "model_id": "qwen2.5:1.5b",
+      "vram_used_mib": 2439,
+      "wall_clock_ms": 5288.71
+    },
+    "qwen2.5:3b": {
+      "actual_model_id": "qwen2.5:3b",
+      "eval_duration_ms": 39.49,
+      "gpu_load_duration_ms": 14948.37,
+      "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+      "model_id": "qwen2.5:3b",
+      "vram_used_mib": 3481,
+      "wall_clock_ms": 15271.51
+    }
+  }
+}
