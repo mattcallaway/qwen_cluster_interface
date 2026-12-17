@@ -326,8 +326,8 @@ def build_synthetic_rehearsal_tasks() -> List[s2f.S2CodingTaskFixture]:
             workspace_files={
                 "synth_customs/__init__.py": "from .tariff_rule import compute_warehouse_tariff_cents\n",
                 "synth_customs/tariff_rule.py": (
-                    "def compute_warehouse_tariff_cents(amount_cents: int) -> int:\n"
-                    "    return (int(amount_cents) * 5) // 100\n"
+                    "def compute_warehouse_tariff_cents(duty_base_cents: int) -> int:\n"
+                    "    return (int(duty_base_cents) * 5) // 100\n"
                 ),
                 "tests/test_tariff_rule_public.py": (
                     "import unittest\n"

@@ -305,6 +305,14 @@ def execute_and_export_rehearsal(
             for t in raw_trials
         ]
 
+        raw_reconcile = json.loads(json.dumps(final_rep.get("reconciliation") or {}))
+        if isinstance(raw_reconcile.get("mirrors"), dict):
+            for m_obj in raw_reconcile["mirrors"].values():
+                if isinstance(m_obj, dict) and m_obj.get("path"):
+                    m_obj["path"] = Path(str(m_obj["path"])).name
+        if isinstance(raw_reconcile.get("cleaned_temp_dirs"), list):
+            raw_reconcile["cleaned_temp_dirs"] = [Path(str(p)).name for p in raw_reconcile["cleaned_temp_dirs"]]
+
         manifest_doc = {
             "schema": "qc.s221_rehearsal_manifest.v1",
             "experiment_id": hdr_row["experiment_id"],
@@ -342,7 +350,7 @@ def execute_and_export_rehearsal(
                 "block_warmups_recorded": warmups,
                 "infrastructure_incidents_recorded": incidents,
                 "row_150_negative_model_mismatch_probes": seg0.get("negative_gate_probes") or final_rep.get("negative_gate_probes") or [],
-                "reconciliation_report": final_rep.get("reconciliation"),
+                "reconciliation_report": raw_reconcile,
             },
             "assignment_coverage_480": assignment_coverage,
         }
