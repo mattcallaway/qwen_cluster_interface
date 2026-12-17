@@ -1,6 +1,6 @@
 # KNOWN BLIND SPOTS & EXTRACTION LIMITATIONS
 
-> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Non-Content-Indexed Repository Entries (Explicitly Accounted For)
 
@@ -9,7 +9,7 @@
 | `skipped_binary` | 91 | Query full list via `query_index list-unindexed` |
 | `metadata_only` | 2 | Query full list via `query_index list-unindexed` |
 
-## 2. Unresolved Dynamic References & Dynamic SQL (`26` Sites)
+## 2. Unresolved Dynamic References & Dynamic SQL (`27` Sites)
 
 | Kind | Location | Expression | Limitation Reason |
 |---|---|---|---|
@@ -28,6 +28,7 @@
 | `dynamic_sql` | `app/services/backup.py:254` | `SELECT COUNT(*) FROM {expr};` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/orchestration/code_proposals.py:25` | `CREATE TRIGGER IF NOT EXISTS software_review_no_{expr} BEFORE {expr} ON software` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/orchestration/script_authorization.py:19` | `CREATE TRIGGER IF NOT EXISTS script_auth_no_{expr} BEFORE {expr} ON worker_scrip` | Dynamically constructed SQL query whose target table could not be resolved statically |
+| `dynamic_sql` | `app/services/orchestration/skill_effectiveness.py:1478` | `SELECT DISTINCT experiment_id FROM {expr}` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/research/feedback.py:30` | `CREATE TRIGGER IF NOT EXISTS feedback_no_{expr} BEFORE {expr} ON research_feedba` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/research/retrieval_attempts.py:35` | `CREATE TRIGGER IF NOT EXISTS retrieval_event_no_{expr} BEFORE {expr} ON research` | Dynamically constructed SQL query whose target table could not be resolved statically |
 | `dynamic_sql` | `app/services/secret_crypto.py:78` | `SELECT {expr}, {expr} FROM {expr} WHERE {expr} IS NOT NULL AND {expr} != ''` | Dynamically constructed SQL query whose target table could not be resolved statically |

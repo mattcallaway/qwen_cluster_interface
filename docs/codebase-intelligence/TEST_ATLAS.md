@@ -1,13 +1,13 @@
 # TEST & VERIFICATION ATLAS
 
-> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Test Outcomes (Linked from Latest Post-Batch-1 JUnit Run `72bd6c6`)
 
 | Last Verified Result | Test Functions |
 |---|---:|
 | `passed` | 1,235 |
-| `unverified_static` | 149 |
+| `unverified_static` | 156 |
 | `failed` | 69 |
 | `skipped` | 5 |
 

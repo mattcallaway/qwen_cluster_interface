@@ -1,6 +1,6 @@
 # DEPENDENCY & COUPLING ATLAS
 
-> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Highest Fan-In Production Modules (Blast-Radius Hubs)
 
@@ -11,9 +11,9 @@
 | `app/services/orchestration/common.py` | **39** |
 | `app/services/projects.py` | **29** |
 | `app/auth.py` | **24** |
+| `app/services/orchestration/context_manager.py` | **21** |
 | `app/services/orchestration/intake.py` | **21** |
 | `app/services/orchestration/working_memory.py` | **21** |
-| `app/services/orchestration/context_manager.py` | **20** |
 | `app/services/orchestration/tool_catalogue.py` | **14** |
 | `app/services/artifacts/__init__.py` | **13** |
 | `app/services/deliverables.py` | **12** |
@@ -39,7 +39,7 @@
 | `orchestration` | `core_control_server` | 58 |
 | `audit_and_docs` | `core_control_server` | 34 |
 | `work_mode` | `orchestration` | 26 |
-| `root_misc` | `orchestration` | 20 |
+| `root_misc` | `orchestration` | 21 |
 | `knowledge_memory` | `core_control_server` | 17 |
 | `research` | `core_control_server` | 15 |
 | `file_ingestion` | `orchestration` | 14 |

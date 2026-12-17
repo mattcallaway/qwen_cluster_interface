@@ -1,9 +1,9 @@
 # INDEX PROGRESS — Codebase Intelligence System (CIS)
 
 - **Indexed Branch:** `feature/collective-skills-s1`
-- **Indexed Commit:** `4b1c5b251dad22e606e5dd76b1d4af253ebc70ba`
-- **Started (UTC):** `2026-12-16T22:46:26.089149+00:00`
-- **Last Updated (UTC):** `2026-12-16T22:46:26.089149+00:00`
+- **Indexed Commit:** `b24d77d7c582b2b9004b2badeeafc842b8959192`
+- **Started (UTC):** `2026-12-17T01:02:29.978737+00:00`
+- **Last Updated (UTC):** `2026-12-17T01:02:29.978737+00:00`
 
 ## Batch Execution Ledger
 
@@ -16,7 +16,7 @@
 | Batch 5 — Feature & Workflow Atlas, UI Interactions & Concurrency Map | **PENDING** | `—` | — |
 | Batch 6 — Git Evolution History, Co-Change Coupling & Multi-Era Audit Import | **PENDING** | `—` | — |
 | Batch 7 — Unified Execution Graph, Reachability, Audit Coverage Ledger & FTS5 | **PENDING** | `—` | — |
-| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-16T22:46:26.089149+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=10/10` |
+| Batch 8 — Independent Validation, JSONL Export & Human-Readable Atlases | **COMPLETED** | `2026-12-17T01:02:29.978737+00:00` | `markdown_atlases_generated=19`, `validation_checks_passed=10/10` |
 
 ## Resumability
 

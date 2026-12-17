@@ -1,8 +1,8 @@
 # GIT HISTORY & CODE EVOLUTION ATLAS
 
-> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Indexes `189` Git commits across all `1161` tracked files.
+Indexes `189` Git commits across all `1165` tracked files.
 
 ## 1. Recent 30 Commits & Architectural Transitions
 

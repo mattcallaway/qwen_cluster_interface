@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -35,12 +35,18 @@
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--tasks-max` | `scripts/qwen-sandbox-runner.py:120` | `32` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--timeout` | `scripts/qwen-sandbox-runner.py:121` | `300` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--workspace` | `scripts/qwen-sandbox-runner.py:117` | `—` | `required` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--allow-dirty-preflight` | `tools/run_s2_benchmark_resumable.py:94` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--authorize-scored-480-execution` | `tools/run_s2_benchmark_resumable.py:95` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--dry-run-validate` | `tools/run_s2_benchmark_resumable.py:93` | `—` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_smoke_test.py:--model` | `tools/run_s2_smoke_test.py:371` | `qwen2.5:3b` | `optional` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_smoke_test.py:--output-dir` | `tools/run_s2_smoke_test.py:370` | `—` | `required` | 1 | 0 | — |
-| `cli_arg` | `tools/run_s2_smoke_test.py:--seed` | `tools/run_s2_smoke_test.py:372` | `202601` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--allow-dirty-preflight` | `tools/run_s2_benchmark_resumable.py:680` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--authorize-scored-480-execution` | `tools/run_s2_benchmark_resumable.py:719` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--dry-run-validate` | `tools/run_s2_benchmark_resumable.py:675` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--experiment-id` | `tools/run_s2_benchmark_resumable.py:701` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--max-trials-this-invocation` | `tools/run_s2_benchmark_resumable.py:707` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--output-dir` | `tools/run_s2_benchmark_resumable.py:685` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--resume` | `tools/run_s2_benchmark_resumable.py:691` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--simulate-pre-inference-outage-at-row` | `tools/run_s2_benchmark_resumable.py:713` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--synthetic-rehearsal` | `tools/run_s2_benchmark_resumable.py:696` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--model` | `tools/run_s2_smoke_test.py:381` | `qwen2.5:3b` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--output-dir` | `tools/run_s2_smoke_test.py:380` | `—` | `required` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--seed` | `tools/run_s2_smoke_test.py:382` | `202601` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--once` | `vps_agent/__main__.py:65` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--validate` | `vps_agent/__main__.py:70` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--version` | `vps_agent/__main__.py:75` | `—` | `optional` | 1 | 0 | — |
@@ -66,7 +72,7 @@
 | `env_var` | `QC_CONFIG_FILE` | `app/config.py:9` | `C:\Users\Matt C\.qwen-collective\qwen-collective.env` | `optional` | 5 | 0 | — |
 | `env_var` | `QC_CONTROLLER_URL` | `vps_agent/config.py:30` | `https://desktop-44h6qvp.tailb5d90b.ts.net` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_CUDA_DLL_DIR` | `qc_gpu_worker/vram_planner.py:140` | `` | `optional` | 1 | 1 | — |
-| `env_var` | `QC_DATA_DIR` | `app/config.py:25` | `./data` | `optional` | 17 | 0 | Redirects all SQLite (`qwen_collective.db`), CAS artifacts, Markdown knowledge vault, evidence, and workspaces to a custom directory. |
+| `env_var` | `QC_DATA_DIR` | `app/config.py:25` | `./data` | `optional` | 20 | 0 | Redirects all SQLite (`qwen_collective.db`), CAS artifacts, Markdown knowledge vault, evidence, and workspaces to a custom directory. |
 | `env_var` | `QC_DEV_RELOAD` | `app/main.py:223` | `0` | `optional` | 1 | 0 | Development-only toggle enabling `uvicorn` auto-reload when `QC_ENV=development`. |
 | `env_var` | `QC_ENROLLMENT_TOKEN` | `vps_agent/config.py:35` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_ENV` | `app/config.py:32` | `production` | `optional` | 6 | 0 | Deployment mode (`development` vs `production`): enables fail-closed startup secret/password length enforcement and forbids `uvicorn --reload`. |
@@ -131,8 +137,8 @@
 | `settings_field` | `settings.app_name` | `app/config.py:19` | `Qwen Collective` | `optional` | 4 | 2 | — |
 | `settings_field` | `settings.app_version` | `app/config.py:20` | `Field(default_factory=lambda: os.getenv('QC_APP_VERSION', __version__))` | `optional` | 3 | 2 | — |
 | `settings_field` | `settings.artifacts_dir` | `app/config.py:54` | `derived_from_data_dir:artifacts_dir` | `optional` | 4 | 1 | — |
-| `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 35 | 25 | — |
-| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 13 | 125 | — |
+| `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 38 | 25 | — |
+| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 17 | 125 | — |
 | `settings_field` | `settings.environment` | `app/config.py:32` | `os.getenv('QC_ENV', 'development').lower()` | `optional` | 4 | 5 | — |
 | `settings_field` | `settings.evidence_dir` | `app/config.py:48` | `derived_from_data_dir:evidence_dir` | `optional` | 11 | 3 | — |
 | `settings_field` | `settings.host` | `app/config.py:21` | `os.getenv('QC_HOST', '127.0.0.1')` | `optional` | 4 | 2 | — |

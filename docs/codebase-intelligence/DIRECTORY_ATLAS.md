@@ -1,6 +1,6 @@
 # DIRECTORY ATLAS
 
-> Indexed Commit `4b1c5b251dad` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `b24d77d7c582` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## 1. Directory Inventory & Ownership
 
@@ -40,4 +40,4 @@
 | Git State | Classification | Count |
 |---|---|---:|
 | `ignored` | `generated_outputs` | 2 |
-| `tracked` | `tracked_first_party` | 1161 |
+| `tracked` | `tracked_first_party` | 1165 |
