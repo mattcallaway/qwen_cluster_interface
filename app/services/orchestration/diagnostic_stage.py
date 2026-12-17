@@ -30,6 +30,7 @@ import ast
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -64,6 +65,107 @@ NEUTRAL_DIAGNOSTIC_INSTRUCTION = (
 )
 
 DIAGNOSTIC_MAX_GENERATION_TOKENS: int = 384
+DEFAULT_S2_DIAGNOSTIC_STAGE_TIMEOUT_SECONDS: float = 45.0
+DEFAULT_S2_TRIAL_WALL_CLOCK_TIMEOUT_SECONDS: float = 180.0
+
+
+class S2TrialDeadlineExceededError(TimeoutError):
+    """Raised when an S2 trial or diagnostic stage exhausts its frozen monotonic time budget."""
+
+    def __init__(
+        self,
+        *,
+        stage: str,
+        elapsed_seconds: float,
+        budget_seconds: float,
+        reason: str = "trial_wall_clock_deadline_exhausted",
+    ) -> None:
+        self.stage = str(stage)
+        self.elapsed_seconds = float(elapsed_seconds)
+        self.budget_seconds = float(budget_seconds)
+        self.reason = str(reason)
+        super().__init__(
+            f"S2 monotonic budget exhausted at stage '{self.stage}' "
+            f"(reason={self.reason}, elapsed={self.elapsed_seconds:.3f}s, budget={self.budget_seconds:.3f}s)."
+        )
+
+
+class S2TrialBudgetController:
+    """S2-scoped monotonic trial & diagnostic stage deadline controller (`clock_fn` injectable for fake-clock tests)."""
+
+    def __init__(
+        self,
+        *,
+        trial_budget_seconds: float = DEFAULT_S2_TRIAL_WALL_CLOCK_TIMEOUT_SECONDS,
+        diagnostic_budget_seconds: float = DEFAULT_S2_DIAGNOSTIC_STAGE_TIMEOUT_SECONDS,
+        clock_fn: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if float(trial_budget_seconds) <= 0.0:
+            raise ValueError(f"trial_budget_seconds must be positive, got {trial_budget_seconds}")
+        if float(diagnostic_budget_seconds) <= 0.0:
+            raise ValueError(f"diagnostic_budget_seconds must be positive, got {diagnostic_budget_seconds}")
+        self.clock_fn: Callable[[], float] = clock_fn
+        self.trial_budget_seconds: float = float(trial_budget_seconds)
+        self.diagnostic_budget_seconds: float = float(diagnostic_budget_seconds)
+        self.started_monotonic: float = float(self.clock_fn())
+        self.deadline_monotonic: float = self.started_monotonic + self.trial_budget_seconds
+        self.deadline_exhausted: bool = False
+        self.exhausted_stage: str = ""
+        self.exhausted_reason: str = ""
+        self.stage_allocations: List[Dict[str, Any]] = []
+
+    def elapsed_seconds(self) -> float:
+        return max(0.0, float(self.clock_fn()) - self.started_monotonic)
+
+    def remaining_seconds(self) -> float:
+        return self.deadline_monotonic - float(self.clock_fn())
+
+    def is_exhausted(self) -> bool:
+        return self.deadline_exhausted or (self.remaining_seconds() <= 0.0)
+
+    def mark_exhausted(self, *, stage_name: str, reason: str = "trial_wall_clock_deadline_exhausted") -> None:
+        self.deadline_exhausted = True
+        if not self.exhausted_stage:
+            self.exhausted_stage = str(stage_name)
+        if not self.exhausted_reason:
+            self.exhausted_reason = str(reason)
+
+    def require_remaining_budget(
+        self,
+        stage_name: str,
+        *,
+        cap_seconds: Optional[float] = None,
+    ) -> float:
+        rem = self.remaining_seconds()
+        if self.deadline_exhausted or rem <= 0.0:
+            self.mark_exhausted(stage_name=stage_name, reason="trial_wall_clock_deadline_exhausted")
+            self.stage_allocations.append({
+                "stage": str(stage_name),
+                "remaining_before_s": round(rem, 4),
+                "allocated_s": 0.0,
+                "exhausted": True,
+            })
+            raise S2TrialDeadlineExceededError(
+                stage=stage_name,
+                elapsed_seconds=self.elapsed_seconds(),
+                budget_seconds=self.trial_budget_seconds,
+                reason=self.exhausted_reason or "trial_wall_clock_deadline_exhausted",
+            )
+        alloc = min(float(cap_seconds), rem) if cap_seconds is not None else rem
+        self.stage_allocations.append({
+            "stage": str(stage_name),
+            "remaining_before_s": round(rem, 4),
+            "allocated_s": round(alloc, 4),
+            "exhausted": False,
+        })
+        return alloc
+
+    def allocate_diagnostic_timeout(self) -> float:
+        """Diagnostic timeout is strictly `min(diagnostic_budget_seconds, remaining_trial_budget)`."""
+        return self.require_remaining_budget(
+            "cold_start_diagnosis",
+            cap_seconds=self.diagnostic_budget_seconds,
+        )
 
 
 @dataclass
@@ -80,6 +182,7 @@ class S2TrialOptions:
     max_prompt_chars: Optional[int] = None
     tokenizer: Optional[cm.QwenTokenizerAdapter] = None
     skill_registry: Optional[sr.SkillRegistry] = None
+    budget_controller: Optional[S2TrialBudgetController] = None
     skill_application_events: List[Dict[str, Any]] = field(default_factory=list)
     diagnostic_stage_records: List[Dict[str, Any]] = field(default_factory=list)
     budget_accounting_records: List[Dict[str, Any]] = field(default_factory=list)
@@ -332,6 +435,11 @@ def execute_cold_start_diagnostic_stage(
     `D0`/`D1` (no `<advisory_method>`) and `C3`/`C2`/`C4` (`trace-defect@0.1.0` via exact
     post-assembly context budgeting).
     """
+    if trial_options.budget_controller is not None:
+        trial_options.budget_controller.require_remaining_budget(
+            "cold_start_diagnosis_entry",
+            cap_seconds=trial_options.budget_controller.diagnostic_budget_seconds,
+        )
     all_contracts = wm.list_task_contracts(project_id)
     epistemic_items = _load_project_epistemic_items(project_id)
 
@@ -567,6 +675,10 @@ def execute_cold_start_diagnostic_stage(
         return rec
 
     diag_prompt = str(budget_res["prompt"])
+    if trial_options.budget_controller is not None:
+        diag_timeout_s: float = trial_options.budget_controller.allocate_diagnostic_timeout()
+    else:
+        diag_timeout_s = 180.0
     inf_diag = worker_inference_fn(
         project_id=project_id,
         run_id=run_id,
@@ -576,7 +688,7 @@ def execute_cold_start_diagnostic_stage(
         role="complex_reasoning",
         preferred_model=preferred_model,
         max_tokens=DIAGNOSTIC_MAX_GENERATION_TOKENS,
-        timeout_seconds=180,
+        timeout_seconds=diag_timeout_s,
         worker_poll_step=worker_poll_step,
     )
     lease_id = inf_diag.get("lease_id")
@@ -584,14 +696,16 @@ def execute_cold_start_diagnostic_stage(
         native_leases.append(lease_id)
 
     if inf_diag.get("status") != "completed":
+        is_diag_timeout = inf_diag.get("status") == "timed_out"
         rec = {
             "schema": "qc.cold_start_diagnosis_result.v1",
             "condition_id": trial_options.condition_id,
-            "mode": "worker_inference_incomplete",
+            "mode": "diagnostic_stage_timed_out" if is_diag_timeout else "worker_inference_incomplete",
             "inference_invoked": True,
+            "allocated_timeout_seconds": round(float(diag_timeout_s), 4),
             "worker_status": inf_diag.get("status"),
             "lease_id": lease_id,
-            "model": inf_diag.get("model") or preferred_model,
+            "model": inf_diag.get("model"),
             "resulting_state": "suspected_cause",
             "cited_symbol": None,
             "supporting_observation_ref": candidate_obs_ref,
@@ -600,6 +714,24 @@ def execute_cold_start_diagnostic_stage(
             "baseline_prompt_sha256": budget_res.get("baseline_prompt_sha256"),
         }
         trial_options.diagnostic_stage_records.append(rec)
+        if trial_options.budget_controller is not None and (
+            is_diag_timeout or trial_options.budget_controller.remaining_seconds() <= 0.0
+        ):
+            reason_code = (
+                "diagnostic_stage_timeout"
+                if is_diag_timeout
+                else "trial_wall_clock_deadline_exhausted"
+            )
+            trial_options.budget_controller.mark_exhausted(
+                stage_name="cold_start_diagnosis",
+                reason=reason_code,
+            )
+            raise S2TrialDeadlineExceededError(
+                stage="cold_start_diagnosis",
+                elapsed_seconds=trial_options.budget_controller.elapsed_seconds(),
+                budget_seconds=trial_options.budget_controller.trial_budget_seconds,
+                reason=reason_code,
+            )
         return rec
 
     raw_resp = str(inf_diag.get("response") or "")
@@ -712,8 +844,9 @@ def execute_cold_start_diagnostic_stage(
         "condition_id": trial_options.condition_id,
         "mode": "model_assisted_with_deterministic_corroboration",
         "inference_invoked": True,
+        "allocated_timeout_seconds": round(float(diag_timeout_s), 4),
         "lease_id": lease_id,
-        "model": inf_diag.get("model") or preferred_model,
+        "model": inf_diag.get("model"),
         "proposal_epistemic_item_id": str(prop_item["id"]),
         "supported_epistemic_item_id": supp_item_id,
         "resulting_state": resulting_state,
@@ -728,4 +861,15 @@ def execute_cold_start_diagnostic_stage(
         "final_rendered_tokens": budget_res.get("final_rendered_tokens"),
     }
     trial_options.diagnostic_stage_records.append(rec)
+    if trial_options.budget_controller is not None and trial_options.budget_controller.remaining_seconds() <= 0.0:
+        trial_options.budget_controller.mark_exhausted(
+            stage_name="post_cold_start_diagnosis",
+            reason="trial_wall_clock_deadline_exhausted",
+        )
+        raise S2TrialDeadlineExceededError(
+            stage="post_cold_start_diagnosis",
+            elapsed_seconds=trial_options.budget_controller.elapsed_seconds(),
+            budget_seconds=trial_options.budget_controller.trial_budget_seconds,
+            reason="trial_wall_clock_deadline_exhausted",
+        )
     return rec

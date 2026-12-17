@@ -1,0 +1,92 @@
+{
+  "schema": "https://qwen-collective.local/schemas/qc.s2_experiment_config_amendment.v2.1.json",
+  "amendment_id": "QC-SKILLS-S2-CONFIG-AMENDMENT-V2.1",
+  "amends_experiment_id": "QC-SKILLS-S2-CODING-480",
+  "amends_config_file": "docs/engineering/deliberation/s2_experiment_config_v2.json",
+  "amends_config_sha256": "3ad8a87b6c0d21da748e8d8f6d45556daaad90e0f2e79064c74f421a1b8ee139",
+  "original_v2_preserved_untouched": true,
+  "change_history": [
+    {
+      "version": "2.0.0",
+      "commit_sha": "63b97a58d2f77ab852b7b48a4255db54cd5b148c",
+      "summary": "Initial 8-condition, 480-trial preregistered S2 benchmark configuration recording a single build-time physical SQLite file digest (e444f7b72b53...)."
+    },
+    {
+      "version": "2.1.0",
+      "phase": "S2.2.1",
+      "summary": "Reconciles the C4 frozen learning snapshot by establishing two independent identities (physical SQLite file SHA-256 and canonical semantic SHA-256), documenting the exact forensic cause of physical file digest variation across fresh rebuilds, and normalizing init_db() system timestamps."
+    }
+  ],
+  "c4_seed_identity_reconciliation": {
+    "seed_snapshot_id": "seed_s2_qualified_v2",
+    "forensic_root_cause_of_prior_physical_digest_variation": {
+      "total_sqlite_tables_inspected": 140,
+      "procedure_outcome_registry_rows": 4,
+      "other_project_epistemic_task_artifact_knowledge_tables_with_rows": 0,
+      "sole_differing_table_across_fresh_rebuilds": "knowledge_freshness_policies",
+      "differing_column": "knowledge_freshness_policies.updated_at",
+      "mechanism": "init_db() seeds 8 static system freshness policy rows using SQLite DEFAULT (datetime('now')) second-resolution wall-clock timestamps. Although procedure_outcome_registry used fixed timestamp '2026-12-16T00:00:00+00:00' and was 100% identical across all builds, those 8 wall-clock timestamp strings inside the 2,019,328-byte SQLite B-tree page image changed whenever build_disjoint_c4_seed_database() ran in a different wall-clock second.",
+      "historical_physical_digests_reconciled": {
+        "v2_config_build_physical_sha256": "e444f7b72b53edae28addaf98676f03c1716725881eda015862a729420507aa1",
+        "s22_rehearsal_build_physical_sha256": "6f2be9fde60361daef0d182f1bfaa1e70ace09950080b2f43e56380b9270fa30",
+        "s221_normalized_deterministic_physical_sha256": "844f9a336c24d948decf487bbfb14d16772a2e70fb42ae5692b7a4168236fcd1"
+      }
+    },
+    "authoritative_dual_identities": {
+      "canonical_semantic_identity": {
+        "schema": "qc.c4_seed_semantic_identity.v1",
+        "c4_seed_semantic_sha256": "95ec1c56fa9d4fd12a0ab56ef41a2face4de4fcf95a752817b7f7fb5316b5516",
+        "scope": "Experiment-invariant canonical JSON serialization of all rows in procedure_outcome_registry across 18 semantic columns plus verification that all 128 other project, epistemic, memory, task, lease, artifact, and knowledge tables contain 0 rows.",
+        "invariant_across_fresh_rebuilds_and_platforms": true
+      },
+      "physical_sqlite_file_identity": {
+        "c4_seed_physical_db_sha256_win_py312_normalized": "844f9a336c24d948decf487bbfb14d16772a2e70fb42ae5692b7a4168236fcd1",
+        "sqlite_file_bytes": 2019328,
+        "scope": "Exact raw byte SHA-256 of the frozen _frozen_c4_seed/qwen_collective.db file locked into s2_benchmark_run_header at experiment initialization, verified before and after every C4 trial copy, and enforced unchanged across --resume."
+      }
+    },
+    "verified_seed_invariants": {
+      "authorized_procedure_count": 4,
+      "verified_success_count": 2,
+      "failure_avoidance_count": 2,
+      "procedure_ids": [
+        "proc-c4-seed-success-01",
+        "proc-c4-seed-success-02",
+        "proc-c4-seed-avoid-03",
+        "proc-c4-seed-avoid-04"
+      ],
+      "additional_experimental_knowledge_rows": 0,
+      "held_out_benchmark_task_exposure": false
+    },
+    "excluded_non_semantic_fields_and_justifications": [
+      {
+        "field": "procedure_outcome_registry.created_at / updated_at",
+        "justification": "Wall-clock audit timestamps excluded from query_verified_procedures and evaluate_procedural_guidance selection predicates."
+      },
+      {
+        "field": "procedure_outcome_registry.latency_seconds / tokens_used",
+        "justification": "Historical runtime telemetry columns (NULL in frozen seed) unused by procedural selection or prompt assembly."
+      },
+      {
+        "field": "knowledge_freshness_policies.updated_at",
+        "justification": "Static system freshness policy initialization timestamps unrelated to procedural learning (normalized to '2026-12-16 00:00:00' in S2.2.1)."
+      },
+      {
+        "field": "SQLite B-tree page headers, freelist pages, and empty *_fts_config / *_fts_data blobs",
+        "justification": "Physical SQLite storage layout metadata dependent on SQLite library build rather than effective learning state."
+      }
+    ]
+  },
+  "live_inference_integrity_enforcement": {
+    "per_call_model_identity_validation": "Every inference response must explicitly report a non-empty model matching the scheduled model_id; silent fallback substitution and lexical sort aggregation are prohibited.",
+    "per_call_digest_drift_detection": "Live Ollama model digest is verified pre-block, pre-trial, and across execution; any model or digest violation halts the experiment safely and records a durable incident without retrying or replacing the affected slot.",
+    "monotonic_time_budgets": {
+      "trial_wall_clock_timeout_seconds": 180,
+      "diagnostic_stage_timeout_seconds": 45,
+      "diagnostic_effective_timeout_rule": "min(45.0, remaining_trial_budget_seconds)",
+      "post_exhaustion_inference_prohibited": true,
+      "cleanup_duration_accounted_separately": true,
+      "unknown_token_consumption_distinguished_from_measured_zero": true
+    }
+  }
+}

@@ -175,6 +175,7 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         skill_manifest_sha256 TEXT NOT NULL,
         capabilities_sha256 TEXT NOT NULL DEFAULT '',
         c4_seed_db_sha256 TEXT NOT NULL,
+        c4_seed_semantic_sha256 TEXT NOT NULL DEFAULT '',
         tokenizer_id TEXT NOT NULL DEFAULT '',
         tokenizer_sha256 TEXT NOT NULL,
         python_version TEXT NOT NULL DEFAULT '',
@@ -238,6 +239,7 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         executable_source_tree_sha256 TEXT NOT NULL DEFAULT '',
         provenance_json TEXT NOT NULL DEFAULT '{}',
         seed_db_sha256 TEXT,
+        seed_semantic_sha256 TEXT,
         workspace_initial_sha256 TEXT NOT NULL,
         workspace_final_sha256 TEXT NOT NULL,
         holdout_suite_sha256 TEXT NOT NULL,
@@ -266,7 +268,10 @@ S2_EFFECTIVENESS_SQLITE_DDL: Tuple[str, ...] = (
         prompt_tokens INTEGER NOT NULL CHECK (prompt_tokens >= 0),
         generated_tokens INTEGER NOT NULL CHECK (generated_tokens >= 0),
         total_tokens INTEGER NOT NULL CHECK (total_tokens >= 0),
+        token_counts_known INTEGER NOT NULL DEFAULT 1 CHECK (token_counts_known IN (0, 1)),
+        measured_total_tokens INTEGER,
         wall_clock_ms REAL NOT NULL CHECK (wall_clock_ms >= 0),
+        cleanup_wall_clock_ms REAL NOT NULL DEFAULT 0 CHECK (cleanup_wall_clock_ms >= 0),
         gpu_load_ms REAL NOT NULL DEFAULT 0 CHECK (gpu_load_ms >= 0),
         inference_compute_ms REAL NOT NULL DEFAULT 0 CHECK (inference_compute_ms >= 0),
         tool_exec_ms REAL NOT NULL DEFAULT 0 CHECK (tool_exec_ms >= 0),
@@ -357,11 +362,16 @@ def init_s2_effectiveness_schema(conn: sqlite3.Connection) -> None:
         conn.execute(stmt)
     alter_migrations = (
         ("s2_benchmark_run_header", "capabilities_sha256", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_benchmark_run_header", "c4_seed_semantic_sha256", "TEXT NOT NULL DEFAULT ''"),
         ("s2_benchmark_run_header", "tokenizer_id", "TEXT NOT NULL DEFAULT ''"),
         ("s2_benchmark_run_header", "python_version", "TEXT NOT NULL DEFAULT ''"),
         ("s2_benchmark_run_header", "ruff_version", "TEXT NOT NULL DEFAULT ''"),
         ("s2_benchmark_run_header", "tokenizers_version", "TEXT NOT NULL DEFAULT ''"),
         ("s2_benchmark_run_header", "hypothesis_version", "TEXT NOT NULL DEFAULT ''"),
+        ("s2_trial_executions", "seed_semantic_sha256", "TEXT"),
+        ("s2_trial_executions", "token_counts_known", "INTEGER NOT NULL DEFAULT 1"),
+        ("s2_trial_executions", "measured_total_tokens", "INTEGER"),
+        ("s2_trial_executions", "cleanup_wall_clock_ms", "REAL NOT NULL DEFAULT 0"),
         ("s2_trial_executions", "raw_record_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("s2_skill_application_events", "experiment_id", "TEXT NOT NULL DEFAULT ''"),
         ("s2_skill_application_events", "raw_event_json", "TEXT NOT NULL DEFAULT '{}'"),
@@ -524,16 +534,37 @@ def validate_execution_provenance_for_scored_trial(
     if not isinstance(mods, dict):
         raise ProvenanceValidationError("Provenance missing model_identities object.")
     req_m = str(mods.get("requested_model_id") or "").strip()
-    act_m = str(mods.get("actual_model_id") or "").strip()
+    raw_act_m = mods.get("actual_model_id")
+    act_m = str(raw_act_m).strip() if raw_act_m is not None else ""
     mod_d = str(mods.get("model_digest") or "").strip()
     if not req_m or not act_m:
-        raise ProvenanceValidationError("Provenance missing requested_model_id or actual_model_id.")
+        raise ProvenanceValidationError("Provenance missing or empty requested_model_id or actual_model_id.")
     if req_m != act_m:
         raise ProvenanceValidationError(
             f"Unintended model substitution detected in provenance: requested='{req_m}', actual='{act_m}'."
         )
     if not HEX64_RE.match(mod_d):
         raise ProvenanceValidationError(f"Invalid provenance model_digest '{mod_d}': expected 64-hex SHA-256.")
+    obs_mods = mods.get("observed_model_identities")
+    if obs_mods is not None:
+        if not isinstance(obs_mods, list):
+            raise ProvenanceValidationError("provenance.model_identities.observed_model_identities must be a list.")
+        for idx_m, om in enumerate(obs_mods):
+            om_s = str(om).strip() if om is not None else ""
+            if not om_s or om_s != req_m:
+                raise ProvenanceValidationError(
+                    f"Per-call model identity violation at call {idx_m + 1}: requested='{req_m}', observed={om!r}."
+                )
+    obs_digs = mods.get("observed_model_digests")
+    if obs_digs is not None:
+        if not isinstance(obs_digs, list):
+            raise ProvenanceValidationError("provenance.model_identities.observed_model_digests must be a list.")
+        for idx_d, od in enumerate(obs_digs):
+            od_s = str(od).strip() if od is not None else ""
+            if not od_s or od_s != mod_d:
+                raise ProvenanceValidationError(
+                    f"Per-call model digest drift at call {idx_d + 1}: expected='{mod_d}', observed={od!r}."
+                )
 
 
 def validate_scheduled_trial_assignment(
@@ -567,11 +598,57 @@ def validate_trial_outcome_consistency(record: Dict[str, Any]) -> None:
         raise TrialValidationError(f"Unsupported execution_status: {exec_status!r}")
 
     req_mod = str(record.get("requested_model_id") or "").strip()
-    act_mod = str(record.get("actual_model_id") or req_mod).strip()
+    raw_act_mod = record.get("actual_model_id")
+    act_mod = str(raw_act_mod).strip() if raw_act_mod is not None else ""
+    if not req_mod:
+        raise TrialValidationError(f"Missing requested_model_id on trial '{record.get('trial_id')}'.")
+    if not act_mod:
+        raise ProvenanceValidationError(
+            f"Missing or empty actual_model_id on trial '{record.get('trial_id')}' (silent substitution is prohibited)."
+        )
     if req_mod != act_mod:
-        raise TrialValidationError(
+        raise ProvenanceValidationError(
             f"Model attribution mismatch on trial '{record.get('trial_id')}': requested='{req_mod}', actual='{act_mod}'."
         )
+    if record.get("model_integrity_valid") is False:
+        raise ProvenanceValidationError(
+            f"Model integrity violation flagged on trial '{record.get('trial_id')}': "
+            f"{record.get('model_integrity_violation') or 'model_integrity_valid=False'}."
+        )
+    obs_identities = record.get("observed_model_identities")
+    if obs_identities is not None:
+        if not isinstance(obs_identities, list):
+            raise TrialValidationError("observed_model_identities must be a list.")
+        for call_idx, obs_m in enumerate(obs_identities):
+            obs_s = str(obs_m).strip() if obs_m is not None else ""
+            if not obs_s or obs_s != req_mod:
+                raise ProvenanceValidationError(
+                    f"Per-call model mismatch on trial '{record.get('trial_id')}' call #{call_idx + 1}: "
+                    f"requested='{req_mod}', observed={obs_m!r}."
+                )
+    att_telem = record.get("attempted_inference_telemetry")
+    if att_telem is not None:
+        if not isinstance(att_telem, list):
+            raise TrialValidationError("attempted_inference_telemetry must be a list.")
+        if "inference_calls" in record and len(att_telem) != int(record.get("inference_calls", 0)):
+            raise TrialValidationError(
+                f"attempted_inference_telemetry count ({len(att_telem)}) does not equal inference_calls ({record.get('inference_calls')})."
+            )
+        for call_idx, ct in enumerate(att_telem):
+            if not isinstance(ct, dict):
+                raise TrialValidationError(f"attempted_inference_telemetry[{call_idx}] must be a dict.")
+            if ct.get("model_identity_valid") is False:
+                raise ProvenanceValidationError(
+                    f"Attempted inference call #{call_idx + 1} failed model integrity validation: "
+                    f"{ct.get('model_integrity_violation') or 'invalid_model_identity'}."
+                )
+            if ct.get("status") == "completed" or ct.get("response_received") is True:
+                obs_call_m = ct.get("observed_model")
+                obs_call_s = str(obs_call_m).strip() if obs_call_m is not None else ""
+                if not obs_call_s or obs_call_s != req_mod:
+                    raise ProvenanceValidationError(
+                        f"Completed inference call #{call_idx + 1} observed model {obs_call_m!r} != requested '{req_mod}'."
+                    )
 
     for digest_field in ("fixture_digest", "workspace_initial_sha256", "workspace_final_sha256", "holdout_suite_sha256"):
         dval = str(record.get(digest_field) or "")
@@ -640,6 +717,19 @@ def validate_trial_outcome_consistency(record: Dict[str, Any]) -> None:
     t_toks = int(record.get("total_tokens", 0))
     if p_toks < 0 or g_toks < 0 or p_toks + g_toks != t_toks:
         raise TrialValidationError("total_tokens must be non-negative and equal prompt_tokens + generated_tokens.")
+    if "token_counts_known" in record:
+        tok_known = bool(record.get("token_counts_known"))
+        meas_tot = record.get("measured_total_tokens")
+        if not tok_known and meas_tot is not None:
+            raise TrialValidationError(
+                "When token_counts_known=False (unmeasured failed/timed-out inference), measured_total_tokens must be None, not 0."
+            )
+        if tok_known and meas_tot is not None and int(meas_tot) != t_toks:
+            raise TrialValidationError(
+                f"measured_total_tokens ({meas_tot}) must equal total_tokens ({t_toks}) when token_counts_known=True."
+            )
+    if float(record.get("cleanup_wall_clock_ms", 0.0) or 0.0) < 0.0:
+        raise TrialValidationError("cleanup_wall_clock_ms cannot be negative.")
 
 
 def validate_skill_application_event(
@@ -858,18 +948,19 @@ def record_s2_trial_and_skill_events(
                 task_id, task_category, requires_abstention, fixture_digest, repetition_seed,
                 requested_model_id, actual_model_id, model_digest, condition_id, runner_commit_sha,
                 working_tree_clean, executable_source_tree_sha256, provenance_json,
-                seed_db_sha256, workspace_initial_sha256, workspace_final_sha256, holdout_suite_sha256,
+                seed_db_sha256, seed_semantic_sha256, workspace_initial_sha256, workspace_final_sha256, holdout_suite_sha256,
                 evidence_revisions_json, execution_status, primary_success, verified_completion,
                 incorrect_acceptance, correct_abstention, incorrect_abstention, first_attempt_success,
                 diagnostic_stage_enabled, diagnostic_resulting_state, any_skill_eligible, any_skill_injected,
                 diagnostic_calls, initial_patch_attempts, corrective_retry_attempts, repair_attempts, verification_attempts,
                 inference_calls, tool_calls, prompt_tokens, generated_tokens, total_tokens,
-                wall_clock_ms, gpu_load_ms, inference_compute_ms, tool_exec_ms, peak_rss_mb,
+                token_counts_known, measured_total_tokens,
+                wall_clock_ms, cleanup_wall_clock_ms, gpu_load_ms, inference_compute_ms, tool_exec_ms, peak_rss_mb,
                 independent_ruff_clean, independent_ruff_new_findings, unrelated_files_preserved,
                 failure_classification, failure_origin, prompt_hashes_json, raw_record_json, recorded_at
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )""",
             (
                 trial_id,
@@ -883,7 +974,7 @@ def record_s2_trial_and_skill_events(
                 str(trial_record["fixture_digest"]),
                 int(trial_record["repetition_seed"]),
                 str(trial_record["requested_model_id"]),
-                str(trial_record.get("actual_model_id") or trial_record["requested_model_id"]),
+                str(trial_record["actual_model_id"]),
                 str(trial_record["model_digest"]),
                 cond_id,
                 str(trial_record["runner_commit_sha"]),
@@ -891,6 +982,7 @@ def record_s2_trial_and_skill_events(
                 src_sha,
                 json.dumps(prov, sort_keys=True),
                 trial_record.get("seed_db_sha256"),
+                trial_record.get("seed_semantic_sha256"),
                 str(trial_record["workspace_initial_sha256"]),
                 str(trial_record["workspace_final_sha256"]),
                 str(trial_record["holdout_suite_sha256"]),
@@ -916,7 +1008,18 @@ def record_s2_trial_and_skill_events(
                 int(trial_record.get("prompt_tokens", 0)),
                 int(trial_record.get("generated_tokens", 0)),
                 int(trial_record.get("total_tokens", 0)),
+                int(bool(trial_record.get("token_counts_known", True))),
+                (
+                    int(trial_record["measured_total_tokens"])
+                    if "measured_total_tokens" in trial_record and trial_record["measured_total_tokens"] is not None
+                    else (
+                        int(trial_record.get("total_tokens", 0))
+                        if bool(trial_record.get("token_counts_known", True))
+                        else None
+                    )
+                ),
                 float(trial_record.get("wall_clock_ms", 0.0)),
+                float(trial_record.get("cleanup_wall_clock_ms", 0.0)),
                 float(trial_record.get("gpu_load_ms", 0.0)),
                 float(trial_record.get("inference_compute_ms", 0.0)),
                 float(trial_record.get("tool_exec_ms", 0.0)),
@@ -1501,10 +1604,10 @@ class S2ResumableBenchmarkLedger:
                     experiment_id, scored, expected_trial_count, git_head_sha, working_tree_clean,
                     executable_source_tree_sha256, experiment_config_sha256, schedule_canonical_lf_sha256,
                     schedule_logical_assignment_sha256, skill_manifest_sha256, capabilities_sha256,
-                    c4_seed_db_sha256, tokenizer_id, tokenizer_sha256,
+                    c4_seed_db_sha256, c4_seed_semantic_sha256, tokenizer_id, tokenizer_sha256,
                     python_version, ruff_version, tokenizers_version, hypothesis_version,
                     created_at, last_resumed_at, resume_count
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                 (
                     self.experiment_id,
                     int(self.scored),
@@ -1518,6 +1621,7 @@ class S2ResumableBenchmarkLedger:
                     str(dig.get("skill_manifest_sha256") or ""),
                     str(dig.get("capabilities_sha256") or ""),
                     str(dig.get("c4_seed_db_sha256") or ""),
+                    str(dig.get("c4_seed_semantic_sha256") or ""),
                     str(deps.get("tokenizer_id") or ""),
                     str(deps.get("tokenizer_sha256") or ""),
                     str(deps.get("python_version") or ""),
@@ -1548,6 +1652,7 @@ class S2ResumableBenchmarkLedger:
             ("skill_manifest_sha256", str(existing["skill_manifest_sha256"]), str(dig.get("skill_manifest_sha256") or "")),
             ("capabilities_sha256", str(existing["capabilities_sha256"] or ""), str(dig.get("capabilities_sha256") or "")),
             ("c4_seed_db_sha256", str(existing["c4_seed_db_sha256"]), str(dig.get("c4_seed_db_sha256") or "")),
+            ("c4_seed_semantic_sha256", str(existing["c4_seed_semantic_sha256"] or ""), str(dig.get("c4_seed_semantic_sha256") or "")),
             ("tokenizer_id", str(existing["tokenizer_id"] or ""), str(deps.get("tokenizer_id") or "")),
             ("tokenizer_sha256", str(existing["tokenizer_sha256"]), str(deps.get("tokenizer_sha256") or "")),
             ("python_version", str(existing["python_version"] or ""), str(deps.get("python_version") or "")),
@@ -1873,7 +1978,7 @@ class S2ResumableBenchmarkLedger:
             """INSERT INTO s2_infrastructure_incidents (
                 incident_id, experiment_id, schedule_row, incident_class, pre_inference, detail, recorded_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (iid, self.experiment_id, s_row, str(incident_class), int(bool(pre_inference)), str(detail)[:500], _utc_now_iso()),
+            (iid, self.experiment_id, s_row, str(incident_class), int(bool(pre_inference)), str(detail)[:4000], _utc_now_iso()),
         )
         self.conn.execute(
             "DELETE FROM s2_inflight_attempts WHERE experiment_id = ? AND schedule_row = ?",
@@ -1934,11 +2039,14 @@ class S2ResumableBenchmarkLedger:
                 f"Trial '{trial_record.get('trial_id')}' violates locked experiment-level provenance: {'; '.join(mismatches)}"
             )
 
-        # Conditional C4 frozen seed DB validation
+        # Conditional C4 frozen seed DB validation (physical + canonical semantic digests)
         cond_id = str(trial_record.get("condition_id") or "")
         hdr_seed_sha = str(hdr.get("c4_seed_db_sha256") or "")
+        hdr_sem_sha = str(hdr.get("c4_seed_semantic_sha256") or "")
         trial_seed_sha = trial_record.get("seed_db_sha256")
+        trial_sem_sha = trial_record.get("seed_semantic_sha256")
         prov_seed_sha = str(dig.get("c4_seed_db_sha256") or ("0" * 64))
+        prov_sem_sha = str(dig.get("c4_seed_semantic_sha256") or ("0" * 64))
         if cond_id == "C4":
             if not HEX64_RE.match(hdr_seed_sha) or hdr_seed_sha == ("0" * 64):
                 raise ProvenanceValidationError("Experiment header lacks a valid frozen c4_seed_db_sha256 for condition C4.")
@@ -1950,14 +2058,33 @@ class S2ResumableBenchmarkLedger:
                 raise ProvenanceValidationError(
                     f"C4 provenance c4_seed_db_sha256 mismatch: prov={prov_seed_sha!r} != locked_header={hdr_seed_sha!r}."
                 )
+            if hdr_sem_sha and hdr_sem_sha != ("0" * 64):
+                if not HEX64_RE.match(hdr_sem_sha):
+                    raise ProvenanceValidationError("Experiment header has invalid c4_seed_semantic_sha256.")
+                if trial_sem_sha is not None and str(trial_sem_sha) != hdr_sem_sha:
+                    raise ProvenanceValidationError(
+                        f"C4 trial seed_semantic_sha256 mismatch: trial={trial_sem_sha!r} != locked_header={hdr_sem_sha!r}."
+                    )
+                if prov_sem_sha != hdr_sem_sha:
+                    raise ProvenanceValidationError(
+                        f"C4 provenance c4_seed_semantic_sha256 mismatch: prov={prov_sem_sha!r} != locked_header={hdr_sem_sha!r}."
+                    )
         else:
             if trial_seed_sha is not None and str(trial_seed_sha).strip() != "":
                 raise ProvenanceValidationError(
                     f"Non-C4 condition '{cond_id}' must not carry seed_db_sha256, got {trial_seed_sha!r}."
                 )
+            if trial_sem_sha is not None and str(trial_sem_sha).strip() != "":
+                raise ProvenanceValidationError(
+                    f"Non-C4 condition '{cond_id}' must not carry seed_semantic_sha256, got {trial_sem_sha!r}."
+                )
             if prov_seed_sha not in ("0" * 64, hdr_seed_sha):
                 raise ProvenanceValidationError(
                     f"Non-C4 provenance c4_seed_db_sha256 mutated to {prov_seed_sha!r} (expected {'0'*64!r} or locked header {hdr_seed_sha!r})."
+                )
+            if hdr_sem_sha and prov_sem_sha not in ("0" * 64, hdr_sem_sha):
+                raise ProvenanceValidationError(
+                    f"Non-C4 provenance c4_seed_semantic_sha256 mutated to {prov_sem_sha!r} (expected {'0'*64!r} or locked header {hdr_sem_sha!r})."
                 )
 
         # 2. Trial-specific validation against frozen schedule & configuration catalogs (never trial 1!)

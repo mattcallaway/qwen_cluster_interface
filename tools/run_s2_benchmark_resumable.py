@@ -151,7 +151,27 @@ def run_preflight_validation(
     owns_tmp_seed = c4_seed_dir is None
     seed_target = c4_seed_dir if c4_seed_dir is not None else Path(tempfile.mkdtemp(prefix="qc_s2_preflight_seed_"))
     try:
-        c4_info = s2f.build_disjoint_c4_seed_database(seed_target)
+        existing_seed_db = seed_target / "qwen_collective.db"
+        if not owns_tmp_seed and existing_seed_db.is_file():
+            verif_existing = s2f.verify_c4_seed_database_invariants(
+                existing_seed_db,
+                expected_semantic_sha256=s2f.EXPECTED_C4_SEED_SEMANTIC_SHA256,
+            )
+            c4_info = {
+                "seed_snapshot_id": "seed_s2_qualified_v2",
+                "db_path": str(existing_seed_db),
+                "db_size_bytes": existing_seed_db.stat().st_size,
+                "db_sha256": verif_existing["physical_db_sha256"],
+                "physical_db_sha256": verif_existing["physical_db_sha256"],
+                "semantic_sha256": verif_existing["semantic_sha256"],
+                "procedure_count": verif_existing["procedure_count"],
+                "verified_success_count": verif_existing["verified_success_count"],
+                "failure_avoidance_count": verif_existing["failure_avoidance_count"],
+                "procedure_ids": [p["id"] for p in s2f.DISJOINT_C4_CALIBRATION_PROCEDURES],
+                "excluded_non_semantic_fields": verif_existing["excluded_non_semantic_fields"],
+            }
+        else:
+            c4_info = s2f.build_disjoint_c4_seed_database(seed_target)
     finally:
         if owns_tmp_seed:
             shutil.rmtree(seed_target, ignore_errors=True)
@@ -164,6 +184,7 @@ def run_preflight_validation(
         model_digest=cfg["frozen_models"][0]["ollama_digest"],
         tokenizer=tok,
         c4_seed_db_sha256=c4_info["db_sha256"],
+        c4_seed_semantic_sha256=c4_info["semantic_sha256"],
     )
     dep_ids = prov.get("dependency_identities") or {}
     expected_ruff_pkg = str(((cfg.get("pinned_verification_and_skill_artifacts") or {}).get("ruff") or {}).get("package") or "ruff==0.17.7")
@@ -186,7 +207,15 @@ def run_preflight_validation(
         "schedule_canonical_lf_sha256": sched["canonical_lf_sha256"],
         "schedule_logical_assignment_sha256": sched["logical_assignment_sha256"],
         "verified_model_digests": verified_models,
-        "c4_seed_snapshot": c4_info if not owns_tmp_seed else {"db_sha256": c4_info["db_sha256"]},
+        "c4_seed_snapshot": (
+            c4_info
+            if not owns_tmp_seed
+            else {
+                "db_sha256": c4_info["db_sha256"],
+                "physical_db_sha256": c4_info["physical_db_sha256"],
+                "semantic_sha256": c4_info["semantic_sha256"],
+            }
+        ),
         "provenance": prov,
     }
 
@@ -218,13 +247,28 @@ def _execute_live_ollama_unscored_warmup(
     with urllib.request.urlopen(req, timeout=120.0) as resp:
         body = json.loads(resp.read().decode("utf-8"))
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    actual_mod = str(body.get("model") or model_id)
+    obs_mod, id_valid, v_reason = s2f._evaluate_response_model_integrity(
+        expected_model_id=model_id,
+        raw_model_value=body.get("model"),
+        expected_model_digest=expected_digest,
+        observed_model_digest=live_dig,
+    )
+    if not id_valid or not obs_mod:
+        raise s2f.ModelIntegrityViolationError(
+            f"Unscored warmup model integrity violation for '{model_id}': {v_reason}",
+            requested_model_id=model_id,
+            observed_model_identities=[obs_mod],
+            expected_model_digest=expected_digest,
+            observed_model_digests=[live_dig],
+            violation_stage="block_warmup",
+            violation_reason=v_reason,
+        )
     load_ms = round(float(body.get("load_duration") or 0) / 1_000_000.0, 2)
     eval_ms = round(float(body.get("eval_duration") or 0) / 1_000_000.0, 2)
     vram = s2f.query_gpu_vram_snapshot()
     return {
         "model_id": model_id,
-        "actual_model_id": actual_mod,
+        "actual_model_id": obs_mod,
         "model_digest": live_dig,
         "wall_clock_ms": wall_ms,
         "gpu_load_duration_ms": load_ms,
@@ -243,6 +287,7 @@ def execute_s2_benchmark_pipeline(
     max_trials_this_invocation: Optional[int] = None,
     simulate_pre_inference_outage_at_row: Optional[int] = None,
     ollama_base_url: str = "http://127.0.0.1:11434",
+    worker_fn_factory: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Execute the complete 15-step S2 benchmark or synthetic rehearsal pipeline with resumable WAL accounting."""
     out_dir = Path(output_dir).resolve()
@@ -280,6 +325,12 @@ def execute_s2_benchmark_pipeline(
         prov_hdr["dirty_paths_count"] = 0
 
     # Step 4: Load and validate frozen schedule (remapping to SYNTH-CAL-01..10 in synthetic rehearsal)
+    cfg_raw = json.loads(
+        (REPO_ROOT / "docs" / "engineering" / "deliberation" / "s2_experiment_config_v2.json").read_text(encoding="utf-8")
+    )
+    frozen_budgets = cfg_raw.get("frozen_sampling_and_budgets") or {}
+    frozen_trial_timeout_s = float(frozen_budgets.get("trial_wall_clock_timeout_seconds", 180.0))
+    frozen_diag_timeout_s = float(frozen_budgets.get("diagnostic_stage_timeout_seconds", 45.0))
     sched_path = REPO_ROOT / "docs" / "engineering" / "deliberation" / "s2_schedules" / "order_480.csv"
     parsed_sched = s2f.canonicalize_and_parse_schedule_csv(sched_path)
     tok = cm.QwenTokenizerAdapter()
@@ -453,6 +504,7 @@ def execute_s2_benchmark_pipeline(
                     "executable_source_tree_sha256": prov_hdr["executable_source_tree_sha256"],
                     "provenance": bad_prov,
                     "seed_db_sha256": c4_seed_snapshot["db_sha256"] if cond_id == "C4" else None,
+                    "seed_semantic_sha256": c4_seed_snapshot["semantic_sha256"] if cond_id == "C4" else None,
                     "workspace_initial_sha256": "1" * 64,
                     "workspace_final_sha256": "2" * 64,
                     "holdout_suite_sha256": dig_probe["holdout_suite_sha256"],
@@ -511,6 +563,8 @@ def execute_s2_benchmark_pipeline(
                     tokenizer=tok,
                 )
                 oracle_override = s2r.SYNTHETIC_CLARIFICATION_ORACLES.get(fx.task_id)
+            if callable(worker_fn_factory):
+                worker_override = worker_fn_factory(row_spec, fx)
 
             try:
                 trial_rec, skill_evs, _ = s2f.execute_isolated_s2_trial(
@@ -533,7 +587,50 @@ def execute_s2_benchmark_pipeline(
                     model_context_window_tokens=ctx_window,
                     clarification_oracle_override=oracle_override,
                     base_provenance_cache=(prov_hdr if synthetic_rehearsal else None),
+                    trial_wall_clock_timeout_seconds=frozen_trial_timeout_s,
+                    diagnostic_stage_timeout_seconds=frozen_diag_timeout_s,
+                    ollama_base_url=ollama_base_url,
+                    enforce_model_integrity=True,
                 )
+            except s2f.ModelIntegrityViolationError as mi_exc:
+                incident_payload = {
+                    "experiment_id": eff_exp_id,
+                    "schedule_row": s_row,
+                    "affected_assignment": dict(row_spec),
+                    "requested_model_id": mi_exc.requested_model_id,
+                    "observed_model_identities": mi_exc.observed_model_identities,
+                    "expected_model_digest": mi_exc.expected_model_digest,
+                    "observed_model_digests": mi_exc.observed_model_digests,
+                    "violation_stage": mi_exc.violation_stage,
+                    "violation_reason": mi_exc.violation_reason,
+                    "attempted_inference_telemetry": mi_exc.call_telemetry,
+                }
+                incident_file = out_dir / f"model_integrity_incident_row_{s_row:03d}.json"
+                _atomic_write_json(incident_file, incident_payload)
+                ledger.record_infrastructure_incident(
+                    schedule_row=s_row,
+                    incident_class="model_integrity_violation_experiment_halted",
+                    detail=json.dumps(incident_payload, sort_keys=True),
+                    pre_inference=False,
+                )
+                halted_reason = f"model_integrity_violation_at_row_{s_row}:{mi_exc.violation_reason}"
+                done_rows_now = ledger.completed_schedule_rows()
+                _atomic_write_json(
+                    progress_json,
+                    {
+                        "experiment_id": eff_exp_id,
+                        "synthetic_rehearsal": synthetic_rehearsal,
+                        "assigned_trials": len(schedule_rows),
+                        "completed_trials": len(done_rows_now),
+                        "remaining_trials": len(schedule_rows) - len(done_rows_now),
+                        "executed_this_session": executed_this_session,
+                        "halted_on_model_integrity_violation": True,
+                        "halted_schedule_row": s_row,
+                        "halted_reason": halted_reason,
+                        "incident_artifact": str(incident_file),
+                    },
+                )
+                break
             finally:
                 shutil.rmtree(trial_scratch, ignore_errors=True)
 
@@ -545,6 +642,7 @@ def execute_s2_benchmark_pipeline(
                     trial_rec["provenance"]["dirty_paths_count"] = 0
                     if cond_id != "C4":
                         trial_rec["provenance"]["artifact_digests"]["c4_seed_db_sha256"] = c4_seed_snapshot["db_sha256"]
+                        trial_rec["provenance"]["artifact_digests"]["c4_seed_semantic_sha256"] = c4_seed_snapshot["semantic_sha256"]
 
             # Steps 10–12: Validate all invariants, durably commit trial + events, preserve failed/timed-out outcomes
             ledger.commit_scheduled_trial(trial_rec, skill_evs)

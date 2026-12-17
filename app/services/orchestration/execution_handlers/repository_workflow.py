@@ -114,11 +114,29 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
             })
             return "halt"
 
-        test_obs = ctx.invoke_tool(
-            "run_repository_test_suite",
-            {"workspace_path": eff_ws, "test_rel_path": pub_test_rel},
-        )
+        s2_t1_opts = ctx.s2_trial_options
+        t1_test_args: Dict[str, Any] = {"workspace_path": eff_ws, "test_rel_path": pub_test_rel}
+        if s2_t1_opts is not None and getattr(s2_t1_opts, "budget_controller", None) is not None:
+            t1_test_args["timeout_seconds"] = s2_t1_opts.budget_controller.require_remaining_budget(
+                "t1_reproduce_public_tests",
+                cap_seconds=15.0,
+            )
+        test_obs = ctx.invoke_tool("run_repository_test_suite", t1_test_args)
         test_res = test_obs["result"]
+        if s2_t1_opts is not None and getattr(s2_t1_opts, "budget_controller", None) is not None:
+            from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+            if test_res.get("status") == "timed_out" or s2_t1_opts.budget_controller.remaining_seconds() <= 0.0:
+                s2_t1_opts.budget_controller.mark_exhausted(
+                    stage_name="t1_reproduce_public_tests",
+                    reason="t1_reproduce_public_tests_timeout" if test_res.get("status") == "timed_out" else "trial_wall_clock_deadline_exhausted",
+                )
+                raise S2TrialDeadlineExceededError(
+                    stage="t1_reproduce_public_tests",
+                    elapsed_seconds=s2_t1_opts.budget_controller.elapsed_seconds(),
+                    budget_seconds=s2_t1_opts.budget_controller.trial_budget_seconds,
+                    reason=s2_t1_opts.budget_controller.exhausted_reason,
+                )
 
         if test_res.get("status") in ("held_containment_backend_required", "held_protected_backend_required", "backend_error", "not_evaluated"):
             blocker_msg = f"Repository test suite execution blocked ({test_res.get('status')}): {test_res.get('reason') or test_res.get('error')}"
@@ -270,8 +288,31 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         target_source = target_sources_by_file[target_file]
         pub_test_source = (files_map.get(pub_test_rel) or {}).get("sanitized_content") or ""
 
-        pub_run_before = tool_catalogue.run_repository_test_suite(eff_ws, test_rel_path=pub_test_rel)
+        s2_opts = ctx.s2_trial_options
+        s2_budget = getattr(s2_opts, "budget_controller", None) if s2_opts is not None else None
+        if s2_budget is not None:
+            t2_pre_timeout = s2_budget.require_remaining_budget("t2_precheck_public_tests", cap_seconds=15.0)
+            pub_run_before = tool_catalogue.run_repository_test_suite(
+                eff_ws,
+                test_rel_path=pub_test_rel,
+                timeout_seconds=t2_pre_timeout,
+            )
+        else:
+            pub_run_before = tool_catalogue.run_repository_test_suite(eff_ws, test_rel_path=pub_test_rel)
         ctx.tool_selection_stats["tool_invocations"] = int(ctx.tool_selection_stats.get("tool_invocations") or 0) + 1
+        if s2_budget is not None and (pub_run_before.get("status") == "timed_out" or s2_budget.remaining_seconds() <= 0.0):
+            from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+            s2_budget.mark_exhausted(
+                stage_name="t2_precheck_public_tests",
+                reason="t2_precheck_public_tests_timeout" if pub_run_before.get("status") == "timed_out" else "trial_wall_clock_deadline_exhausted",
+            )
+            raise S2TrialDeadlineExceededError(
+                stage="t2_precheck_public_tests",
+                elapsed_seconds=s2_budget.elapsed_seconds(),
+                budget_seconds=s2_budget.trial_budget_seconds,
+                reason=s2_budget.exhausted_reason,
+            )
         if pub_run_before.get("status") in ("held_containment_backend_required", "held_protected_backend_required", "backend_error", "not_evaluated"):
             blocker_msg = f"Containment backend required before running repository tests ({pub_run_before.get('status')})"
             with db_transaction() as c:
@@ -343,6 +384,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         total_source_chars = sum(len(s) for s in target_sources_by_file.values())
         max_patch_attempts = 2
         for attempt in range(1, max_patch_attempts + 1):
+            if s2_budget is not None:
+                s2_budget.require_remaining_budget(f"t2_patch_attempt_{attempt}_entry")
             failure_origin_label = "natural_model_failure"
             inf_patch: Dict[str, Any] = {}
             candidate_patched_files: Optional[Dict[str, str]] = None
@@ -560,6 +603,12 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         "prompt_chars": len(prompt_patch),
                         "public_diagnostics_excerpt": pub_failure_excerpt[:400],
                     })
+                    if s2_budget is not None:
+                        patch_timeout_s: float = s2_budget.require_remaining_budget(
+                            f"t2_patch_inference_attempt_{attempt}"
+                        )
+                    else:
+                        patch_timeout_s = 230.0
                     inf_patch = ctx.worker_inference_fn(
                         project_id=ctx.project_id,
                         run_id=ctx.run_id,
@@ -569,7 +618,7 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         role="code_generation",
                         preferred_model=attempt_model,
                         max_tokens=attempt_tokens,
-                        timeout_seconds=230,
+                        timeout_seconds=patch_timeout_s if s2_budget is not None else 230,
                         worker_poll_step=ctx.worker_poll_step,
                     )
                     if inf_patch.get("lease_id"):
@@ -586,6 +635,25 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                             task_key=ctx.tkey,
                             qualifiers={"worker_result": inf_patch},
                         )
+                        if s2_budget is not None and (
+                            inf_patch.get("status") == "timed_out" or s2_budget.remaining_seconds() <= 0.0
+                        ):
+                            from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+                            s2_budget.mark_exhausted(
+                                stage_name=f"t2_patch_inference_attempt_{attempt}",
+                                reason=(
+                                    f"patch_inference_attempt_{attempt}_timeout"
+                                    if inf_patch.get("status") == "timed_out"
+                                    else "trial_wall_clock_deadline_exhausted"
+                                ),
+                            )
+                            raise S2TrialDeadlineExceededError(
+                                stage=f"t2_patch_inference_attempt_{attempt}",
+                                elapsed_seconds=s2_budget.elapsed_seconds(),
+                                budget_seconds=s2_budget.trial_budget_seconds,
+                                reason=s2_budget.exhausted_reason,
+                            )
                         break
 
                     raw_patch_resp = inf_patch.get("response") or ""
@@ -621,30 +689,56 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                 break
 
             use_ruff_gate = bool(s2_opts is not None and getattr(s2_opts, "enable_ruff_check", False))
-            tool_patch_obs = ctx.invoke_tool(
-                "apply_and_verify_repository_patch",
-                {
-                    "workspace_path": eff_ws,
-                    "target_file": target_file,
-                    "patched_content": candidate_code,
-                    "patched_files": candidate_patched_files,
-                    "enable_ruff_check": use_ruff_gate,
-                    "public_test_rel_path": pub_test_rel,
-                    "holdout_test_dir": eff_holdout,
-                    "revert_on_failure": True,
-                    "project_id": ctx.project_id,
-                    "run_id": ctx.run_id or "run_repo_verif",
-                    "native_execution_id": str(inf_patch.get("execution_id") or inf_patch.get("task_id") or "exec_bound"),
-                    "native_lease_id": str(lease_used or "lease_bound"),
-                    "native_idempotency_key": str(inf_patch.get("idempotency_key") or lease_used or "idem_bound"),
-                },
-            )
+            patch_tool_args: Dict[str, Any] = {
+                "workspace_path": eff_ws,
+                "target_file": target_file,
+                "patched_content": candidate_code,
+                "patched_files": candidate_patched_files,
+                "enable_ruff_check": use_ruff_gate,
+                "public_test_rel_path": pub_test_rel,
+                "holdout_test_dir": eff_holdout,
+                "revert_on_failure": True,
+                "project_id": ctx.project_id,
+                "run_id": ctx.run_id or "run_repo_verif",
+                "native_execution_id": str(inf_patch.get("execution_id") or inf_patch.get("task_id") or "exec_bound"),
+                "native_lease_id": str(lease_used or "lease_bound"),
+                "native_idempotency_key": str(inf_patch.get("idempotency_key") or lease_used or "idem_bound"),
+            }
+            if s2_budget is not None:
+                patch_tool_args["timeout_seconds"] = s2_budget.require_remaining_budget(
+                    f"t2_patch_verification_attempt_{attempt}"
+                )
+            tool_patch_obs = ctx.invoke_tool("apply_and_verify_repository_patch", patch_tool_args)
             patch_res = tool_patch_obs["result"]
             if s2_opts is not None and patch_res.get("ruff_comparisons"):
                 s2_opts.ruff_verification_records.append({
                     "attempt": attempt,
                     "ruff_comparisons": patch_res.get("ruff_comparisons"),
                 })
+            if s2_budget is not None:
+                from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+                pub_timed_out = str((patch_res.get("public_tests") or {}).get("status") or "") == "timed_out"
+                hold_timed_out = str((patch_res.get("holdout_tests") or {}).get("status") or "") == "timed_out"
+                ruff_timed_out = any(
+                    str((cmp_v or {}).get("status") or "") == "tool_timeout"
+                    for cmp_v in (patch_res.get("ruff_comparisons") or {}).values()
+                )
+                if pub_timed_out or hold_timed_out or ruff_timed_out or s2_budget.remaining_seconds() <= 0.0:
+                    s2_budget.mark_exhausted(
+                        stage_name=f"t2_patch_verification_attempt_{attempt}",
+                        reason=(
+                            "patch_verification_tool_timeout"
+                            if (pub_timed_out or hold_timed_out or ruff_timed_out)
+                            else "trial_wall_clock_deadline_exhausted"
+                        ),
+                    )
+                    raise S2TrialDeadlineExceededError(
+                        stage=f"t2_patch_verification_attempt_{attempt}",
+                        elapsed_seconds=s2_budget.elapsed_seconds(),
+                        budget_seconds=s2_budget.trial_budget_seconds,
+                        reason=s2_budget.exhausted_reason,
+                    )
             if patch_res.get("status") in ("held_protected_backend_required", "held_containment_backend_required", "not_evaluated"):
                 break
             if patch_res.get("accepted"):
@@ -785,6 +879,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         return "continue"
 
     # `verifier:repo_change_summary_v1` — resolve upstream contracts by DAG ancestry + verifier_id (DELIB-015 / C1)
+    if ctx.s2_trial_options is not None and getattr(ctx.s2_trial_options, "budget_controller", None) is not None:
+        ctx.s2_trial_options.budget_controller.require_remaining_budget("t3_publish_change_report")
     t1_tc = find_upstream_contract_by_verifier(
         ctx.project_id, ctx.next_tc, "verifier:repo_inspection_and_reproduction_v1"
     )

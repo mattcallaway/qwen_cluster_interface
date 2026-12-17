@@ -24,6 +24,7 @@ import hashlib
 import io
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -648,7 +649,7 @@ def run_bounded_python_verification(
         pub_res = protected_repo_verifier.verify_repository_public_suite_protected(
             workspace_path=str(tmp_path),
             test_rel_path="tests/test_generated_suite.py",
-            seconds=max(1, min(int(timeout_seconds), 15)),
+            seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
         )
 
     passed = bool(pub_res.get("passed") and pub_res.get("cleanup_confirmed"))
@@ -926,7 +927,7 @@ def run_repository_test_suite(
     return protected_repo_verifier.verify_repository_public_suite_protected(
         workspace_path=workspace_path,
         test_rel_path=test_rel_path,
-        seconds=max(1, min(int(timeout_seconds), 15)),
+        seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
     )
 
 
@@ -1146,9 +1147,18 @@ def apply_and_verify_repository_patch(
     if enable_ruff_check:
         from app.services.orchestration import ruff_check_adapter as rca
 
+        ruff_timeout_s = min(5.0, max(0.05, float(timeout_seconds)))
         for rel_f in sorted_targets:
-            b_ruff = rca.run_ruff_check_on_source(original_texts[rel_f], target_filename=rel_f)
-            a_ruff = rca.run_ruff_check_on_source(effective_patches[rel_f], target_filename=rel_f)
+            b_ruff = rca.run_ruff_check_on_source(
+                original_texts[rel_f],
+                target_filename=rel_f,
+                timeout_seconds=ruff_timeout_s,
+            )
+            a_ruff = rca.run_ruff_check_on_source(
+                effective_patches[rel_f],
+                target_filename=rel_f,
+                timeout_seconds=ruff_timeout_s,
+            )
             cmp_ruff = rca.compare_ruff_diagnostics_diff_aware(
                 before_source=original_texts[rel_f],
                 after_source=effective_patches[rel_f],
@@ -1180,7 +1190,7 @@ def apply_and_verify_repository_patch(
         native_execution_id=native_execution_id,
         native_lease_id=native_lease_id,
         native_idempotency_key=native_idempotency_key,
-        seconds=max(1, min(int(timeout_seconds), 15)),
+        seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
     )
     pub_passed = bool(
         public_res.get("status") not in ("not_evaluated", "failed", "timed_out", "backend_error", "cleanup_unverified", "held_containment_backend_required")
@@ -1214,7 +1224,7 @@ def apply_and_verify_repository_patch(
                 native_execution_id=native_execution_id,
                 native_lease_id=native_lease_id,
                 native_idempotency_key=native_idempotency_key,
-                seconds=max(1, min(int(timeout_seconds), 15)),
+                seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
             )
             failed_reqs = [
                 f"{c.get('case_id')}[{c.get('requirement_id')}]"
@@ -1751,7 +1761,7 @@ class ToolCatalogue:
                 workspace_path=str(arguments.get("workspace_path") or ""),
                 test_rel_path=arguments.get("test_rel_path"),
                 extra_test_dir=arguments.get("extra_test_dir"),
-                timeout_seconds=float(arguments.get("timeout_seconds") or 15.0),
+                timeout_seconds=float(arguments["timeout_seconds"]) if arguments.get("timeout_seconds") is not None else 15.0,
             )
             return {
                 "tool_id": tool_id,
@@ -1768,7 +1778,7 @@ class ToolCatalogue:
                 public_test_rel_path=arguments.get("public_test_rel_path"),
                 holdout_test_dir=arguments.get("holdout_test_dir"),
                 revert_on_failure=bool(arguments.get("revert_on_failure", True)),
-                timeout_seconds=float(arguments.get("timeout_seconds") or 15.0),
+                timeout_seconds=float(arguments["timeout_seconds"]) if arguments.get("timeout_seconds") is not None else 15.0,
                 project_id=str(arguments.get("project_id") or "proj_repo_verif"),
                 run_id=str(arguments.get("run_id") or "run_repo_verif"),
                 native_execution_id=str(arguments.get("native_execution_id") or "exec_bound"),
