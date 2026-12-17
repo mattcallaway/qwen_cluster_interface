@@ -421,12 +421,12 @@ class RequirementLedger:
 
         for c in active_constraints:
             txt = c.text.lower()
-            # Max budget / ceiling
-            m_max = re.search(r"(?:max(?:imum)?[^$\d]{0,30}|ceiling[^$\d]{0,30}|under\s+|at\s+most\s+|not\s+exceed\s+|<=?\s*|budget\s+of\s*)\$?\s*([\d,]+(?:\.\d+)?)", txt)
+            # Max budget / ceiling (require leading digit so lone commas like `count_ceiling_chunks(a: int, b: int)` never match)
+            m_max = re.search(r"(?:max(?:imum)?[^$\d]{0,30}|ceiling[^$\d]{0,30}|under\s+|at\s+most\s+|not\s+exceed\s+|<=?\s*|budget\s+of\s*)\$?\s*(\d[\d,]*(?:\.\d+)?)", txt)
             if m_max and any(w in txt for w in ("$", "usd", "budget", "cost", "price", "spend", "ceiling")):
                 val = float(m_max.group(1).replace(",", ""))
                 budget_ceilings.append((c.req_id, val))
-            m_min = re.search(r"(?:min(?:imum)?[^$\d]{0,30}|at\s+least\s+|>=?\s*)\$?\s*([\d,]+(?:\.\d+)?)", txt)
+            m_min = re.search(r"(?:min(?:imum)?[^$\d]{0,30}|at\s+least\s+|>=?\s*)\$?\s*(\d[\d,]*(?:\.\d+)?)", txt)
             if m_min and any(w in txt for w in ("$", "usd", "budget", "cost", "price", "spend")):
                 val = float(m_min.group(1).replace(",", ""))
                 budget_floors.append((c.req_id, val))

@@ -898,3 +898,19 @@ def test_s22_p1_2_and_p0_4_zero_runtime_asserts_python_optimized_parity_and_cli_
     )
     assert bad_exp_proc.returncode != 0
     assert "MUST NOT use the scored experiment_id" in bad_exp_proc.stderr
+
+
+def test_s22_discovered_intake_ceiling_comma_float_crash_regression() -> None:
+    """Regression test for DELIB-046 discovered during 480-row rehearsal: 'ceiling' + comma without digits must never raise ValueError."""
+    ledger = intake_mod.parse_intake_requirements({
+        "objective": "Fix synth_batch/chunks.py so count_ceiling_chunks(a, b) computes ceiling division.",
+        "constraints": [
+            "target file: synth_batch/chunks.py",
+            "Preserve count_ceiling_chunks(a: int, b: int) -> dict returning key 'result'.",
+            "Preserve maximum_budget_helper(cost_a, cost_b) and minimum_cost_helper(price_a, price_b).",
+        ],
+    })
+    res = ledger.detect_conflicts_and_ambiguities()
+    assert res["has_conflicts"] is False
+    assert res["conflicts"] == []
+

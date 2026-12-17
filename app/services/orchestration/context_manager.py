@@ -49,7 +49,7 @@ def _smart_truncate_preserving_qualifiers(text: str, limit: int) -> str:
     # Split into lines/sentences and prioritize lines with qualifiers, numbers, units, dates, negation
     qualifier_re = re.compile(
         r"(\bnot\b|\bno\b|\bnever\b|\bexcept\b|\bunless\b|\bonly\s+if\b|\bsubject\s+to\b|\bprovisional\b|\buncertain\b|"
-        r"\bexcludes?\b|\bcap\b|\bceiling\b|\bmaximum\b|\bminimum\b|\$[\d,]+|\d+(?:\.\d+)?\s*(?:%|usd|days?|hours?|mb|gb|ms|s)\b|"
+        r"\bexcludes?\b|\bcap\b|\bceiling\b|\bmaximum\b|\bminimum\b|\$\d[\d,]*|\d+(?:\.\d+)?\s*(?:%|usd|days?|hours?|mb|gb|ms|s)\b|"
         r"\b20\d{2}-\d{2}-\d{2}\b|\brev(?:ision)?\s*\d+\b)",
         re.I,
     )

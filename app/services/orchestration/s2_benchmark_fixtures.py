@@ -1850,6 +1850,52 @@ def canonicalize_and_parse_schedule_csv(
     }
 
 
+_RUFF_VERSION_CACHE: Dict[Tuple[str, int], str] = {}
+
+
+def _get_cached_ruff_version(ruff_bin: Optional[str]) -> str:
+    if not ruff_bin:
+        return "unavailable"
+    p = Path(ruff_bin)
+    try:
+        key = (str(p.resolve()), int(p.stat().st_mtime_ns))
+    except OSError:
+        key = (str(ruff_bin), 0)
+    cached = _RUFF_VERSION_CACHE.get(key)
+    if cached is not None:
+        return cached
+    rp = subprocess.run([ruff_bin, "--version"], capture_output=True, text=True, check=False)
+    ver = rp.stdout.strip() if (rp.returncode == 0 and rp.stdout.strip()) else "unavailable"
+    _RUFF_VERSION_CACHE[key] = ver
+    return ver
+
+
+def build_clean_unseeded_sqlite_template(template_dir: Path) -> Path:
+    """Initialize a fresh empty migrated SQLite template DB once so per-trial clones start cleanly without 29-DDL overhead."""
+    template_dir.mkdir(parents=True, exist_ok=True)
+    prev_data_dir = settings.data_dir
+    prev_env_dir = os.environ.get("QC_DATA_DIR")
+    try:
+        os.environ["QC_DATA_DIR"] = str(template_dir)
+        settings.data_dir = template_dir
+        init_db()
+        conn = get_db_connection()
+        try:
+            conn.execute("DELETE FROM procedure_outcome_registry")
+            conn.commit()
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            conn.commit()
+        finally:
+            conn.close()
+        return Path(settings.db_path)
+    finally:
+        settings.data_dir = prev_data_dir
+        if prev_env_dir is None:
+            os.environ.pop("QC_DATA_DIR", None)
+        else:
+            os.environ["QC_DATA_DIR"] = prev_env_dir
+
+
 def compute_executable_source_tree_sha256(repo_root: Optional[Path] = None) -> str:
     """Compute a deterministic LF-normalized SHA-256 across all orchestration, skill, and S2 runner sources."""
     base = (repo_root or _REPO_ROOT_DEFAULT).resolve()
@@ -1927,11 +1973,7 @@ def collect_execution_provenance(
 
     tok = tokenizer if tokenizer is not None else cm.QwenTokenizerAdapter()
     ruff_bin = rca.resolve_default_ruff_executable()
-    ruff_ver = "unavailable"
-    if ruff_bin:
-        rp = subprocess.run([ruff_bin, "--version"], capture_output=True, text=True, check=False)
-        if rp.returncode == 0 and rp.stdout.strip():
-            ruff_ver = rp.stdout.strip()
+    ruff_ver = _get_cached_ruff_version(ruff_bin)
     try:
         import tokenizers as _tk_pkg
         tk_ver = str(getattr(_tk_pkg, "__version__", "unknown"))
@@ -2207,6 +2249,7 @@ def execute_isolated_s2_trial(
     runner_commit_sha: str,
     trial_root_dir: Path,
     c4_seed_snapshot: Optional[Dict[str, Any]] = None,
+    unseeded_db_template_path: Optional[Path] = None,
     worker_fn_override: Optional[Callable[..., Dict[str, Any]]] = None,
     schedule_row: Optional[int] = None,
     model_block: Optional[int] = None,
@@ -2215,6 +2258,7 @@ def execute_isolated_s2_trial(
     require_clean_provenance: bool = False,
     model_context_window_tokens: int = cm.DEFAULT_QWEN25_CONTEXT_WINDOW_TOKENS,
     clarification_oracle_override: Optional[Dict[str, Any]] = None,
+    base_provenance_cache: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
     """Execute one completely isolated S2 trial in a fresh temporary data dir and workspace."""
     make_local_blackbox_isolated_transport = prv.make_local_blackbox_isolated_transport
@@ -2259,9 +2303,12 @@ def execute_isolated_s2_trial(
         if condition_id == "C4":
             if not c4_seed_snapshot or not Path(c4_seed_snapshot["db_path"]).is_file():
                 raise ValueError("Condition C4 requires a valid frozen C4 seed database snapshot.")
+            settings.db_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(c4_seed_snapshot["db_path"], settings.db_path)
             seed_db_sha = str(c4_seed_snapshot["db_sha256"])
-            init_db()
+        elif unseeded_db_template_path is not None and Path(unseeded_db_template_path).is_file():
+            settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(unseeded_db_template_path, settings.db_path)
         else:
             init_db()
 
@@ -2482,14 +2529,29 @@ def execute_isolated_s2_trial(
             int((v or {}).get("newly_introduced_count") or 0)
             for v in indep_ruff_details.values()
         )
-        provenance_doc = collect_execution_provenance(
-            fixture_digest=staged_digests["fixture_digest"],
-            requested_model_id=model_id,
-            actual_model_id=actual_model_used,
-            model_digest=model_digest if len(str(model_digest)) == 64 else hashlib.sha256(str(model_digest).encode("utf-8")).hexdigest(),
-            tokenizer=tok_adapter,
-            c4_seed_db_sha256=seed_db_sha,
+        norm_mod_dig = (
+            model_digest
+            if len(str(model_digest)) == 64
+            else hashlib.sha256(str(model_digest).encode("utf-8")).hexdigest()
         )
+        if base_provenance_cache is not None and worker_fn_override is not None and not require_clean_provenance:
+            provenance_doc = copy.deepcopy(base_provenance_cache)
+            provenance_doc["artifact_digests"]["fixture_digest"] = staged_digests["fixture_digest"]
+            provenance_doc["artifact_digests"]["c4_seed_db_sha256"] = seed_db_sha or ("0" * 64)
+            provenance_doc["model_identities"] = {
+                "requested_model_id": str(model_id),
+                "actual_model_id": str(actual_model_used),
+                "model_digest": norm_mod_dig,
+            }
+        else:
+            provenance_doc = collect_execution_provenance(
+                fixture_digest=staged_digests["fixture_digest"],
+                requested_model_id=model_id,
+                actual_model_id=actual_model_used,
+                model_digest=norm_mod_dig,
+                tokenizer=tok_adapter,
+                c4_seed_db_sha256=seed_db_sha,
+            )
         if require_clean_provenance:
             seff.validate_execution_provenance_for_scored_trial(provenance_doc, require_clean_worktree=True)
 

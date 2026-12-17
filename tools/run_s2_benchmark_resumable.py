@@ -262,6 +262,7 @@ def execute_s2_benchmark_pipeline(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     c4_seed_dir = out_dir / "_frozen_c4_seed"
+    unseeded_template_db = s2f.build_clean_unseeded_sqlite_template(out_dir / "_unseeded_db_template")
 
     # Steps 1–3: Preflight validation (clean Git worktree, frozen artifacts, dependencies, optional live Ollama digests)
     require_clean = True if not synthetic_rehearsal else (not allow_dirty_rehearsal_worktree)
@@ -522,6 +523,7 @@ def execute_s2_benchmark_pipeline(
                     runner_commit_sha=prov_hdr["git_head_sha"],
                     trial_root_dir=trial_scratch,
                     c4_seed_snapshot=c4_seed_snapshot,
+                    unseeded_db_template_path=unseeded_template_db,
                     worker_fn_override=worker_override,
                     schedule_row=s_row,
                     model_block=m_block,
@@ -530,6 +532,7 @@ def execute_s2_benchmark_pipeline(
                     require_clean_provenance=(not synthetic_rehearsal),
                     model_context_window_tokens=ctx_window,
                     clarification_oracle_override=oracle_override,
+                    base_provenance_cache=(prov_hdr if synthetic_rehearsal else None),
                 )
             finally:
                 shutil.rmtree(trial_scratch, ignore_errors=True)
