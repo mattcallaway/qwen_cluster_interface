@@ -485,5 +485,57 @@ Every issue discovered in `Qwen_Antigravity_Audit.md`, `Qwen_Loop_Review.md`, `Q
 - **Proposed correction**: Add atomic multi-file mid-commit rollback, duplicate-patch conflict rejection, and public-test immutability guards in `tool_catalogue.py` & `repair_policy.py`; implement `S2ResumableBenchmarkLedger` (`WAL` SQLite + `fsync` JSONL mirror, digest locking on resume, mandatory block warmups, preservation of failed/timed-out trials without replacement, and `s2_infrastructure_incidents` separation) plus comprehensive negative validators in `skill_effectiveness.py`.
 - **Status**: Resolved (`208ed6b`) · **Commit**: `208ed6b` · **Verification**: `tests/test_s2_prebenchmark_remediation.py::test_s21_negative_validators_and_resumable_benchmark_ledger` & `test_s21_multifile_repair_rollback_edge_cases_and_8arm_c4_15b_lock`
 
+---
+
+## Increment S2.2 Independent Review Remediation & 480-Row Rehearsal Discoveries (`2026-12-16`, Branched From `b40d946`)
+
+### `DELIB-042` (`S2.2-P0-1`) — Substring Percentage Matching in `evaluate_clarification_oracle` Permits `"0%"` in `"20%"` and Identical-Rate Requirements
+- **Priority**: P0 · **Classification**: Correctness / Verification · **Source**: S2.2 Independent Review `P0-1`
+- **Location**: `app/services/orchestration/s2_benchmark_fixtures.py:evaluate_clarification_oracle`, `extract_percentage_quantities`, `app/services/orchestration/intake.py`
+- **Evidence**: Two identical `20%` EU B2B SaaS VAT requirements and a single-percentage clarification question (`"Please clarify the 20% VAT rule..."`) returned `correct_clarification` (`correct_abstention=True`) because `"0%" in "20%"` and `"20%" in "120%"` evaluated `True` under substring matching.
+- **Root cause**: Raw `in` substring token matching on percentage strings (`"0%"`, `"20%"`) instead of numeric boundary parsing and `Decimal` value comparison.
+- **Proposed correction**: Implement `extract_percentage_quantities` (`Decimal` normalization with strict left numeric boundaries and `%`/`percent`/`pct` units) and `_extract_normalized_word_tokens`; require `req_a` and `req_b` to hold distinct opposing `Decimal` poles `{pole_a}` vs `{pole_b}` on matching metric and scope, require both `Decimal` poles in conflict `detail`, and require both `Decimal` poles + metric + scope in `clarification_questions`.
+- **Status**: Resolved (`da8fce2`) · **Commit**: `da8fce2` · **Verification**: `tests/test_s22_independent_review_remediation.py::test_s22_p0_1_numerical_clarification_oracle_ten_cases` (`10/10` scenarios PASS)
+
+### `DELIB-043` (`S2.2-P0-2`) — Missing Trial-to-Header Provenance & Frozen Catalog Enforcement on `S2ResumableBenchmarkLedger.commit_scheduled_trial`
+- **Priority**: P0 · **Classification**: Experimental Integrity / Provenance · **Source**: S2.2 Independent Review `P0-2`
+- **Location**: `app/services/orchestration/skill_effectiveness.py:S2ResumableBenchmarkLedger`
+- **Evidence**: Mutating a submitted trial's `executable_source_tree_sha256` to `"f"*64` on an initialized scored ledger was accepted because `commit_scheduled_trial` checked 64-hex syntax without comparing experiment-invariant fields against `s2_benchmark_run_header` or trial-specific fields against frozen task/model/skill catalogs.
+- **Root cause**: Digest locking was enforced only during `_init_or_verify_run_header` on process resume, not per-trial inside `commit_scheduled_trial`.
+- **Proposed correction**: Lock all 16 experiment-invariant identities in `s2_benchmark_run_header` and validate every submitted trial against both the locked header and its own frozen schedule/catalog entries (`task_catalog`, `model_catalog`, `conditions_by_id`, `skill_catalog`, `allowed_repetition_seeds`, conditional `C4` seed digest) before any DB or JSONL write, without locking subsequent trials to trial 1's task or model.
+- **Status**: Resolved (`da8fce2`) · **Commit**: `da8fce2` · **Verification**: `tests/test_s22_independent_review_remediation.py::test_s22_p0_2_single_field_mutation_matrix_and_multi_trial_heterogeneity` (`32` single-field mutations rejected + heterogeneous 3-trial progression PASS)
+
+### `DELIB-044` (`S2.2-P0-3`) — Cross-Experiment Trial & Child-Event Acceptance Without Membership Enforcement
+- **Priority**: P0 · **Classification**: Data Integrity · **Source**: S2.2 Independent Review `P0-3`
+- **Location**: `app/services/orchestration/skill_effectiveness.py:S2ResumableBenchmarkLedger`, `record_s2_trial_and_skill_events`
+- **Evidence**: Submitting `experiment_id="UNRELATED"` to a ledger initialized for `"EXP-RESUME"` inserted the row while `completed_schedule_rows()` ignored it.
+- **Root cause**: `commit_scheduled_trial` and `record_s2_trial_and_skill_events` did not assert `trial_record["experiment_id"] == ledger.experiment_id` or enforce composite `(trial_id, experiment_id)` parent-child foreign keys.
+- **Proposed correction**: Enforce exact `experiment_id` equality across ledger, run header, trial records, and child skill events (plus parent-child `trial_id` checks, cross-experiment DB reopen refusal, composite SQLite `FOREIGN KEY (trial_id, experiment_id)` constraints, and atomic `BEGIN IMMEDIATE ... COMMIT` rollback prior to any JSONL write).
+- **Status**: Resolved (`da8fce2`) · **Commit**: `da8fce2` · **Verification**: `tests/test_s22_independent_review_remediation.py::test_s22_p0_3_experiment_membership_and_all_or_nothing_atomicity`
+
+### `DELIB-045` (`S2.2-P0-4/P1-1/P1-2`) — Complete Resumable 480-Trial Runner, Authoritative SQLite-to-JSONL Crash Reconciliation, Multi-Model `trial_id` Uniqueness & `python -O` Parity
+- **Priority**: P0 · **Classification**: Reliability / Experimental Infrastructure · **Source**: S2.2 Independent Review `P0-4`, `P1-1`, `P1-2` + Multi-Model Audit
+- **Location**: `tools/run_s2_benchmark_resumable.py`, `tools/run_s2_smoke_test.py`, `app/services/orchestration/skill_effectiveness.py`, `app/services/orchestration/s2_benchmark_fixtures.py`, `app/services/orchestration/s2_synthetic_rehearsal.py`
+- **Evidence**: (1) `tools/run_s2_benchmark_resumable.py` exited unconditionally on the authorized branch and lacked `--output-dir`, `--resume`, and synthetic rehearsal mode; (2) SQLite commit and JSONL append lacked post-crash JSONL repair and in-flight attempt recovery; (3) runtime `assert` statements existed in preflight/seed checks; (4) `trial_id` omitted `model_id`/`schedule_row`, which would collide across `qwen2.5:1.5b` and `qwen2.5:3b` on 2-model 480-trial runs.
+- **Root cause**: Preflight-only S2.1 runner stub, unjournaled separate JSONL append, `assert`-based preflight checks, and single-model smoke `trial_id` template.
+- **Proposed correction**: Implement the complete 15-step execution pipeline in `tools/run_s2_benchmark_resumable.py` (retaining default lock on `--authorize-scored-480-execution` + adding isolated `--synthetic-rehearsal`), add `s2_inflight_attempts` + `reconcile_crash_and_mirrors()` / `reconcile_jsonl_mirrors()`, include `r{schedule_row:03d}-{model_slug}` in `trial_id`, eliminate all runtime `assert` gates across all 11 S2 modules (`python -O` verified), and rehearse all 480 synthetic assignments end-to-end across mid-block interruption and `--resume`.
+- **Status**: Resolved (`da8fce2`) · **Commit**: `da8fce2` · **Verification**: `tests/test_s22_independent_review_remediation.py` + 480-row clean-worktree rehearsal (`s22_synthetic_480_rehearsal_summary.json`)
+
+### `DELIB-046` (`S2.2-REHEARSAL-DISC-1`) — Lone-Comma `float("")` `ValueError` Crash in `intake.py` Budget/Ceiling Regex
+- **Priority**: P1 · **Classification**: Correctness / Reliability · **Source**: Independent Discovery during `P1-3` 480-Assignment Rehearsal (`SYNTH-CAL-04`)
+- **Location**: `app/services/orchestration/intake.py:detect_conflicts_and_ambiguities` (`L425, 429`), `app/services/orchestration/context_manager.py` (`L52`)
+- **Evidence**: `SYNTH-CAL-04` constraint `"Preserve count_ceiling_chunks(a: int, b: int) -> dict"` crashed `detect_conflicts_and_ambiguities` with `ValueError: could not convert string to float: ''` because `([\d,]+(?:\.\d+)?)` matched the lone parameter comma `","` after `"ceiling"`.
+- **Root cause**: Character class `[\d,]+` did not require a leading digit `\d`.
+- **Proposed correction**: Require a leading digit `(\d[\d,]*(?:\.\d+)?)` in `intake.py` (`L425, 429`) and `\$\d[\d,]*` in `context_manager.py` (`L52`), and add permanent regression coverage.
+- **Status**: Resolved (`5073381`) · **Commit**: `5073381` · **Verification**: `tests/test_s22_independent_review_remediation.py::test_s22_discovered_intake_ceiling_comma_float_crash_regression`
+
+### `DELIB-047` (`S2.2-REHEARSAL-DISC-2`) — Prerequisite-Omitted S2 Skill Events Emit Empty `skill_sha256` or Stage-Mismatched Candidate Metadata
+- **Priority**: P1 · **Classification**: Telemetry / Provenance Integrity · **Source**: Independent Discovery during `P1-3` 480-Assignment Rehearsal (`SYNTH-CAL-04` `Scenario 5` `suspected_cause`)
+- **Location**: `app/services/orchestration/skill_registry.py:evaluate_s2_trial_skill_candidate`, `app/services/orchestration/execution_handlers/repository_workflow.py`, `app/services/orchestration/diagnostic_stage.py`
+- **Evidence**: When `diagnostic_stage` left `diagnosis` at `suspected_cause`, `evaluate_s2_trial_skill_candidate` returned `selected_skill=None`, causing `repository_workflow.py` to emit `repair-with-test@0.2.0` with `skill_sha256=""` (rejected by `DELIB-043`'s new catalog SHA-256 validator), while `rejected_alternatives[0]` listed stage-mismatched `trace-defect@0.1.0` ahead of `repair-with-test@0.2.0`.
+- **Root cause**: `evaluate_s2_trial_skill_candidate` omitted stage-matched `candidate_card_meta` when `decision != "shadow_selected"`.
+- **Proposed correction**: Populate stage-matched `candidate_card_meta` (`id`, `version`, `sha256`, filtering out `stage_mismatch`/`verifier_mismatch`) in `evaluate_s2_trial_skill_candidate` and add manifest SHA-256 fallback in `repository_workflow.py` and `diagnostic_stage.py`.
+- **Status**: Resolved (`7e7e408`) · **Commit**: `7e7e408` · **Verification**: `tests/test_s22_independent_review_remediation.py::test_s22_discovered_ineligible_skill_event_preserves_authoritative_sha256` + `480/480` clean-worktree synthetic rehearsal
+
 
 

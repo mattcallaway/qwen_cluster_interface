@@ -922,5 +922,145 @@
     "verification": "tests/test_s2_prebenchmark_remediation.py",
     "status": "resolved",
     "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-042",
+    "local_id": "S2.2-P0-1",
+    "related_issues": [
+      "DELIB-038"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "S2.2 Independent Review P0-1",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/intake.py",
+    "evidence": "Substring percentage matching allowed '0%' to match '20%' and '20%' to match '120%', accepting two identical 20% VAT requirements and a single-percentage clarification question.",
+    "root_cause": "Raw substring token checks instead of boundary-aware Decimal percentage parsing and word-token scope matching.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "intake.py"
+    ],
+    "proposed_correction": "Implement extract_percentage_quantities (Decimal normalization with strict left numeric boundaries and percentage units) and _extract_normalized_word_tokens; require distinct opposing Decimal poles on req_a/req_b, both poles in conflict detail, and both poles + metric + scope in clarification_questions.",
+    "regression_risk": "Preserves valid 20% vs 0%, 15% vs 0%, 20.0% / 20 % normalization, and reversed requirement order.",
+    "acceptance_criteria": "All 10 P0-1 positive and negative cases pass; identical 20% and 0% requirements and single-percentage questions fail closed.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_p0_1_numerical_clarification_oracle_ten_cases",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-043",
+    "local_id": "S2.2-P0-2",
+    "related_issues": [
+      "DELIB-037"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "S2.2 Independent Review P0-2",
+    "location": "app/services/orchestration/skill_effectiveness.py",
+    "evidence": "Mutating executable_source_tree_sha256 to 'f'*64 on a trial submitted to an initialized scored ledger was accepted by commit_scheduled_trial.",
+    "root_cause": "Header digest locking ran only on process resume rather than per-trial inside commit_scheduled_trial, and trial-specific frozen task/model/skill catalogs were not cross-checked.",
+    "dependencies": [
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Lock all 16 experiment-invariant identities in s2_benchmark_run_header and validate every trial against both the locked header and its own frozen schedule/task/model/condition/skill catalog entries before any persistent write.",
+    "regression_risk": "Subsequent trials are validated against their own scheduled task/model entries, never locked to trial 1.",
+    "acceptance_criteria": "32 single-field mutations across all locked header and trial-specific fields fail closed with 0 partial writes; heterogeneous multi-task/multi-model progression succeeds.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_p0_2_single_field_mutation_matrix_and_multi_trial_heterogeneity",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-044",
+    "local_id": "S2.2-P0-3",
+    "related_issues": [
+      "DELIB-041"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "S2.2 Independent Review P0-3",
+    "location": "app/services/orchestration/skill_effectiveness.py",
+    "evidence": "Submitting experiment_id='UNRELATED' to an 'EXP-RESUME' ledger inserted the foreign record while completed_schedule_rows() ignored it.",
+    "root_cause": "Missing experiment_id equality check across ledger, header, trial record, and child skill events.",
+    "dependencies": [
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Enforce exact experiment_id equality across ledger, run header, trials, and child skill events, add composite (trial_id, experiment_id) foreign keys, refuse cross-experiment DB reopen, and wrap inserts in atomic BEGIN IMMEDIATE ... COMMIT before any JSONL write.",
+    "regression_risk": "None to single-experiment ledgers.",
+    "acceptance_criteria": "Cross-experiment trials, foreign child events, and mid-event failures leave 0 trials, 0 orphan events, 0 completion changes, 0 JSONL writes, and 0 consumed schedule slots.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_p0_3_experiment_membership_and_all_or_nothing_atomicity",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-045",
+    "local_id": "S2.2-P0-4/P1-1/P1-2/P1-3",
+    "related_issues": [
+      "DELIB-041"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "S2.2 Independent Review P0-4, P1-1, P1-2, P1-3 + Multi-Model trial_id Audit",
+    "location": "tools/run_s2_benchmark_resumable.py; tools/run_s2_smoke_test.py; app/services/orchestration/skill_effectiveness.py; app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/s2_synthetic_rehearsal.py",
+    "evidence": "run_s2_benchmark_resumable.py lacked --output-dir, --resume, and synthetic rehearsal execution; SQLite and JSONL writes lacked post-crash mirror repair; runtime assert statements existed in preflight/seed checks; trial_id omitted model_id/schedule_row.",
+    "root_cause": "Preflight-only S2.1 runner stub, unjournaled separate JSONL append, assert-based gates, and single-model smoke trial_id format.",
+    "dependencies": [
+      "run_s2_benchmark_resumable.py",
+      "skill_effectiveness.py",
+      "s2_benchmark_fixtures.py",
+      "s2_synthetic_rehearsal.py"
+    ],
+    "proposed_correction": "Complete the 15-step runner pipeline (retaining default lock on --authorize-scored-480-execution + isolated --synthetic-rehearsal), implement s2_inflight_attempts + reconcile_crash_and_mirrors() / reconcile_jsonl_mirrors(), include schedule_row + model_slug in trial_id, replace all runtime assert gates with explicit validation exceptions (python -O verified), and run a 480-row synthetic rehearsal across mid-block outage and --resume.",
+    "regression_risk": "Scored 480-trial benchmark remains locked by default.",
+    "acceptance_criteria": "0 runtime asserts across 11 S2 modules; python and python -O behave identically; all 7 crash points recover deterministically; 480-row synthetic rehearsal passes all 10 invariants.",
+    "verification": "tests/test_s22_independent_review_remediation.py + docs/engineering/deliberation/s2_rehearsal_results/s22_synthetic_480_rehearsal_summary.json",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-046",
+    "local_id": "S2.2-REHEARSAL-DISC-1",
+    "related_issues": [
+      "DELIB-036"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "Independent Discovery during P1-3 480-Assignment Synthetic Rehearsal (SYNTH-CAL-04)",
+    "location": "app/services/orchestration/intake.py; app/services/orchestration/context_manager.py",
+    "evidence": "Constraint 'Preserve count_ceiling_chunks(a: int, b: int) -> dict' crashed intake.detect_conflicts_and_ambiguities with ValueError: could not convert string to float: '' because [\\d,]+ matched the lone comma ','.",
+    "root_cause": "Budget ceiling/floor regex character class [\\d,]+ did not require a leading digit \\d.",
+    "dependencies": [
+      "intake.py",
+      "context_manager.py"
+    ],
+    "proposed_correction": "Require leading digit (\\d[\\d,]*(?:\\.\\d+)?) in intake.py (L425, 429) and \\$\\d[\\d,]* in context_manager.py (L52).",
+    "regression_risk": "Valid numeric dollar ceilings and floors ($1,500.00, 500) continue matching identically.",
+    "acceptance_criteria": "Constraints containing 'ceiling', 'maximum', or 'minimum' + commas without numbers never raise ValueError.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_discovered_intake_ceiling_comma_float_crash_regression",
+    "status": "resolved",
+    "commit": "5073381"
+  },
+  {
+    "issue_id": "DELIB-047",
+    "local_id": "S2.2-REHEARSAL-DISC-2",
+    "related_issues": [
+      "DELIB-034",
+      "DELIB-043"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "Independent Discovery during P1-3 480-Assignment Synthetic Rehearsal (SYNTH-CAL-04 Scenario 5)",
+    "location": "app/services/orchestration/skill_registry.py; app/services/orchestration/execution_handlers/repository_workflow.py; app/services/orchestration/diagnostic_stage.py",
+    "evidence": "When diagnostic_stage remained at suspected_cause, prerequisite-omitted repair-with-test@0.2.0 events emitted empty skill_sha256='' (or picked stage-mismatched trace-defect from rejected_alternatives), failing DELIB-043's catalog SHA-256 gate.",
+    "root_cause": "evaluate_s2_trial_skill_candidate omitted stage-matched candidate_card_meta when decision != 'shadow_selected'.",
+    "dependencies": [
+      "skill_registry.py",
+      "repository_workflow.py",
+      "diagnostic_stage.py"
+    ],
+    "proposed_correction": "Resolve stage-matched candidate_card_meta (id, version, sha256) in evaluate_s2_trial_skill_candidate and add manifest SHA-256 fallback in repository_workflow.py and diagnostic_stage.py.",
+    "regression_risk": "None to eligible/injected cards.",
+    "acceptance_criteria": "Prerequisite-omitted repair-with-test@0.2.0 events carry exact sha256 0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb and pass strict ledger catalog validation.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_discovered_ineligible_skill_event_preserves_authoritative_sha256",
+    "status": "resolved",
+    "commit": "7e7e408"
   }
 ]
