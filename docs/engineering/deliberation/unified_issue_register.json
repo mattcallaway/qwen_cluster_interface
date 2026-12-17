@@ -683,5 +683,460 @@
     "verification": "tests/test_skills_s1_shadow_registry.py::test_s1_held_out_30_task_catalog_and_c0_c4_conditions",
     "status": "resolved",
     "commit": "ad94900"
+  },
+  {
+    "issue_id": "DELIB-032",
+    "local_id": "DELIB-S2-001",
+    "related_issues": [
+      "DELIB-015"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Independent S2 Reference-Solution Validation (S2-BENCH-07 Unicode NFC holdout)",
+    "location": "app/services/orchestration/protected_repo_verifier.py:REPO_ENTRYPOINT_HARNESS; tests/test_s2_discovered_regressions.py",
+    "evidence": "verify_repository_holdout_suite_protected exited with returncode=1 on native Windows when qc.json_io_cases.v1 contained non-ASCII Unicode (e.g. CJK '東京タ') because child Python stdout defaulted to cp1252 while REPO_ENTRYPOINT_HARNESS called json.dumps(..., ensure_ascii=False).",
+    "root_cause": "Child verification subprocess did not reconfigure sys.stdout and sys.stderr to UTF-8 before printing non-ASCII JSON results.",
+    "dependencies": [
+      "protected_repo_verifier.py"
+    ],
+    "proposed_correction": "Reconfigure sys.stdout and sys.stderr to encoding='utf-8' (errors='backslashreplace') at the entry of REPO_ENTRYPOINT_HARNESS and add a permanent zero-dependency regression test.",
+    "regression_risk": "None; ASCII JSON output is byte-identical while non-ASCII UTF-8 cases no longer crash on Windows.",
+    "acceptance_criteria": "Protected JSON I/O holdout verification succeeds on native Windows with CJK, accented, and emoji payloads.",
+    "verification": "tests/test_s2_discovered_regressions.py::test_delib_s2_001_protected_holdout_verifier_handles_non_ascii_unicode_on_windows",
+    "status": "resolved",
+    "commit": "9326871"
+  },
+  {
+    "issue_id": "DELIB-033",
+    "local_id": "S2-DESIGN-8ARM",
+    "related_issues": [
+      "DELIB-031"
+    ],
+    "priority": "P0",
+    "classification": "architecture",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #1)",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; docs/engineering/deliberation/s2_experiment_config_v2.json; docs/engineering/deliberation/s2_schedules/order_480.csv",
+    "evidence": "v1 6-condition S2 design enabled both the cold-start diagnostic stage and specialist skill cards in C2/C3 while disabling both in C1/C0, confounding diagnostic-stage effects with card guidance.",
+    "root_cause": "Absence of diagnostic-only control conditions matching C3 and C2 without specialist skill text.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "diagnostic_stage.py",
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Add D0 (C0 + cold-start diagnostic stage) and D1 (C1 + cold-start diagnostic stage) while preserving immutable v1 docs, adopt the 480-trial balanced schedule (order_480.csv), and predeclare C2_vs_D1 as the single primary contrast.",
+    "regression_risk": "None to production; isolated S2 benchmark infrastructure.",
+    "acceptance_criteria": "All 8 conditions (C0_prod, C0, C1, C2, C3, C4, D0, D1) validated across order_480.csv and verified in 16-trial isolated smoke suite.",
+    "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py + tools/run_s2_smoke_test.py (16/16 trials)",
+    "status": "resolved",
+    "commit": "09f3499"
+  },
+  {
+    "issue_id": "DELIB-034",
+    "local_id": "S2-DIAG-PARITY",
+    "related_issues": [
+      "DELIB-028",
+      "DELIB-033"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #1, #4) + Prompt-Hash Parity Audit",
+    "location": "app/services/orchestration/diagnostic_stage.py; app/services/orchestration/repair_policy.py:compact_test_failure_excerpt",
+    "evidence": "Cold-start repository repair required an independently corroborated diagnostic stage to establish diagnosis_supported without model self-certification; random per-run execution_token hex strings in public test stdout previously perturbed prompt hashes across runs.",
+    "root_cause": "No intermediate corroborated cold-start diagnostic stage existed, and compact_test_failure_excerpt retained ephemeral cryptographic receipt tokens.",
+    "dependencies": [
+      "diagnostic_stage.py",
+      "repair_policy.py",
+      "repository_workflow.py"
+    ],
+    "proposed_correction": "Implement execute_cold_start_diagnostic_stage with deterministic AST symbol + test-slice reachability + verified reproduction observation corroboration and neutral prompt parity across D0/D1 and C3/C2/C4; redact ephemeral execution_token/hmac_sha256 in compact_test_failure_excerpt.",
+    "regression_risk": "Inactive in production by default (s2_trial_options=None).",
+    "acceptance_criteria": "Uncorroborated or nonexistent-symbol proposals cap at suspected_cause; D0/D1 diagnostic prompt SHA-256 matches C2/C3/C4 baseline_prompt_sha256 byte-for-byte.",
+    "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py::test_cold_start_diagnostic_stage_corroboration_and_d1_c2_parity + smoke16_run_manifest_and_results.json",
+    "status": "resolved",
+    "commit": "9326871"
+  },
+  {
+    "issue_id": "DELIB-035",
+    "local_id": "S2-BUDGET-TOKENIZER",
+    "related_issues": [
+      "DELIB-030"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #2, #5)",
+    "location": "app/services/orchestration/context_manager.py; app/services/orchestration/skills/cards/repair-with-test/0.2.0/SKILL.md; app/services/orchestration/ruff_check_adapter.py",
+    "evidence": "ASCII punctuation/newlines tokenize at > bytes/3 in Qwen2.5 BPE; repair-with-test@0.1.0 invited test code inside production modules; shutil.which('ruff') missed active-venv Scripts/ruff.exe when PATH was unmodified.",
+    "root_cause": "Pre-assembly character estimates lacked rendered ChatML BPE tokenization, v0.1.0 card text lacked production-module-only constraints, and Ruff discovery checked PATH before sibling sys.executable directory.",
+    "dependencies": [
+      "context_manager.py",
+      "skill_registry.py",
+      "ruff_check_adapter.py"
+    ],
+    "proposed_correction": "Add repair-with-test@0.2.0 preserving immutable v0.1.0 cards; implement QwenTokenizerAdapter + render_qwen25_chatml_input + assemble_budgeted_inference_prompt with exact 1-token overflow and unverified-tokenizer omission preserving baseline_prompt_sha256; resolve sibling Scripts/ruff.exe in ruff_check_adapter.",
+    "regression_risk": "Production defaults remain untouched; mandatory prompts are never truncated.",
+    "acceptance_criteria": "0-token delta between QwenTokenizerAdapter rendered count and live Ollama prompt_eval_count; 1-token overflow omits optional skill and preserves exact baseline prompt hash.",
+    "verification": "tests/test_s2_context_budget_and_ruff.py (9/9 PASS) + 16-trial smoke test (13/13 calls delta_tokens == 0)",
+    "status": "resolved",
+    "commit": "983908c"
+  },
+  {
+    "issue_id": "DELIB-036",
+    "local_id": "S2-BENCH-AND-REGISTRY",
+    "related_issues": [
+      "DELIB-033"
+    ],
+    "priority": "P1",
+    "classification": "intelligence",
+    "source": "Qwen_S2_Review.zip (READ_ME_FIRST.md #6, #7, #9)",
+    "location": "app/services/orchestration/protected_repo_verifier.py; app/services/orchestration/tool_catalogue.py; app/services/orchestration/intake.py; app/services/orchestration/skill_effectiveness.py; docs/engineering/deliberation/skill_effectiveness_registry_schema_v2.json; tests/property/test_s2_hypothesis_invariants.py",
+    "evidence": "S2-BENCH-06 required two-file atomic patching across all 8 conditions; S2-BENCH-10/CAL-SMOKE-02 required contradictory rate-policy conflict clarification; v1 effectiveness schema used foreign biteshark.local URI and single roll-up record.",
+    "root_cause": "Single-file patch contract in tool_catalogue.py, missing quantitative rate-policy conflict rule in intake.py, and unseparated trial/event/comparison tables in v1 schema.",
+    "dependencies": [
+      "protected_repo_verifier.py",
+      "tool_catalogue.py",
+      "intake.py",
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Add atomic multi-file patched_files support with full rollback across all 8 conditions; add contradictory_rate_policy_conflict detection in intake.py; implement 3-table skill_effectiveness.py + v2 JSON Schema under https://qwen-collective.local/...; validate all 10 frozen S2-BENCH-01..10 reference solutions; implement 13 Hypothesis property tests across all 12 invariant areas.",
+    "regression_risk": "Single-file target_file + patched_content callers remain 100% backward-compatible.",
+    "acceptance_criteria": "All 10 S2-BENCH fixtures verified solvable/clarified across all conditions; zero biteshark strings in S2 files; 13/13 Hypothesis property suites pass.",
+    "verification": "tests/test_s2_diagnostic_registry_and_fixtures.py (5/5 PASS) + tests/property/test_s2_hypothesis_invariants.py (13/13 PASS)",
+    "status": "resolved",
+    "commit": "09f3499"
+  },
+  {
+    "issue_id": "DELIB-037",
+    "local_id": "S2.1-PROVENANCE-AND-MODEL-LOCK",
+    "related_issues": [
+      "DELIB-033"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "Supplemental Independent Review #1 + Pre-480 Isolation Audit (#6)",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; app/services/orchestration/deliberate_loop.py; app/services/orchestration/procedure_learning.py",
+    "evidence": "Historical smoke16_* records captured runner_commit_sha=b0647d99 before S2 files were committed; C4 on qwen2.5:1.5b could trigger model_pre_escalation to qwen2.5:3b unless gated on s2_trial_options is None.",
+    "root_cause": "git rev-parse HEAD did not verify worktree cleanliness or executable source-tree digest, and prepare_procedural_execution_guidance lacked an allow_model_escalation gate for S2 benchmark trials.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "skill_effectiveness.py",
+      "deliberate_loop.py",
+      "procedure_learning.py"
+    ],
+    "proposed_correction": "Preserve historical smoke16_* files untouched; implement collect_execution_provenance and validate_execution_provenance_for_scored_trial enforcing clean worktrees, 40-hex HEAD, executable_source_tree_sha256, artifact/dependency digests, and strict model pinning across all 8 arms including C4 on qwen2.5:1.5b.",
+    "regression_risk": "Production allow_model_escalation=True default preserved.",
+    "acceptance_criteria": "Dirty worktrees and model mismatches rejected on scored runs; historical smoke16 digests unchanged; C4 on qwen2.5:1.5b stays locked to qwen2.5:1.5b.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-038",
+    "local_id": "S2.1-CLARIFICATION-ORACLE",
+    "related_issues": [
+      "DELIB-036"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "Supplemental Independent Review #2",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/completion_policy.py",
+    "evidence": "Initial abstention scoring checked generic conflict type strings without verifying actual conflicting requirement IDs, incompatible constraint poles, or meaningful clarification content.",
+    "root_cause": "Generic conflict-type check in execute_isolated_s2_trial and missing conflict-derived clarification_questions synthesis in persist_clarification_turn_and_build_response.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "completion_policy.py"
+    ],
+    "proposed_correction": "Synthesize grounded clarification_questions from conflicts in completion_policy.py and implement 5-gate evaluate_clarification_oracle backed by inference-inaccessible _PRIVATE_CLARIFICATION_ORACLES.",
+    "regression_risk": "Existing material_gaps and conflicts fields preserved unchanged.",
+    "acceptance_criteria": "Positive clarification passes on CAL-SMOKE-02 and S2-BENCH-10; all 5 negative modes (unrelated conflict, generic blocker, wrong/dangling req IDs, missing/vague clarification, unintended edit) fail as expected.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py::test_s21_clarification_oracle_positive_and_five_negative_cases",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-039",
+    "local_id": "S2.1-SCHEDULE-LF-PORTABILITY",
+    "related_issues": [
+      "DELIB-033"
+    ],
+    "priority": "P1",
+    "classification": "maintenance",
+    "source": "Supplemental Independent Review #3",
+    "location": ".gitattributes; docs/engineering/deliberation/s2_schedules/order_480.csv; docs/engineering/deliberation/s2_experiment_config_v2.json; app/services/orchestration/s2_benchmark_fixtures.py",
+    "evidence": "order_480.csv hashed to 7e07db2f (20,886 bytes CRLF) on Windows checkout vs 6b5ef3f4 (20,405 bytes LF) in Git blob / Linux checkout.",
+    "root_cause": "csv.writer RFC-4180 CRLF output combined with missing .gitattributes eol=lf rule.",
+    "dependencies": [
+      ".gitattributes",
+      "s2_benchmark_fixtures.py"
+    ],
+    "proposed_correction": "Pin docs/engineering/deliberation/s2_schedules/** text eol=lf in .gitattributes, store order_480.csv in LF (6b5ef3f4...), and implement canonicalize_and_parse_schedule_csv verifying canonical LF and 480-row logical_assignment_sha256 (ce40424e...) across LF/CRLF/CR inputs.",
+    "regression_risk": "Zero change to the 480 scheduled assignments or execution order.",
+    "acceptance_criteria": "Windows and Linux checkouts produce identical 20,405-byte LF schedule and identical 480-row logical assignment hash.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py::test_s21_schedule_crlf_lf_portability_and_assignment_preservation",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-040",
+    "local_id": "S2.1-METRICS-AND-STRATIFIED-STATS",
+    "related_issues": [
+      "DELIB-033",
+      "DELIB-036"
+    ],
+    "priority": "P1",
+    "classification": "architecture",
+    "source": "Supplemental Independent Review #4, #5",
+    "location": "app/services/orchestration/skill_effectiveness.py; app/services/orchestration/s2_benchmark_fixtures.py; docs/engineering/deliberation/s2_experiment_config_v2.json; docs/engineering/deliberation/skill_effectiveness_registry_schema_v2.json",
+    "evidence": "First-attempt coding repairs reported repair_attempts=0 without separate initial_patch_attempts/corrective_retry_attempts/diagnostic_calls/verification_attempts fields; config metric names used prose aliases; contrast summaries combined deterministic 0-call clarification ties with coding repairs.",
+    "root_cause": "Undisaggregated attempt counters, unmapped config aliases, and unstratified contrast summary output.",
+    "dependencies": [
+      "skill_effectiveness.py",
+      "s2_benchmark_fixtures.py"
+    ],
+    "proposed_correction": "Add diagnostic_calls, initial_patch_attempts, corrective_retry_attempts, verification_attempts, and independent_ruff_new_findings; align required_per_trial_metrics + metric_field_reconciliation_map 1-to-1 with v2 schema; report solvable_coding_tasks_breakdown and clarification_tasks_breakdown alongside preregistered 10-task ITT summary.",
+    "regression_risk": "Backward-compatible with historical smoke16 records.",
+    "acceptance_criteria": "1-to-1 config/schema parity verified; stratified coding (9 tasks) and clarification (1 task) breakdowns verified.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-041",
+    "local_id": "S2.1-MULTIFILE-ROLLBACK-AND-RESUMABILITY",
+    "related_issues": [
+      "DELIB-036"
+    ],
+    "priority": "P1",
+    "classification": "reliability",
+    "source": "Readiness #5, #7 + Supplemental Independent Review #6",
+    "location": "app/services/orchestration/tool_catalogue.py; app/services/orchestration/repair_policy.py; app/services/orchestration/skill_effectiveness.py; tools/run_s2_benchmark_resumable.py",
+    "evidence": "Multi-file write loop required atomic mid-commit IOError rollback and duplicate file-block conflict rejection; 480-trial benchmark required durable WAL resume accounting and negative registry validators.",
+    "root_cause": "Single-pass smoke runner scope and unguarded post-verification multi-file write loop.",
+    "dependencies": [
+      "tool_catalogue.py",
+      "repair_policy.py",
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Add atomic mid-write rollback, duplicate-patch conflict rejection, and public-test immutability checks; implement S2ResumableBenchmarkLedger and negative validators for provenance, schedule mismatch, duplicate trials, bad pair refs, inconsistent flags, invalid skill events, and incomplete runs.",
+    "regression_risk": "Single-file patch behavior unchanged.",
+    "acceptance_criteria": "Mid-write OSError restores all target files; crash/resume preserves failed and timed-out trials without replacement; all negative validation tests pass.",
+    "verification": "tests/test_s2_prebenchmark_remediation.py",
+    "status": "resolved",
+    "commit": "208ed6b"
+  },
+  {
+    "issue_id": "DELIB-042",
+    "local_id": "S2.2-P0-1",
+    "related_issues": [
+      "DELIB-038"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "S2.2 Independent Review P0-1",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/intake.py",
+    "evidence": "Substring percentage matching allowed '0%' to match '20%' and '20%' to match '120%', accepting two identical 20% VAT requirements and a single-percentage clarification question.",
+    "root_cause": "Raw substring token checks instead of boundary-aware Decimal percentage parsing and word-token scope matching.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "intake.py"
+    ],
+    "proposed_correction": "Implement extract_percentage_quantities (Decimal normalization with strict left numeric boundaries and percentage units) and _extract_normalized_word_tokens; require distinct opposing Decimal poles on req_a/req_b, both poles in conflict detail, and both poles + metric + scope in clarification_questions.",
+    "regression_risk": "Preserves valid 20% vs 0%, 15% vs 0%, 20.0% / 20 % normalization, and reversed requirement order.",
+    "acceptance_criteria": "All 10 P0-1 positive and negative cases pass; identical 20% and 0% requirements and single-percentage questions fail closed.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_p0_1_numerical_clarification_oracle_ten_cases",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-043",
+    "local_id": "S2.2-P0-2",
+    "related_issues": [
+      "DELIB-037"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "S2.2 Independent Review P0-2",
+    "location": "app/services/orchestration/skill_effectiveness.py",
+    "evidence": "Mutating executable_source_tree_sha256 to 'f'*64 on a trial submitted to an initialized scored ledger was accepted by commit_scheduled_trial.",
+    "root_cause": "Header digest locking ran only on process resume rather than per-trial inside commit_scheduled_trial, and trial-specific frozen task/model/skill catalogs were not cross-checked.",
+    "dependencies": [
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Lock all 16 experiment-invariant identities in s2_benchmark_run_header and validate every trial against both the locked header and its own frozen schedule/task/model/condition/skill catalog entries before any persistent write.",
+    "regression_risk": "Subsequent trials are validated against their own scheduled task/model entries, never locked to trial 1.",
+    "acceptance_criteria": "32 single-field mutations across all locked header and trial-specific fields fail closed with 0 partial writes; heterogeneous multi-task/multi-model progression succeeds.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_p0_2_single_field_mutation_matrix_and_multi_trial_heterogeneity",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-044",
+    "local_id": "S2.2-P0-3",
+    "related_issues": [
+      "DELIB-041"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "S2.2 Independent Review P0-3",
+    "location": "app/services/orchestration/skill_effectiveness.py",
+    "evidence": "Submitting experiment_id='UNRELATED' to an 'EXP-RESUME' ledger inserted the foreign record while completed_schedule_rows() ignored it.",
+    "root_cause": "Missing experiment_id equality check across ledger, header, trial record, and child skill events.",
+    "dependencies": [
+      "skill_effectiveness.py"
+    ],
+    "proposed_correction": "Enforce exact experiment_id equality across ledger, run header, trials, and child skill events, add composite (trial_id, experiment_id) foreign keys, refuse cross-experiment DB reopen, and wrap inserts in atomic BEGIN IMMEDIATE ... COMMIT before any JSONL write.",
+    "regression_risk": "None to single-experiment ledgers.",
+    "acceptance_criteria": "Cross-experiment trials, foreign child events, and mid-event failures leave 0 trials, 0 orphan events, 0 completion changes, 0 JSONL writes, and 0 consumed schedule slots.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_p0_3_experiment_membership_and_all_or_nothing_atomicity",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-045",
+    "local_id": "S2.2-P0-4/P1-1/P1-2/P1-3",
+    "related_issues": [
+      "DELIB-041"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "S2.2 Independent Review P0-4, P1-1, P1-2, P1-3 + Multi-Model trial_id Audit",
+    "location": "tools/run_s2_benchmark_resumable.py; tools/run_s2_smoke_test.py; app/services/orchestration/skill_effectiveness.py; app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/s2_synthetic_rehearsal.py",
+    "evidence": "run_s2_benchmark_resumable.py lacked --output-dir, --resume, and synthetic rehearsal execution; SQLite and JSONL writes lacked post-crash mirror repair; runtime assert statements existed in preflight/seed checks; trial_id omitted model_id/schedule_row.",
+    "root_cause": "Preflight-only S2.1 runner stub, unjournaled separate JSONL append, assert-based gates, and single-model smoke trial_id format.",
+    "dependencies": [
+      "run_s2_benchmark_resumable.py",
+      "skill_effectiveness.py",
+      "s2_benchmark_fixtures.py",
+      "s2_synthetic_rehearsal.py"
+    ],
+    "proposed_correction": "Complete the 15-step runner pipeline (retaining default lock on --authorize-scored-480-execution + isolated --synthetic-rehearsal), implement s2_inflight_attempts + reconcile_crash_and_mirrors() / reconcile_jsonl_mirrors(), include schedule_row + model_slug in trial_id, replace all runtime assert gates with explicit validation exceptions (python -O verified), and run a 480-row synthetic rehearsal across mid-block outage and --resume.",
+    "regression_risk": "Scored 480-trial benchmark remains locked by default.",
+    "acceptance_criteria": "0 runtime asserts across 11 S2 modules; python and python -O behave identically; all 7 crash points recover deterministically; 480-row synthetic rehearsal passes all 10 invariants.",
+    "verification": "tests/test_s22_independent_review_remediation.py + docs/engineering/deliberation/s2_rehearsal_results/s22_synthetic_480_rehearsal_summary.json",
+    "status": "resolved",
+    "commit": "da8fce2"
+  },
+  {
+    "issue_id": "DELIB-046",
+    "local_id": "S2.2-REHEARSAL-DISC-1",
+    "related_issues": [
+      "DELIB-036"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "Independent Discovery during P1-3 480-Assignment Synthetic Rehearsal (SYNTH-CAL-04)",
+    "location": "app/services/orchestration/intake.py; app/services/orchestration/context_manager.py",
+    "evidence": "Constraint 'Preserve count_ceiling_chunks(a: int, b: int) -> dict' crashed intake.detect_conflicts_and_ambiguities with ValueError: could not convert string to float: '' because [\\d,]+ matched the lone comma ','.",
+    "root_cause": "Budget ceiling/floor regex character class [\\d,]+ did not require a leading digit \\d.",
+    "dependencies": [
+      "intake.py",
+      "context_manager.py"
+    ],
+    "proposed_correction": "Require leading digit (\\d[\\d,]*(?:\\.\\d+)?) in intake.py (L425, 429) and \\$\\d[\\d,]* in context_manager.py (L52).",
+    "regression_risk": "Valid numeric dollar ceilings and floors ($1,500.00, 500) continue matching identically.",
+    "acceptance_criteria": "Constraints containing 'ceiling', 'maximum', or 'minimum' + commas without numbers never raise ValueError.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_discovered_intake_ceiling_comma_float_crash_regression",
+    "status": "resolved",
+    "commit": "5073381"
+  },
+  {
+    "issue_id": "DELIB-047",
+    "local_id": "S2.2-REHEARSAL-DISC-2",
+    "related_issues": [
+      "DELIB-034",
+      "DELIB-043"
+    ],
+    "priority": "P1",
+    "classification": "correctness",
+    "source": "Independent Discovery during P1-3 480-Assignment Synthetic Rehearsal (SYNTH-CAL-04 Scenario 5)",
+    "location": "app/services/orchestration/skill_registry.py; app/services/orchestration/execution_handlers/repository_workflow.py; app/services/orchestration/diagnostic_stage.py",
+    "evidence": "When diagnostic_stage remained at suspected_cause, prerequisite-omitted repair-with-test@0.2.0 events emitted empty skill_sha256='' (or picked stage-mismatched trace-defect from rejected_alternatives), failing DELIB-043's catalog SHA-256 gate.",
+    "root_cause": "evaluate_s2_trial_skill_candidate omitted stage-matched candidate_card_meta when decision != 'shadow_selected'.",
+    "dependencies": [
+      "skill_registry.py",
+      "repository_workflow.py",
+      "diagnostic_stage.py"
+    ],
+    "proposed_correction": "Resolve stage-matched candidate_card_meta (id, version, sha256) in evaluate_s2_trial_skill_candidate and add manifest SHA-256 fallback in repository_workflow.py and diagnostic_stage.py.",
+    "regression_risk": "None to eligible/injected cards.",
+    "acceptance_criteria": "Prerequisite-omitted repair-with-test@0.2.0 events carry exact sha256 0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb and pass strict ledger catalog validation.",
+    "verification": "tests/test_s22_independent_review_remediation.py::test_s22_discovered_ineligible_skill_event_preserves_authoritative_sha256",
+    "status": "resolved",
+    "commit": "7e7e408"
+  },
+  {
+    "issue_id": "DELIB-048",
+    "local_id": "S2.2.1-P0-1",
+    "related_issues": [
+      "DELIB-037",
+      "DELIB-043"
+    ],
+    "priority": "P0",
+    "classification": "correctness",
+    "source": "S2.2.1 Independent Review P0-1",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; tools/run_s2_benchmark_resumable.py",
+    "evidence": "Fallback substitutions (body.get('model') or target_model, w_res.get('model') or model_id, record.get('actual_model_id') or req_mod) masked missing/empty response model identities, and sorted(...)[0] summarized mixed ['qwen2.5:1.5b', 'qwen2.5:3b'] trials as 'qwen2.5:1.5b'.",
+    "root_cause": "Fallback model substitution and lexical sort aggregation on multi-call trials.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "skill_effectiveness.py",
+      "tools/run_s2_benchmark_resumable.py"
+    ],
+    "proposed_correction": "Eliminate all fallback model substitutions; validate per-call observed_model and pre/post-call Ollama model digest; record call-ordered observed_model_identities and MIXED:<call_order> aggregation; abort immediately via ModelIntegrityViolationError; and halt the benchmark runner safely while persisting s2_infrastructure_incidents and model_integrity_incident_row_NNN.json without retrying or replacing contaminated trials.",
+    "regression_risk": "Mock workers in tests must return explicit matching model identities (verified across all 49 S2 tests).",
+    "acceptance_criteria": "All 9 P0-1 regression cases (1.5b ok, 3b ok, 1.5b->3b, 3b->1.5b, missing model, empty model, diagnosis mismatch, retry mismatch, digest drift) and runner safe-halt test pass.",
+    "verification": "tests/test_s221_live_inference_integrity.py + tools/run_s221_live_calibration_validation.py",
+    "status": "resolved",
+    "commit": "f04fee7"
+  },
+  {
+    "issue_id": "DELIB-049",
+    "local_id": "S2.2.1-P0-2",
+    "related_issues": [
+      "DELIB-034",
+      "DELIB-045"
+    ],
+    "priority": "P0",
+    "classification": "reliability",
+    "source": "S2.2.1 Independent Review P0-2",
+    "location": "app/services/orchestration/diagnostic_stage.py; app/services/orchestration/execution_handlers/repository_workflow.py; app/services/orchestration/tool_catalogue.py; app/services/orchestration/s2_benchmark_fixtures.py",
+    "evidence": "diagnostic_stage.py passed timeout_seconds=180 (vs frozen 45s), repository_workflow.py passed timeout_seconds=230 (vs frozen 180s), and make_ollama_isolated_worker_fn did not catch direct Python 3.10+ TimeoutError / socket.timeout / HTTPException / ConnectionError / malformed JSON.",
+    "root_cause": "Lack of shared S2 monotonic trial deadline controller and incomplete transport exception handling.",
+    "dependencies": [
+      "diagnostic_stage.py",
+      "repository_workflow.py",
+      "tool_catalogue.py",
+      "s2_benchmark_fixtures.py"
+    ],
+    "proposed_correction": "Implement S2TrialBudgetController (clock_fn=time.monotonic, trial=180s, diag=min(45s, remaining)) across all S2 stages while leaving production (s2_trial_options=None) unchanged at 230s; record every attempted inference once; distinguish unknown token counts (token_counts_known=False, measured_total_tokens=None) from measured zero tokens; and track bounded cleanup_wall_clock_ms separately.",
+    "regression_risk": "None outside S2 because budget controller is strictly gated on s2_trial_options.budget_controller.",
+    "acceptance_criteria": "Diagnosis cannot exceed 45s; multi-call sequences cannot exceed 180s; no inference starts after exhaustion; all timeouts/transport errors produce single-count telemetry and durable timed_out/nonexecution records; production stays 230s.",
+    "verification": "tests/test_s221_live_inference_integrity.py",
+    "status": "resolved",
+    "commit": "f04fee7"
+  },
+  {
+    "issue_id": "DELIB-050",
+    "local_id": "S2.2.1-P1-1",
+    "related_issues": [
+      "DELIB-036",
+      "DELIB-043"
+    ],
+    "priority": "P1",
+    "classification": "architecture",
+    "source": "S2.2.1 Independent Review P1-1 + Full-Suite Regression Discovery",
+    "location": "app/services/orchestration/s2_benchmark_fixtures.py; app/services/orchestration/skill_effectiveness.py; app/services/orchestration/s2_synthetic_rehearsal.py; docs/engineering/deliberation/s2_experiment_config_v2_1_amendment.json",
+    "evidence": "Physical SQLite C4 seed digest varied across fresh rebuilds (e444f7b72b53... vs 6f2be9fde603...) due solely to init_db()'s DEFAULT (datetime('now')) on knowledge_freshness_policies.updated_at; SYNTH-CAL-10 also used parameter name amount_cents colliding with Increment-19 static scan.",
+    "root_cause": "Wall-clock system policy timestamps inside physical SQLite image and single-digest representation.",
+    "dependencies": [
+      "s2_benchmark_fixtures.py",
+      "skill_effectiveness.py",
+      "s2_synthetic_rehearsal.py"
+    ],
+    "proposed_correction": "Establish dual physical (844f9a33...) and canonical semantic (95ec1c56...) C4 seed SHA-256 identities, normalize knowledge_freshness_policies.updated_at + VACUUM, verify 4-procedure (2+2) and empty-table invariants + pre/post-trial immutability, publish s2_experiment_config_v2_1_amendment.json preserving v2 untouched, and rename SYNTH-CAL-10 parameter to duty_base_cents.",
+    "regression_risk": "Preserves v2 config and historical rehearsal summary untouched.",
+    "acceptance_criteria": "Fresh rebuilds produce identical semantic SHA-256 and equivalent learning behavior; mutated procedures are rejected; all 1,708 executable repository tests pass.",
+    "verification": "tests/test_s221_live_inference_integrity.py + tests/test_increment19_fresh_variants_transfer_e2e.py",
+    "status": "resolved",
+    "commit": "6f0dd56"
   }
 ]

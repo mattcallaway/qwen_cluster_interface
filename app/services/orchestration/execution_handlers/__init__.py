@@ -41,6 +41,7 @@ class ExecutionStepContext:
     tool_selection_stats: Dict[str, Any]
     worker_inference_fn: Callable[..., Dict[str, Any]]
     procedural_guidance: Optional[Dict[str, Any]] = None
+    s2_trial_options: Optional[Any] = None
 
     def invoke_tool(self, tool_id: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         self.tool_selection_stats["tool_invocations"] = int(self.tool_selection_stats.get("tool_invocations") or 0) + 1

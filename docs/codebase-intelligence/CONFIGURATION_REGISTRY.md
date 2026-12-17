@@ -1,6 +1,6 @@
 # CONFIGURATION, FEATURE FLAG & ENVIRONMENT REGISTRY
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 > [!CAUTION]
 > Zero live secrets or `.env` values are read or stored by CIS. Sensitive keys automatically display `<REDACTED_SENSITIVE_DEFAULT>`.
@@ -35,6 +35,21 @@
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--tasks-max` | `scripts/qwen-sandbox-runner.py:120` | `32` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--timeout` | `scripts/qwen-sandbox-runner.py:121` | `300` | `optional` | 1 | 0 | — |
 | `cli_arg` | `scripts/qwen-sandbox-runner.py:--workspace` | `scripts/qwen-sandbox-runner.py:117` | `—` | `required` | 1 | 0 | — |
+| `cli_arg` | `tools/export_s221_rehearsal_evidence.py:--allow-dirty-worktree` | `tools/export_s221_rehearsal_evidence.py:382` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/export_s221_rehearsal_evidence.py:--export-dir` | `tools/export_s221_rehearsal_evidence.py:380` | `DEFAULT_EXPORT_DIR` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/export_s221_rehearsal_evidence.py:--verify-from-published-jsonl` | `tools/export_s221_rehearsal_evidence.py:381` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--allow-dirty-preflight` | `tools/run_s2_benchmark_resumable.py:778` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--authorize-scored-480-execution` | `tools/run_s2_benchmark_resumable.py:817` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--dry-run-validate` | `tools/run_s2_benchmark_resumable.py:773` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--experiment-id` | `tools/run_s2_benchmark_resumable.py:799` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--max-trials-this-invocation` | `tools/run_s2_benchmark_resumable.py:805` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--output-dir` | `tools/run_s2_benchmark_resumable.py:783` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--resume` | `tools/run_s2_benchmark_resumable.py:789` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--simulate-pre-inference-outage-at-row` | `tools/run_s2_benchmark_resumable.py:811` | `None` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_benchmark_resumable.py:--synthetic-rehearsal` | `tools/run_s2_benchmark_resumable.py:794` | `—` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--model` | `tools/run_s2_smoke_test.py:381` | `qwen2.5:3b` | `optional` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--output-dir` | `tools/run_s2_smoke_test.py:380` | `—` | `required` | 1 | 0 | — |
+| `cli_arg` | `tools/run_s2_smoke_test.py:--seed` | `tools/run_s2_smoke_test.py:382` | `202601` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--once` | `vps_agent/__main__.py:65` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--validate` | `vps_agent/__main__.py:70` | `—` | `optional` | 1 | 0 | — |
 | `cli_arg` | `vps_agent/__main__.py:--version` | `vps_agent/__main__.py:75` | `—` | `optional` | 1 | 0 | — |
@@ -48,7 +63,7 @@
 | `env_var` | `PYTEST_CURRENT_TEST` | `vps_agent/executor.py:687` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_ADMIN_PASSWORD` | `app/config.py:29` | `<REDACTED_SENSITIVE_DEFAULT>` | `required_in_production` | 3 | 0 | Bootstraps/rotates default `admin` PBKDF2 password hash on startup and authorizes `Bearer <admin_password>` API calls. |
 | `env_var` | `QC_ALLOWED_TEST_WORKSPACE` | `scripts/qwen-sandbox-runner.py:66` | `—` | `optional` | 1 | 0 | — |
-| `env_var` | `QC_ALLOWED_WORKSPACE_ROOTS` | `app/config.py:36` | `` | `optional` | 3 | 6 | Restricts host filesystem directories eligible for Software Studio & workspace coding leases. |
+| `env_var` | `QC_ALLOWED_WORKSPACE_ROOTS` | `app/config.py:36` | `` | `optional` | 4 | 6 | Restricts host filesystem directories eligible for Software Studio & workspace coding leases. |
 | `env_var` | `QC_ALLOW_ALT_ISOLATION` | `vps_agent/executor.py:671` | `—` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_ALLOW_PUBLIC_BIND` | `worker/vps_worker.py:58` | `0` | `optional` | 1 | 0 | Safety override required before `vps_worker` binds `0.0.0.0` / `::`. |
 | `env_var` | `QC_ALLOW_SUBPROCESS_FALLBACK` | `vps_agent/executor.py:687` | `—` | `optional` | 2 | 0 | — |
@@ -60,7 +75,7 @@
 | `env_var` | `QC_CONFIG_FILE` | `app/config.py:9` | `C:\Users\Matt C\.qwen-collective\qwen-collective.env` | `optional` | 5 | 0 | — |
 | `env_var` | `QC_CONTROLLER_URL` | `vps_agent/config.py:30` | `https://desktop-44h6qvp.tailb5d90b.ts.net` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_CUDA_DLL_DIR` | `qc_gpu_worker/vram_planner.py:140` | `` | `optional` | 1 | 1 | — |
-| `env_var` | `QC_DATA_DIR` | `app/config.py:25` | `./data` | `optional` | 13 | 0 | Redirects all SQLite (`qwen_collective.db`), CAS artifacts, Markdown knowledge vault, evidence, and workspaces to a custom directory. |
+| `env_var` | `QC_DATA_DIR` | `app/config.py:25` | `./data` | `optional` | 20 | 0 | Redirects all SQLite (`qwen_collective.db`), CAS artifacts, Markdown knowledge vault, evidence, and workspaces to a custom directory. |
 | `env_var` | `QC_DEV_RELOAD` | `app/main.py:223` | `0` | `optional` | 1 | 0 | Development-only toggle enabling `uvicorn` auto-reload when `QC_ENV=development`. |
 | `env_var` | `QC_ENROLLMENT_TOKEN` | `vps_agent/config.py:35` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_ENV` | `app/config.py:32` | `production` | `optional` | 6 | 0 | Deployment mode (`development` vs `production`): enables fail-closed startup secret/password length enforcement and forbids `uvicorn --reload`. |
@@ -94,6 +109,7 @@
 | `env_var` | `QC_PIPELINE_STAGE_SECRET` | `app/services/pipeline_parallel/pytorch_split_engine.py:159` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_POLL_INTERVAL` | `vps_agent/config.py:38` | `5` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_PORT` | `app/config.py:22` | `8000` | `optional` | 1 | 0 | — |
+| `env_var` | `QC_QWEN25_TOKENIZER_JSON` | `app/services/orchestration/context_manager.py:252` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_REVOKED_SKILLS` | `app/services/orchestration/skill_registry.py:67` | `` | `optional` | 1 | 0 | — |
 | `env_var` | `QC_SANDBOX_RUNNER` | `vps_agent/executor.py:662` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_SANDBOX_SSH_KEY_PATH` | `app/services/orchestration/software_studio.py:855` | `` | `optional` | 1 | 3 | — |
@@ -104,7 +120,7 @@
 | `env_var` | `QC_STUDIO_ALLOWED_SANDBOX_HOSTS` | `app/services/orchestration/software_studio.py:817` | `` | `optional` | 1 | 3 | — |
 | `env_var` | `QC_TASK_TIMEOUT` | `vps_agent/config.py:43` | `600` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_TEST_CONNECT_DELAY_MS` | `vps_agent/executor.py:203` | `0` | `optional` | 1 | 2 | — |
-| `env_var` | `QC_VERIFIER_HOLDOUT_ROOTS` | `app/services/orchestration/protected_repo_verifier.py:129` | `` | `optional` | 1 | 1 | — |
+| `env_var` | `QC_VERIFIER_HOLDOUT_ROOTS` | `app/services/orchestration/protected_repo_verifier.py:129` | `` | `optional` | 2 | 1 | — |
 | `env_var` | `QC_VERIFIER_OUTPUT_DIR` | `docs/verified-work/rehearsal/run_native_canary_json_io.py:41` | `—` | `optional` | 2 | 0 | — |
 | `env_var` | `QC_VERIFIER_REHEARSAL_BATCH` | `docs/verified-work/rehearsal/run_laptop_verifier_tests.py:7` | `—` | `optional` | 3 | 0 | — |
 | `env_var` | `QC_VERIFIER_TRANSPORT_SCRIPT` | `docs/verified-work/rehearsal/run_laptop_verifier_tests.py:9` | `—` | `optional` | 2 | 0 | — |
@@ -124,14 +140,14 @@
 | `settings_field` | `settings.app_name` | `app/config.py:19` | `Qwen Collective` | `optional` | 4 | 2 | — |
 | `settings_field` | `settings.app_version` | `app/config.py:20` | `Field(default_factory=lambda: os.getenv('QC_APP_VERSION', __version__))` | `optional` | 3 | 2 | — |
 | `settings_field` | `settings.artifacts_dir` | `app/config.py:54` | `derived_from_data_dir:artifacts_dir` | `optional` | 4 | 1 | — |
-| `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 29 | 25 | — |
-| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 11 | 125 | — |
+| `settings_field` | `settings.data_dir` | `app/config.py:25` | `Path(os.getenv('QC_DATA_DIR', './data')).resolve()` | `optional` | 38 | 25 | — |
+| `settings_field` | `settings.db_path` | `app/config.py:40` | `derived_from_data_dir:db_path` | `optional` | 17 | 125 | — |
 | `settings_field` | `settings.environment` | `app/config.py:32` | `os.getenv('QC_ENV', 'development').lower()` | `optional` | 4 | 5 | — |
 | `settings_field` | `settings.evidence_dir` | `app/config.py:48` | `derived_from_data_dir:evidence_dir` | `optional` | 11 | 3 | — |
 | `settings_field` | `settings.host` | `app/config.py:21` | `os.getenv('QC_HOST', '127.0.0.1')` | `optional` | 4 | 2 | — |
 | `settings_field` | `settings.knowledge_dir` | `app/config.py:44` | `derived_from_data_dir:knowledge_dir` | `optional` | 19 | 13 | — |
 | `settings_field` | `settings.orchestrator_enabled` | `app/config.py:35` | `os.getenv('QC_ORCHESTRATOR_ENABLED', '0').lower() in ('1', 'true', 'yes')` | `optional` | 2 | 0 | — |
 | `settings_field` | `settings.port` | `app/config.py:22` | `int(os.getenv('QC_PORT', '8000'))` | `optional` | 4 | 2 | — |
-| `settings_field` | `settings.secret_key` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 12 | 101 | Enforced in validate_production_settings() |
+| `settings_field` | `settings.secret_key` | `app/config.py:28` | `<REDACTED_SENSITIVE_DEFAULT>` | `optional` | 15 | 101 | Enforced in validate_production_settings() |
 | `settings_field` | `settings.session_expire_hours` | `app/config.py:30` | `int(os.getenv('QC_SESSION_EXPIRE_HOURS', '72'))` | `optional` | 1 | 94 | — |
 | `settings_field` | `settings.workspaces_dir` | `app/config.py:62` | `derived_from_data_dir:workspaces_dir` | `optional` | 2 | 6 | — |

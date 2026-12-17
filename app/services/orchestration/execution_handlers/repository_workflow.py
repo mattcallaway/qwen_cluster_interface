@@ -26,8 +26,39 @@ from app.services.orchestration.repair_policy import (
     build_repository_repair_prompt,
     build_sanitized_repair_feedback,
     compact_test_failure_excerpt,
+    extract_multi_file_patches_from_model_response,
     extract_python_code_from_model_response,
 )
+
+
+def _discover_target_python_modules(
+    files_map: Dict[str, Dict[str, Any]],
+    active_constraints: Dict[str, Any],
+) -> List[str]:
+    """Resolve explicit `target_files` / `target_file` or discover non-test production Python modules."""
+    explicit_list = [
+        str(f).replace("\\", "/").lstrip("/")
+        for f in (active_constraints.get("target_files") or [])
+        if str(f).strip() in files_map
+    ]
+    if explicit_list:
+        return explicit_list
+    single_tf = str(active_constraints.get("target_file") or "").replace("\\", "/").lstrip("/")
+    if single_tf and single_tf in files_map:
+        return [single_tf]
+
+    discovered: List[str] = []
+    for cand_f in sorted(files_map.keys()):
+        base_f = cand_f.rsplit("/", 1)[-1]
+        if (
+            cand_f.endswith(".py")
+            and not cand_f.startswith("tests/")
+            and not base_f.startswith("test_")
+            and not cand_f.endswith("__init__.py")
+            and not any(aux in cand_f for aux in ("reporting", "formatting", "escalation_policy", "audit_log"))
+        ):
+            discovered.append(cand_f)
+    return discovered
 
 
 def handle_repository_step(ctx: ExecutionStepContext) -> str:
@@ -83,11 +114,29 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
             })
             return "halt"
 
-        test_obs = ctx.invoke_tool(
-            "run_repository_test_suite",
-            {"workspace_path": eff_ws, "test_rel_path": pub_test_rel},
-        )
+        s2_t1_opts = ctx.s2_trial_options
+        t1_test_args: Dict[str, Any] = {"workspace_path": eff_ws, "test_rel_path": pub_test_rel}
+        if s2_t1_opts is not None and getattr(s2_t1_opts, "budget_controller", None) is not None:
+            t1_test_args["timeout_seconds"] = s2_t1_opts.budget_controller.require_remaining_budget(
+                "t1_reproduce_public_tests",
+                cap_seconds=15.0,
+            )
+        test_obs = ctx.invoke_tool("run_repository_test_suite", t1_test_args)
         test_res = test_obs["result"]
+        if s2_t1_opts is not None and getattr(s2_t1_opts, "budget_controller", None) is not None:
+            from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+            if test_res.get("status") == "timed_out" or s2_t1_opts.budget_controller.remaining_seconds() <= 0.0:
+                s2_t1_opts.budget_controller.mark_exhausted(
+                    stage_name="t1_reproduce_public_tests",
+                    reason="t1_reproduce_public_tests_timeout" if test_res.get("status") == "timed_out" else "trial_wall_clock_deadline_exhausted",
+                )
+                raise S2TrialDeadlineExceededError(
+                    stage="t1_reproduce_public_tests",
+                    elapsed_seconds=s2_t1_opts.budget_controller.elapsed_seconds(),
+                    budget_seconds=s2_t1_opts.budget_controller.trial_budget_seconds,
+                    reason=s2_t1_opts.budget_controller.exhausted_reason,
+                )
 
         if test_res.get("status") in ("held_containment_backend_required", "held_protected_backend_required", "backend_error", "not_evaluated"):
             blocker_msg = f"Repository test suite execution blocked ({test_res.get('status')}): {test_res.get('reason') or test_res.get('error')}"
@@ -194,19 +243,9 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         insp_now = tool_catalogue.inspect_repository_workspace(eff_ws)
         ctx.tool_selection_stats["tool_invocations"] = int(ctx.tool_selection_stats.get("tool_invocations") or 0) + 1
         files_map = insp_now.get("files") or {}
-        target_file = ctx.active_constraints.get("target_file")
-        if not target_file:
-            for cand_f in sorted(files_map.keys()):
-                base_f = cand_f.rsplit("/", 1)[-1]
-                if (
-                    cand_f.endswith(".py")
-                    and not cand_f.startswith("tests/")
-                    and not base_f.startswith("test_")
-                    and not cand_f.endswith("__init__.py")
-                    and not any(aux in cand_f for aux in ("reporting", "formatting", "escalation_policy", "audit_log"))
-                ):
-                    target_file = cand_f
-                    break
+        target_files = _discover_target_python_modules(files_map, ctx.active_constraints)
+        target_file = target_files[0] if target_files else None
+        is_multi_file = len(target_files) > 1
         pub_test_rel = ctx.active_constraints.get("public_test_rel_path")
         if not pub_test_rel:
             for cand_t in sorted(files_map.keys()):
@@ -242,11 +281,38 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
             })
             return "halt"
 
-        target_source = (files_map.get(target_file) or {}).get("sanitized_content") or ""
+        target_sources_by_file: Dict[str, str] = {
+            tf: str((files_map.get(tf) or {}).get("sanitized_content") or "")
+            for tf in target_files
+        }
+        target_source = target_sources_by_file[target_file]
         pub_test_source = (files_map.get(pub_test_rel) or {}).get("sanitized_content") or ""
 
-        pub_run_before = tool_catalogue.run_repository_test_suite(eff_ws, test_rel_path=pub_test_rel)
+        s2_opts = ctx.s2_trial_options
+        s2_budget = getattr(s2_opts, "budget_controller", None) if s2_opts is not None else None
+        if s2_budget is not None:
+            t2_pre_timeout = s2_budget.require_remaining_budget("t2_precheck_public_tests", cap_seconds=15.0)
+            pub_run_before = tool_catalogue.run_repository_test_suite(
+                eff_ws,
+                test_rel_path=pub_test_rel,
+                timeout_seconds=t2_pre_timeout,
+            )
+        else:
+            pub_run_before = tool_catalogue.run_repository_test_suite(eff_ws, test_rel_path=pub_test_rel)
         ctx.tool_selection_stats["tool_invocations"] = int(ctx.tool_selection_stats.get("tool_invocations") or 0) + 1
+        if s2_budget is not None and (pub_run_before.get("status") == "timed_out" or s2_budget.remaining_seconds() <= 0.0):
+            from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+            s2_budget.mark_exhausted(
+                stage_name="t2_precheck_public_tests",
+                reason="t2_precheck_public_tests_timeout" if pub_run_before.get("status") == "timed_out" else "trial_wall_clock_deadline_exhausted",
+            )
+            raise S2TrialDeadlineExceededError(
+                stage="t2_precheck_public_tests",
+                elapsed_seconds=s2_budget.elapsed_seconds(),
+                budget_seconds=s2_budget.trial_budget_seconds,
+                reason=s2_budget.exhausted_reason,
+            )
         if pub_run_before.get("status") in ("held_containment_backend_required", "held_protected_backend_required", "backend_error", "not_evaluated"):
             blocker_msg = f"Containment backend required before running repository tests ({pub_run_before.get('status')})"
             with db_transaction() as c:
@@ -284,16 +350,45 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
             else query_verified_procedures("repository_bugfix")
         )
 
+        s2_opts = ctx.s2_trial_options
+        if s2_opts is not None and bool(getattr(s2_opts, "enable_cold_start_diagnostic_stage", False)):
+            from app.services.orchestration.diagnostic_stage import execute_cold_start_diagnostic_stage
+
+            execute_cold_start_diagnostic_stage(
+                project_id=ctx.project_id,
+                run_id=ctx.run_id,
+                t2_task_key=ctx.tkey,
+                ledger=ctx.ledger,
+                domain=ctx.domain,
+                domain_inputs=ctx.domain_inputs,
+                files_map=files_map,
+                target_files=target_files,
+                public_test_rel_path=pub_test_rel,
+                public_test_source=pub_test_source,
+                public_failure_excerpt=pub_failure_excerpt,
+                use_live_worker=ctx.use_live_worker,
+                preferred_model=ctx.preferred_model,
+                worker_poll_step=ctx.worker_poll_step,
+                worker_inference_fn=ctx.worker_inference_fn,
+                native_leases=ctx.native_leases,
+                repair_events=ctx.repair_events,
+                trial_options=s2_opts,
+            )
+
         patch_res: Optional[Dict[str, Any]] = None
         lease_used: Optional[str] = None
         accepted_patch_model: Optional[str] = None
         producing_actor = "authenticated_worker_model"
         prompts_sent: List[Dict[str, Any]] = []
 
+        total_source_chars = sum(len(s) for s in target_sources_by_file.values())
         max_patch_attempts = 2
         for attempt in range(1, max_patch_attempts + 1):
+            if s2_budget is not None:
+                s2_budget.require_remaining_budget(f"t2_patch_attempt_{attempt}_entry")
             failure_origin_label = "natural_model_failure"
             inf_patch: Dict[str, Any] = {}
+            candidate_patched_files: Optional[Dict[str, str]] = None
             if ctx.use_live_worker:
                 if attempt == 1 and (ctx.injected_first_attempt_candidate is not None or ctx.simulate_first_attempt_defect):
                     failure_origin_label = "injected_test_fixture"
@@ -302,6 +397,12 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         if ctx.injected_first_attempt_candidate is not None
                         else target_source
                     )
+                    if is_multi_file and ctx.injected_first_attempt_candidate is not None:
+                        candidate_patched_files = extract_multi_file_patches_from_model_response(
+                            ctx.injected_first_attempt_candidate,
+                            allowed_target_files=target_files,
+                            original_sources=target_sources_by_file,
+                        )
                     wm.record_epistemic_item(
                         ctx.project_id,
                         epistemic_category="model_proposal",
@@ -317,55 +418,13 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         },
                     )
                 else:
-                    if attempt == 1:
-                        compact_fail = compact_test_failure_excerpt(pub_failure_excerpt)
-                        inst_patch = (
-                            f"Fix the Python bug(s) in `{target_file}` ({'; '.join(obj_texts)}).\n"
-                            "Output ONLY the complete, corrected Python module inside one ```python ... ``` block. "
-                            "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
-                        )
-                        avoid_repo = list(pg_repo.get("avoidance_checks") or [])
-                        if pg_repo.get("enabled") and avoid_repo:
-                            inst_patch += f"\nPRIOR VERIFICATION GUARD: Avoid repeating prior failed checks: {', '.join(avoid_repo)}."
-                            pg_repo.setdefault("applied_events", []).append({
-                                "hook": "attempt1_failure_avoidance_guard",
-                                "task_key": ctx.tkey,
-                                "source_ids": list(pg_repo.get("avoidance_source_ids") or []),
-                                "avoidance_checks": avoid_repo,
-                            })
-                        prompt_patch = context_manager.build_inference_prompt(
-                            instruction=inst_patch,
-                            inputs={
-                                "target_file_source": target_source,
-                                "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE:\n{compact_fail}",
-                            },
-                            budget_chars=context_manager.MAX_EXPANDED_CONTEXT_CHARS,
-                            user_constraints=constraint_texts,
-                        )
-                    else:
-                        last_repair = ctx.repair_events[-1]
-                        prompt_patch = build_repository_repair_prompt(
-                            target_file=target_file,
-                            attempt=attempt,
-                            obj_texts=obj_texts,
-                            constraint_texts=constraint_texts,
-                            target_source=target_source,
-                            pub_test_source=pub_test_source,
-                            pub_failure_excerpt=pub_failure_excerpt,
-                            last_repair=last_repair,
-                            prior_verified_procedures=prior_procs,
-                        )
-
-                    prompts_sent.append({
-                        "attempt": attempt,
-                        "prompt_sha256": hashlib.sha256(prompt_patch.encode("utf-8")).hexdigest(),
-                        "prompt_chars": len(prompt_patch),
-                        "public_diagnostics_excerpt": pub_failure_excerpt[:400],
-                    })
                     attempt_model = ctx.preferred_model
-                    adaptive_base_tokens = min(900, max(360, int(len(target_source) // 3) + 180))
+                    adaptive_base_tokens = min(
+                        1200 if is_multi_file else 900,
+                        max(360, int(total_source_chars // 3) + (240 if is_multi_file else 180)),
+                    )
                     if attempt == 1 and pg_repo.get("enabled") and pg_repo.get("has_truncation_failures"):
-                        boosted_toks = min(1200, adaptive_base_tokens + 180)
+                        boosted_toks = min(1400 if is_multi_file else 1200, adaptive_base_tokens + 180)
                         if boosted_toks > adaptive_base_tokens:
                             pg_repo.setdefault("applied_events", []).append({
                                 "hook": "token_budget_pre_escalation",
@@ -380,9 +439,176 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         if ctx.repair_events and ctx.repair_events[-1].get("failure_category") == "truncation":
                             attempt_tokens = min(1800, adaptive_base_tokens * 2)
                         else:
-                            attempt_tokens = min(1152, adaptive_base_tokens + 180)
-                        if attempt_model and "1.5b" in attempt_model:
+                            attempt_tokens = min(1400 if is_multi_file else 1152, adaptive_base_tokens + 180)
+                        if attempt_model and "1.5b" in attempt_model and s2_opts is None:
                             attempt_model = "qwen2.5:3b"
+
+                    compact_fail = compact_test_failure_excerpt(pub_failure_excerpt)
+                    if is_multi_file:
+                        patch_inputs: Dict[str, Any] = {
+                            f"target_module:{tf}": target_sources_by_file[tf] for tf in target_files
+                        }
+                        patch_inputs["public_tests_and_failure"] = f"{pub_test_source}\n\nFAILURE:\n{compact_fail}"
+                        targets_label = ", ".join(f"`{tf}`" for tf in target_files)
+                        format_directive = (
+                            "Output ONLY a single ```python ... ``` block containing each modified module preceded by an exact header line "
+                            "`# === FILE: <relative/path.py> ===` (for example `# === FILE: "
+                            + target_files[0]
+                            + " ===`), including the complete corrected module source under each header."
+                        )
+                    else:
+                        patch_inputs = {
+                            "target_file_source": target_source,
+                            "public_tests_and_failure": f"{pub_test_source}\n\nFAILURE:\n{compact_fail}",
+                        }
+                        targets_label = f"`{target_file}`"
+                        format_directive = "Output ONLY the complete, corrected Python module inside one ```python ... ``` block."
+
+                    if attempt == 1:
+                        inst_patch = (
+                            f"Fix the Python bug(s) in {targets_label} ({'; '.join(obj_texts)}).\n"
+                            f"{format_directive} "
+                            "Preserve all public function signatures and return dict keys, and fix all defects in the specification, tests, and constraints."
+                        )
+                        avoid_repo = list(pg_repo.get("avoidance_checks") or [])
+                        if pg_repo.get("enabled") and avoid_repo:
+                            inst_patch += f"\nPRIOR VERIFICATION GUARD: Avoid repeating prior failed checks: {', '.join(avoid_repo)}."
+                            pg_repo.setdefault("applied_events", []).append({
+                                "hook": "attempt1_failure_avoidance_guard",
+                                "task_key": ctx.tkey,
+                                "source_ids": list(pg_repo.get("avoidance_source_ids") or []),
+                                "avoidance_checks": avoid_repo,
+                            })
+                    else:
+                        last_repair = ctx.repair_events[-1]
+                        proc_hint = ""
+                        if prior_procs:
+                            summaries = [
+                                str(p.get("procedure_summary") or "").strip()[:120]
+                                for p in prior_procs[:1]
+                                if p.get("procedure_summary")
+                            ]
+                            if summaries:
+                                proc_hint = f"Prior verified context: {'; '.join(summaries)}\n"
+                        inst_patch = (
+                            f"REPAIR ATTEMPT {attempt} for {targets_label} ({'; '.join(obj_texts)}).\n"
+                            f"Repair focus: {last_repair.get('repair_instruction', '')}\n"
+                            f"Failed checks: {', '.join(last_repair.get('failed_check_names', []))}; "
+                            f"Diagnostics: {'; '.join(last_repair.get('sanitized_diagnostics', []))}\n"
+                            f"{proc_hint}"
+                            f"{format_directive} "
+                            "Preserve all public function signatures and return dict keys, and fix every failing assertion and active user constraint."
+                        )
+
+                    if s2_opts is not None:
+                        from app.services.orchestration import skill_registry as sr
+                        from app.services.orchestration.diagnostic_stage import _load_project_epistemic_items
+
+                        optional_patch_card: Optional[Dict[str, Any]] = None
+                        patch_skill_eval: Optional[Dict[str, Any]] = None
+                        if bool(getattr(s2_opts, "enable_active_specialist_guidance", False)):
+                            all_tcs_now = wm.list_task_contracts(ctx.project_id)
+                            epi_now = _load_project_epistemic_items(ctx.project_id)
+                            patch_skill_eval = sr.evaluate_s2_trial_skill_candidate(
+                                contract=ctx.next_tc,
+                                ledger=ctx.ledger,
+                                domain=ctx.domain,
+                                domain_inputs=ctx.domain_inputs,
+                                all_contracts=all_tcs_now,
+                                epistemic_items=epi_now,
+                                repair_events=ctx.repair_events,
+                                preferred_model=attempt_model,
+                                registry=s2_opts.skill_registry,
+                                active_project_id=ctx.project_id,
+                            )
+                            if patch_skill_eval["eligible"] and isinstance(patch_skill_eval["card"], dict):
+                                optional_patch_card = patch_skill_eval["card"]
+
+                        budget_patch = context_manager.assemble_budgeted_inference_prompt(
+                            instruction=inst_patch,
+                            inputs=patch_inputs,
+                            user_constraints=constraint_texts,
+                            repair_feedback_text=None,
+                            optional_skill=optional_patch_card,
+                            reserved_generation_tokens=attempt_tokens,
+                            model_context_window_tokens=s2_opts.model_context_window_tokens,
+                            safety_margin_tokens=s2_opts.safety_margin_tokens,
+                            max_prompt_chars=s2_opts.max_prompt_chars,
+                            tokenizer=s2_opts.tokenizer,
+                        )
+                        s2_opts.budget_accounting_records.append({
+                            "stage": f"patch_attempt_{attempt}",
+                            "task_key": ctx.tkey,
+                            **{k: v for k, v in budget_patch.items() if k != "prompt"},
+                        })
+                        if bool(getattr(s2_opts, "enable_active_specialist_guidance", False)):
+                            ev_c = (
+                                optional_patch_card
+                                or ((patch_skill_eval or {}).get("evaluation", {}).get("selected_skill") or {})
+                                or ((patch_skill_eval or {}).get("candidate_card_meta") or {})
+                            )
+                            if not ev_c.get("sha256"):
+                                reg_fallback = s2_opts.skill_registry or sr.SkillRegistry.load_default()
+                                ent_fb = next(
+                                    (e for e in reg_fallback.entries if e.get("id") == "repair-with-test" and e.get("version") == "0.2.0"),
+                                    None,
+                                )
+                                if ent_fb is not None:
+                                    ev_c = {"id": "repair-with-test", "version": "0.2.0", "sha256": str(ent_fb.get("sha256") or "")}
+                            s2_opts.skill_application_events.append({
+                                "stage": f"patch_attempt_{attempt}",
+                                "task_key": ctx.tkey,
+                                "skill_id": str(ev_c.get("id") or "repair-with-test"),
+                                "skill_version": str(ev_c.get("version") or "0.2.0"),
+                                "skill_sha256": str(ev_c.get("sha256") or ""),
+                                "eligible": bool(optional_patch_card is not None),
+                                "injected": bool(budget_patch.get("skill_injected")),
+                                "omitted": bool(not budget_patch.get("skill_injected")),
+                                "omission_reason": (
+                                    str(budget_patch.get("omission_reason") or "")
+                                    if optional_patch_card is not None
+                                    else str((patch_skill_eval or {}).get("omission_reason") or "not_eligible")
+                                ),
+                                "skill_incremental_tokens": int(budget_patch.get("skill_incremental_tokens") or 0),
+                                "final_rendered_tokens": budget_patch.get("final_rendered_tokens"),
+                                "prompt_sha256": budget_patch.get("prompt_sha256"),
+                                "baseline_prompt_sha256": budget_patch.get("baseline_prompt_sha256"),
+                            })
+                        if not budget_patch.get("mandatory_fits") or not budget_patch.get("prompt"):
+                            break
+                        prompt_patch = str(budget_patch["prompt"])
+                    elif attempt == 1 or is_multi_file:
+                        prompt_patch = context_manager.build_inference_prompt(
+                            instruction=inst_patch,
+                            inputs=patch_inputs,
+                            budget_chars=context_manager.MAX_EXPANDED_CONTEXT_CHARS,
+                            user_constraints=constraint_texts,
+                        )
+                    else:
+                        prompt_patch = build_repository_repair_prompt(
+                            target_file=target_file,
+                            attempt=attempt,
+                            obj_texts=obj_texts,
+                            constraint_texts=constraint_texts,
+                            target_source=target_source,
+                            pub_test_source=pub_test_source,
+                            pub_failure_excerpt=pub_failure_excerpt,
+                            last_repair=ctx.repair_events[-1],
+                            prior_verified_procedures=prior_procs,
+                        )
+
+                    prompts_sent.append({
+                        "attempt": attempt,
+                        "prompt_sha256": hashlib.sha256(prompt_patch.encode("utf-8")).hexdigest(),
+                        "prompt_chars": len(prompt_patch),
+                        "public_diagnostics_excerpt": pub_failure_excerpt[:400],
+                    })
+                    if s2_budget is not None:
+                        patch_timeout_s: float = s2_budget.require_remaining_budget(
+                            f"t2_patch_inference_attempt_{attempt}"
+                        )
+                    else:
+                        patch_timeout_s = 230.0
                     inf_patch = ctx.worker_inference_fn(
                         project_id=ctx.project_id,
                         run_id=ctx.run_id,
@@ -392,7 +618,7 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                         role="code_generation",
                         preferred_model=attempt_model,
                         max_tokens=attempt_tokens,
-                        timeout_seconds=230,
+                        timeout_seconds=patch_timeout_s if s2_budget is not None else 230,
                         worker_poll_step=ctx.worker_poll_step,
                     )
                     if inf_patch.get("lease_id"):
@@ -409,13 +635,45 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                             task_key=ctx.tkey,
                             qualifiers={"worker_result": inf_patch},
                         )
+                        if s2_budget is not None and (
+                            inf_patch.get("status") == "timed_out" or s2_budget.remaining_seconds() <= 0.0
+                        ):
+                            from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+                            s2_budget.mark_exhausted(
+                                stage_name=f"t2_patch_inference_attempt_{attempt}",
+                                reason=(
+                                    f"patch_inference_attempt_{attempt}_timeout"
+                                    if inf_patch.get("status") == "timed_out"
+                                    else "trial_wall_clock_deadline_exhausted"
+                                ),
+                            )
+                            raise S2TrialDeadlineExceededError(
+                                stage=f"t2_patch_inference_attempt_{attempt}",
+                                elapsed_seconds=s2_budget.elapsed_seconds(),
+                                budget_seconds=s2_budget.trial_budget_seconds,
+                                reason=s2_budget.exhausted_reason,
+                            )
                         break
 
-                    candidate_code = extract_python_code_from_model_response(inf_patch.get("response") or "")
+                    raw_patch_resp = inf_patch.get("response") or ""
+                    if is_multi_file:
+                        candidate_patched_files = extract_multi_file_patches_from_model_response(
+                            raw_patch_resp,
+                            allowed_target_files=target_files,
+                            original_sources=target_sources_by_file,
+                        )
+                        candidate_code = candidate_patched_files[target_file]
+                        cand_sha_str = hashlib.sha256(
+                            json.dumps(candidate_patched_files, sort_keys=True).encode("utf-8")
+                        ).hexdigest()
+                    else:
+                        candidate_code = extract_python_code_from_model_response(raw_patch_resp)
+                        cand_sha_str = hashlib.sha256(candidate_code.encode("utf-8")).hexdigest()
                     wm.record_epistemic_item(
                         ctx.project_id,
                         epistemic_category="model_proposal",
-                        statement=f"Worker model proposed candidate patch for '{target_file}' (Attempt {attempt}, lease={lease_used}).",
+                        statement=f"Worker model proposed candidate patch for '{', '.join(target_files)}' (Attempt {attempt}, lease={lease_used}).",
                         verification_status="proposed",
                         run_id=ctx.run_id,
                         task_key=ctx.tkey,
@@ -423,30 +681,64 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                             "producing_actor": "authenticated_worker_model",
                             "lease_id": lease_used,
                             "attempt": attempt,
-                            "code_sha256": hashlib.sha256(candidate_code.encode("utf-8")).hexdigest(),
+                            "code_sha256": cand_sha_str,
                         },
                     )
             else:
                 producing_actor = "deterministic_fallback_disabled_without_live_worker"
                 break
 
-            tool_patch_obs = ctx.invoke_tool(
-                "apply_and_verify_repository_patch",
-                {
-                    "workspace_path": eff_ws,
-                    "target_file": target_file,
-                    "patched_content": candidate_code,
-                    "public_test_rel_path": pub_test_rel,
-                    "holdout_test_dir": eff_holdout,
-                    "revert_on_failure": True,
-                    "project_id": ctx.project_id,
-                    "run_id": ctx.run_id or "run_repo_verif",
-                    "native_execution_id": str(inf_patch.get("execution_id") or inf_patch.get("task_id") or "exec_bound"),
-                    "native_lease_id": str(lease_used or "lease_bound"),
-                    "native_idempotency_key": str(inf_patch.get("idempotency_key") or lease_used or "idem_bound"),
-                },
-            )
+            use_ruff_gate = bool(s2_opts is not None and getattr(s2_opts, "enable_ruff_check", False))
+            patch_tool_args: Dict[str, Any] = {
+                "workspace_path": eff_ws,
+                "target_file": target_file,
+                "patched_content": candidate_code,
+                "patched_files": candidate_patched_files,
+                "enable_ruff_check": use_ruff_gate,
+                "public_test_rel_path": pub_test_rel,
+                "holdout_test_dir": eff_holdout,
+                "revert_on_failure": True,
+                "project_id": ctx.project_id,
+                "run_id": ctx.run_id or "run_repo_verif",
+                "native_execution_id": str(inf_patch.get("execution_id") or inf_patch.get("task_id") or "exec_bound"),
+                "native_lease_id": str(lease_used or "lease_bound"),
+                "native_idempotency_key": str(inf_patch.get("idempotency_key") or lease_used or "idem_bound"),
+            }
+            if s2_budget is not None:
+                patch_tool_args["timeout_seconds"] = s2_budget.require_remaining_budget(
+                    f"t2_patch_verification_attempt_{attempt}"
+                )
+            tool_patch_obs = ctx.invoke_tool("apply_and_verify_repository_patch", patch_tool_args)
             patch_res = tool_patch_obs["result"]
+            if s2_opts is not None and patch_res.get("ruff_comparisons"):
+                s2_opts.ruff_verification_records.append({
+                    "attempt": attempt,
+                    "ruff_comparisons": patch_res.get("ruff_comparisons"),
+                })
+            if s2_budget is not None:
+                from app.services.orchestration.diagnostic_stage import S2TrialDeadlineExceededError
+
+                pub_timed_out = str((patch_res.get("public_tests") or {}).get("status") or "") == "timed_out"
+                hold_timed_out = str((patch_res.get("holdout_tests") or {}).get("status") or "") == "timed_out"
+                ruff_timed_out = any(
+                    str((cmp_v or {}).get("status") or "") == "tool_timeout"
+                    for cmp_v in (patch_res.get("ruff_comparisons") or {}).values()
+                )
+                if pub_timed_out or hold_timed_out or ruff_timed_out or s2_budget.remaining_seconds() <= 0.0:
+                    s2_budget.mark_exhausted(
+                        stage_name=f"t2_patch_verification_attempt_{attempt}",
+                        reason=(
+                            "patch_verification_tool_timeout"
+                            if (pub_timed_out or hold_timed_out or ruff_timed_out)
+                            else "trial_wall_clock_deadline_exhausted"
+                        ),
+                    )
+                    raise S2TrialDeadlineExceededError(
+                        stage=f"t2_patch_verification_attempt_{attempt}",
+                        elapsed_seconds=s2_budget.elapsed_seconds(),
+                        budget_seconds=s2_budget.trial_budget_seconds,
+                        reason=s2_budget.exhausted_reason,
+                    )
             if patch_res.get("status") in ("held_protected_backend_required", "held_containment_backend_required", "not_evaluated"):
                 break
             if patch_res.get("accepted"):
@@ -549,6 +841,7 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
                 },
                 "output_summary": {
                     "target_file": target_file,
+                    "target_files": target_files,
                     "before_sha256": patch_res.get("before_sha256"),
                     "after_sha256": patch_res.get("after_sha256"),
                     "public_tests_run": patch_res["public_tests"]["tests_run"],
@@ -586,6 +879,8 @@ def handle_repository_step(ctx: ExecutionStepContext) -> str:
         return "continue"
 
     # `verifier:repo_change_summary_v1` — resolve upstream contracts by DAG ancestry + verifier_id (DELIB-015 / C1)
+    if ctx.s2_trial_options is not None and getattr(ctx.s2_trial_options, "budget_controller", None) is not None:
+        ctx.s2_trial_options.budget_controller.require_remaining_budget("t3_publish_change_report")
     t1_tc = find_upstream_contract_by_verifier(
         ctx.project_id, ctx.next_tc, "verifier:repo_inspection_and_reproduction_v1"
     )

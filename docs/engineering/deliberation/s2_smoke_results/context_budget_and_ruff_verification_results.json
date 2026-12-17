@@ -1,0 +1,197 @@
+{
+  "schema": "https://qwen-collective.local/schemas/qc.s2_context_budget_and_ruff_results.v1.json",
+  "tokenizer_id": "Qwen/Qwen2.5-Instruct-BPE",
+  "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+  "ruff_version": "ruff 0.17.7",
+  "bytes_div_3_counterexample": {
+    "utf8_bytes": 240,
+    "bytes_div_3_heuristic": 80.0,
+    "actual_qwen25_bpe_tokens": 137,
+    "proves_bytes_div_3_is_not_upper_bound": true
+  },
+  "smoke16_live_ollama_prompt_token_parity": {
+    "calls_compared": 13,
+    "exact_zero_delta_calls": 13,
+    "max_abs_delta_tokens": 0,
+    "records": [
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C0_prod-s202601",
+        "condition_id": "C0_prod",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 705,
+        "ollama_prompt_eval_count": 705,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C0-s202601",
+        "condition_id": "C0",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 705,
+        "ollama_prompt_eval_count": 705,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-D1-s202601",
+        "condition_id": "D1",
+        "stage": "diagnose",
+        "qwen25_bpe_rendered_tokens": 819,
+        "ollama_prompt_eval_count": 819,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-D1-s202601",
+        "condition_id": "D1",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 705,
+        "ollama_prompt_eval_count": 705,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C1-s202601",
+        "condition_id": "C1",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 705,
+        "ollama_prompt_eval_count": 705,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-D0-s202601",
+        "condition_id": "D0",
+        "stage": "diagnose",
+        "qwen25_bpe_rendered_tokens": 819,
+        "ollama_prompt_eval_count": 819,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-D0-s202601",
+        "condition_id": "D0",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 705,
+        "ollama_prompt_eval_count": 705,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C2-s202601",
+        "condition_id": "C2",
+        "stage": "diagnose",
+        "qwen25_bpe_rendered_tokens": 979,
+        "ollama_prompt_eval_count": 979,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C2-s202601",
+        "condition_id": "C2",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 868,
+        "ollama_prompt_eval_count": 868,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C4-s202601",
+        "condition_id": "C4",
+        "stage": "diagnose",
+        "qwen25_bpe_rendered_tokens": 979,
+        "ollama_prompt_eval_count": 979,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C4-s202601",
+        "condition_id": "C4",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 899,
+        "ollama_prompt_eval_count": 899,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C3-s202601",
+        "condition_id": "C3",
+        "stage": "diagnose",
+        "qwen25_bpe_rendered_tokens": 979,
+        "ollama_prompt_eval_count": 979,
+        "delta_tokens": 0
+      },
+      {
+        "trial_id": "trl-QC-SKILLS-S2-SMOKE-16-CAL-SMOKE-01-C3-s202601",
+        "condition_id": "C3",
+        "stage": "patch_attempt_1",
+        "qwen25_bpe_rendered_tokens": 868,
+        "ollama_prompt_eval_count": 868,
+        "delta_tokens": 0
+      }
+    ]
+  },
+  "smoke16_skill_omission_boundary_verification": {
+    "verified": true,
+    "skill_tested": "repair-with-test@0.2.0",
+    "exact_fit_context_window_tokens": 810,
+    "overflow_window_tested_tokens": 809,
+    "one_token_overflow_status": "ok_skill_omitted_token_budget",
+    "one_token_overflow_omission_reason": "context_token_budget_exceeded",
+    "one_token_overflow_tokens": 1,
+    "unverified_tokenizer_omission_reason": "unverified_tokenizer_capacity_uncertain:qwen25_tokenizer_json_not_found",
+    "baseline_prompt_sha256_preserved": true,
+    "baseline_prompt_sha256": "97d3b907d87e99859a622f4acd60f36ad68ea68ee4e8e5c20c62af9160626eac"
+  },
+  "exit_code": 0,
+  "tests_total": 9,
+  "tests_passed": 9,
+  "tests_failed": 0,
+  "tests_skipped": 0,
+  "elapsed_seconds": 4.62,
+  "test_cases": [
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_qwen25_tokenizer_proves_bytes_div_3_is_not_guaranteed_upper_bound",
+      "time_seconds": 1.132,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_exact_one_token_overflow_and_baseline_hash_preservation",
+      "time_seconds": 0.548,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_context_budget_across_unicode_identifiers_diffs_and_logs[unicode_cjk_emoji_combining-\\u591a\\u5e01\\u79cd\\u7a0e\\u7387\\u8ba1\\u7b97\\uff1a\\u4ef7\\u683c=\\xa512,450.00\\uff0c\\u7a0e\\u7387=13% \\U0001f9ea\\U0001f468\\u200d\\U0001f52c caf\\xe9 na\\xefve e\\u0301 a\\u0308 o\\u0302!\\n\\u591a\\u5e01\\u79cd\\u7a0e\\u7387\\u8ba1\\u7b97\\uff1a\\u4ef7\\u683c=\\xa512,450.00\\uff0c\\u7a0e\\u7387=13% \\U0001f9ea\\U0001f468\\u200d\\U0001f52c caf\\xe9 na\\xefve e\\u0301 a\\u0308 o\\u0302!\\n\\u591a\\u5e01\\u79cd\\u7a0e\\u7387\\u8ba1\\u7b97\\uff1a\\u4ef7\\u683c=\\xa512,450.00\\uff0c\\u7a0e\\u7387=13% \\U0001f9ea\\U0001f468\\u200d\\U0001f52c caf\\xe9 na\\xefve e\\u0301 a\\u0308 o\\u0302!\\n\\u591a\\u5e01\\u79cd\\u7a0e\\u7387\\u8ba1\\u7b97\\uff1a\\u4ef7\\u683c=\\xa512,450.00\\uff0c\\u7a0e\\u7387=13% \\U0001f9ea\\U0001f468\\u200d\\U0001f52c caf\\xe9 na\\xefve e\\u0301 a\\u0308 o\\u0302!\\n\\u591a\\u5e01\\u79cd\\u7a0e\\u7387\\u8ba1\\u7b97\\uff1a\\u4ef7\\u683c=\\xa512,450.00\\uff0c\\u7a0e\\u7387=13% \\U0001f9ea\\U0001f468\\u200d\\U0001f52c caf\\xe9 na\\xefve e\\u0301 a\\u0308 o\\u0302!\\n\\u591a\\u5e01\\u79cd\\u7a0e\\u7387\\u8ba1\\u7b97\\uff1a\\u4ef7\\u683c=\\xa512,450.00\\uff0c\\u7a0e\\u7387=13% \\U0001f9ea\\U0001f468\\u200d\\U0001f52c caf\\xe9 na\\xefve e\\u0301 a\\u0308 o\\u0302!\\n]",
+      "time_seconds": 0.522,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_context_budget_across_unicode_identifiers_diffs_and_logs[long_256_char_identifiers-def calculate_consolidated_fiscal_quarter_adjustment_consolidated_fiscal_quarter_adjustment_consolidated_fiscal_quarter_adjustment_consolidated_fiscal_quarter_adjustment_consolidated_fiscal_quarter_adjustment_consolidated_fiscal_quarter_adjustment_v2(x: int) -> int:\\n    return x * 2\\n]",
+      "time_seconds": 0.512,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_context_budget_across_unicode_identifiers_diffs_and_logs[unified_diff_payload---- a/warehouse/ledger.py\\n+++ b/warehouse/ledger.py\\n@@ -14,7 +14,9 @@ def apply_allocation(batch, qty):\\n-    remaining = batch.total + qty\\n+    if qty < 0:\\n+        raise ValueError('negative_qty')\\n+    remaining = batch.total - qty\\n]",
+      "time_seconds": 0.508,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_context_budget_across_unicode_identifiers_diffs_and_logs[diagnostic_traceback_logs-Traceback (most recent call last):\\n  File \"/src/src/tests/test_public.py\", line 42, in test_edge_boundary\\n    self.assertEqual(reconcile_buckets([0, -1, 999999]), {'ok': True, 'net': 999998})\\nAssertionError: {'ok': False, 'net': 1000000} != {'ok': True, 'net': 999998}\\n]",
+      "time_seconds": 0.508,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_unverified_or_tampered_tokenizer_omits_optional_card_safely",
+      "time_seconds": 0.02,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_mandatory_input_overflow_returns_explicit_budget_error_without_truncation",
+      "time_seconds": 0.553,
+      "status": "passed"
+    },
+    {
+      "classname": "tests.test_s2_context_budget_and_ruff",
+      "name": "test_live_ruff_0177_binary_check_only_and_diff_aware_comparison",
+      "time_seconds": 0.072,
+      "status": "passed"
+    }
+  ]
+}

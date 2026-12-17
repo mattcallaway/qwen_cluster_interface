@@ -14,9 +14,13 @@ Increment 18 guarantees:
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
-from typing import Any, Dict, List, Optional
+import sys
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.database import db_transaction, get_db_connection
 from app.services.orchestration.common import get_run, jdump, jload, now_iso
@@ -45,7 +49,7 @@ def _smart_truncate_preserving_qualifiers(text: str, limit: int) -> str:
     # Split into lines/sentences and prioritize lines with qualifiers, numbers, units, dates, negation
     qualifier_re = re.compile(
         r"(\bnot\b|\bno\b|\bnever\b|\bexcept\b|\bunless\b|\bonly\s+if\b|\bsubject\s+to\b|\bprovisional\b|\buncertain\b|"
-        r"\bexcludes?\b|\bcap\b|\bceiling\b|\bmaximum\b|\bminimum\b|\$[\d,]+|\d+(?:\.\d+)?\s*(?:%|usd|days?|hours?|mb|gb|ms|s)\b|"
+        r"\bexcludes?\b|\bcap\b|\bceiling\b|\bmaximum\b|\bminimum\b|\$\d[\d,]*|\d+(?:\.\d+)?\s*(?:%|usd|days?|hours?|mb|gb|ms|s)\b|"
         r"\b20\d{2}-\d{2}-\d{2}\b|\brev(?:ision)?\s*\d+\b)",
         re.I,
     )
@@ -199,6 +203,527 @@ def build_inference_prompt(
         blocks.append(block)
     prompt = head + "".join(blocks) + "\nAnswer:"
     return prompt[:budget_chars]
+
+
+# ---------------------------------------------------------------------------
+# Post-Assembly Exact Token & Chat-Template Context Budgeting (Increment S2)
+# ---------------------------------------------------------------------------
+
+DEFAULT_QWEN25_CONTEXT_WINDOW_TOKENS: int = 4096
+DEFAULT_CONTEXT_SAFETY_MARGIN_TOKENS: int = 64
+DEFAULT_OLLAMA_QWEN25_SYSTEM_MESSAGE: str = (
+    "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
+)
+PINNED_QWEN25_TOKENIZER_SHA256: str = (
+    "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+)
+
+
+def render_qwen25_chatml_input(
+    user_prompt: str,
+    *,
+    system_message: Optional[str] = DEFAULT_OLLAMA_QWEN25_SYSTEM_MESSAGE,
+) -> str:
+    """Render the exact Qwen2.5 ChatML wire input applied by Ollama's Qwen2.5 Modelfile template."""
+    sys_txt = str(system_message) if system_message is not None else ""
+    sys_part = f"<|im_start|>system\n{sys_txt}<|im_end|>\n" if sys_txt else ""
+    return f"{sys_part}<|im_start|>user\n{user_prompt}<|im_end|>\n<|im_start|>assistant\n"
+
+
+def format_advisory_skill_block(
+    *,
+    skill_id: str,
+    version: str,
+    sha256: str,
+    body: str,
+) -> str:
+    """Format an authority-free `<advisory_method>` block for controlled S2 trials."""
+    clean_body = str(body or "").strip()
+    return (
+        f'<advisory_method id="{skill_id}" version="{version}" sha256="{sha256}" authority="none">\n'
+        f"{clean_body}\n"
+        f"</advisory_method>"
+    )
+
+
+def _discover_default_qwen25_tokenizer_path() -> Optional[Path]:
+    """Locate a pinned Qwen2.5 `tokenizer.json` in `QC_QWEN25_TOKENIZER_JSON` or the active venv."""
+    candidates: List[Path] = []
+    env_p = os.environ.get("QC_QWEN25_TOKENIZER_JSON", "").strip()
+    if env_p:
+        candidates.append(Path(env_p))
+    # Active virtual environment root (`.../qwen-collective-s2-venv/qwen25_tokenizer/tokenizer.json`)
+    exe_path = Path(sys.executable).resolve()
+    candidates.append(exe_path.parent.parent / "qwen25_tokenizer" / "tokenizer.json")
+    candidates.append(exe_path.parent / "qwen25_tokenizer" / "tokenizer.json")
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return cand
+        except OSError:
+            continue
+    return None
+
+
+class QwenTokenizerAdapter:
+    """Exact Qwen2.5 BPE tokenizer wrapper with fail-closed verification status.
+
+    IMPORTANT:
+    - Never characterizes approximate byte-based (`bytes / 3`) or char-based (`chars / 4`) ratios as
+      guaranteed token upper bounds (dense Unicode/CJK/symbol sequences can approach 1 token per 1-2 bytes).
+    - `is_verified` is `True` ONLY when a matching `tokenizers.Tokenizer` (or explicit verified count
+      provider in unit tests) is loaded and verified against `expected_sha256` (if enforced).
+    - When `is_verified` is `False`, `assemble_budgeted_inference_prompt` omits optional specialist
+      skill cards and logs `omission_reason="unverified_tokenizer_capacity_uncertain"`.
+    """
+
+    def __init__(
+        self,
+        *,
+        tokenizer_json_path: Optional[Path | str] = None,
+        expected_sha256: Optional[str] = PINNED_QWEN25_TOKENIZER_SHA256,
+        force_unverified: bool = False,
+        custom_verified_counter: Optional[Callable[[str], int]] = None,
+        tokenizer_id: str = "Qwen/Qwen2.5-Instruct-BPE",
+    ) -> None:
+        self._tokenizer: Any = None
+        self._custom_counter = custom_verified_counter
+        self.tokenizer_id: str = tokenizer_id
+        self.tokenizer_sha256: Optional[str] = None
+        self.is_verified: bool = False
+        self.unverified_reason: str = ""
+
+        if force_unverified:
+            self.unverified_reason = "forced_unverified_tokenizer"
+            return
+
+        if custom_verified_counter is not None:
+            self.is_verified = True
+            self.tokenizer_sha256 = "custom_verified_counter"
+            return
+
+        resolved_path = (
+            Path(tokenizer_json_path)
+            if tokenizer_json_path is not None
+            else _discover_default_qwen25_tokenizer_path()
+        )
+        if resolved_path is None or not resolved_path.is_file():
+            self.unverified_reason = "qwen25_tokenizer_json_not_found"
+            return
+
+        try:
+            raw_bytes = resolved_path.read_bytes()
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+            if expected_sha256 and actual_sha != expected_sha256:
+                self.unverified_reason = f"tokenizer_sha256_mismatch:{actual_sha[:16]}"
+                return
+            from tokenizers import Tokenizer  # type: ignore[import-not-found]
+
+            tok = Tokenizer.from_file(str(resolved_path))
+            self._tokenizer = tok
+            self.tokenizer_sha256 = actual_sha
+            self.is_verified = True
+        except Exception as exc:
+            self.unverified_reason = f"tokenizer_load_failed:{type(exc).__name__}"
+            self._tokenizer = None
+            self.is_verified = False
+
+    def count_tokens(self, text: str) -> Optional[int]:
+        """Return exact token count when verified, or `None` when capacity cannot be verified."""
+        if not self.is_verified:
+            return None
+        if self._custom_counter is not None:
+            return int(self._custom_counter(text))
+        enc = self._tokenizer.encode(text, add_special_tokens=False)
+        return len(enc.ids)
+
+    @staticmethod
+    def routing_only_heuristic_estimate(text: str) -> int:
+        """Non-authoritative routing heuristic ONLY — NEVER used as a guaranteed token upper bound."""
+        raw_b = len((text or "").encode("utf-8"))
+        return max(1, (raw_b + 3) // 4) if raw_b > 0 else 0
+
+
+def _build_untruncated_mandatory_prompt(
+    *,
+    instruction: str,
+    inputs: Dict[str, Any],
+    per_input_chars: int = PER_INPUT_CHARS,
+    knowledge_records: Optional[List[Dict[str, Any]]] = None,
+    user_constraints: Optional[List[str]] = None,
+    repair_feedback_text: Optional[str] = None,
+) -> Tuple[str, str, str, Dict[str, int]]:
+    """Construct `(head_part, body_blocks_and_tail, full_mandatory_prompt, char_breakdown)` without silently slicing mandatory instructions."""
+    constraint_block = ""
+    if user_constraints:
+        c_lines = "\n".join(f"- {c}" for c in user_constraints[:10])
+        constraint_block = f"Mandatory Constraints:\n{c_lines}\n\n"
+
+    repair_block = ""
+    if repair_feedback_text and str(repair_feedback_text).strip():
+        clean_rep = str(repair_feedback_text).strip()
+        repair_block = f"Prior Verification Feedback:\n{clean_rep}\n\n"
+
+    head = f"{SYSTEM_PREAMBLE}\n\nTask: {instruction.strip()}\n\n{constraint_block}{repair_block}"
+    blocks: List[str] = []
+
+    if knowledge_records:
+        k_lines = []
+        for kr in knowledge_records[:4]:
+            raw_stat = kr.get("verification_status")
+            stat = str(raw_stat).strip() if raw_stat and str(raw_stat).strip() else "unknown"
+            src = f" (Source: {kr.get('source_url')})" if kr.get("source_url") else ""
+            stmt = inspect_untrusted_source_for_directive_injection(
+                str(kr.get("statement") or ""), source_id="knowledge_base"
+            )["sanitized_text"]
+            k_lines.append(f"- [{stat}] {kr.get('subject')}: {stmt}{src}")
+        k_text = "\n".join(k_lines)
+        blocks.append(
+            f'<data source="verified_knowledge_base" provenance="knowledge_store">\n'
+            f'<evidence_data source="verified_knowledge_base">\n{k_text}\n</evidence_data>\n</data>\n'
+        )
+
+    eff_per = max(400, int(per_input_chars))
+    for key, res in (inputs or {}).items():
+        if not isinstance(res, dict):
+            res = {"value": res}
+        kind = res.get("kind") or "untrusted_document"
+        data = res.get("data") if kind == "worker_telemetry" else res
+        if kind == "worker_telemetry":
+            label = f"{key} (measured by node {res.get('node')})"
+            prov = "tool_observation"
+        elif kind == "model_output":
+            label = f"{key} (AI-generated proposal, unverified)"
+            prov = "model_proposal"
+        else:
+            label = key
+            prov = res.get("provenance") or "retrieved_document"
+        formatted_data = _format_input_for_inference(key, data, eff_per)
+        blocks.append(
+            f'<data source="{label}" provenance="{prov}">\n'
+            f'<evidence_data source="{label}">\n{formatted_data}\n</evidence_data>\n</data>\n'
+        )
+
+    tail = "".join(blocks) + "\nAnswer:"
+    full_mandatory = head + tail
+    breakdown = {
+        "system_preamble_chars": len(SYSTEM_PREAMBLE),
+        "instruction_chars": len(instruction.strip()),
+        "user_constraints_chars": len(constraint_block),
+        "repair_feedback_chars": len(repair_block),
+        "evidence_blocks_chars": sum(len(b) for b in blocks),
+        "mandatory_prompt_chars": len(full_mandatory),
+    }
+    return head, tail, full_mandatory, breakdown
+
+
+def assemble_budgeted_inference_prompt(
+    *,
+    instruction: str,
+    inputs: Dict[str, Any],
+    reserved_generation_tokens: int,
+    model_context_window_tokens: int = DEFAULT_QWEN25_CONTEXT_WINDOW_TOKENS,
+    safety_margin_tokens: int = DEFAULT_CONTEXT_SAFETY_MARGIN_TOKENS,
+    system_message: Optional[str] = DEFAULT_OLLAMA_QWEN25_SYSTEM_MESSAGE,
+    user_constraints: Optional[List[str]] = None,
+    knowledge_records: Optional[List[Dict[str, Any]]] = None,
+    repair_feedback_text: Optional[str] = None,
+    optional_skill: Optional[Dict[str, Any]] = None,
+    max_prompt_chars: Optional[int] = None,
+    per_input_chars: int = PER_INPUT_CHARS,
+    tokenizer: Optional[QwenTokenizerAdapter] = None,
+) -> Dict[str, Any]:
+    """Assemble and token-account a model prompt with exact post-assembly Qwen2.5 ChatML measurement.
+
+    Enforces all S2 context-management invariants:
+    1. Measures fully rendered ChatML input (`<|im_start|>system...`, `<|im_start|>user...`,
+       `<|im_start|>assistant\\n`), user requirements, `<evidence_data>`, repair feedback, optional
+       `<advisory_method>` skill instructions, `reserved_generation_tokens` (`num_predict`), and
+       `safety_margin_tokens` (`64` by default) against `model_context_window_tokens` (`4096`).
+    2. Never treats `bytes / 3` or character heuristics as guaranteed upper bounds: if `tokenizer`
+       is unverified (`is_verified is False`), any optional skill card is omitted with
+       `omission_reason="unverified_tokenizer_capacity_uncertain"`, preserving the exact mandatory
+       baseline prompt SHA-256.
+    3. Never truncates mandatory instructions, constraints, evidence, or repair feedback to make
+       room for an optional skill card.
+    4. When mandatory input alone cannot fit in the context window (or `max_prompt_chars`), returns
+       an explicit structured budget result (`status="mandatory_budget_exceeded"`, `mandatory_fits=False`,
+       `prompt=None`) rather than silently truncating mandatory input.
+    5. When optional skill addition overflows by even `1` token, omits the optional skill and
+       verifies `prompt_sha256 == baseline_prompt_sha256`.
+    """
+    tok = tokenizer if tokenizer is not None else QwenTokenizerAdapter()
+    win_tokens = int(model_context_window_tokens)
+    gen_reserve = max(0, int(reserved_generation_tokens))
+    margin = max(0, int(safety_margin_tokens))
+    available_input_tokens = win_tokens - gen_reserve - margin
+
+    head, tail, baseline_prompt, char_breakdown = _build_untruncated_mandatory_prompt(
+        instruction=instruction,
+        inputs=inputs,
+        per_input_chars=per_input_chars,
+        knowledge_records=knowledge_records,
+        user_constraints=user_constraints,
+        repair_feedback_text=repair_feedback_text,
+    )
+    baseline_sha = hashlib.sha256(baseline_prompt.encode("utf-8")).hexdigest()
+    baseline_rendered = render_qwen25_chatml_input(baseline_prompt, system_message=system_message)
+    empty_template_rendered = render_qwen25_chatml_input("", system_message=system_message)
+
+    if available_input_tokens <= 0:
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "mandatory_budget_exceeded",
+            "mandatory_fits": False,
+            "prompt": None,
+            "prompt_sha256": None,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": optional_skill is not None,
+            "skill_injected": False,
+            "skill_omitted": optional_skill is not None,
+            "omission_reason": "non_positive_available_input_token_budget",
+            "tokenizer_verified": tok.is_verified,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": tok.count_tokens(baseline_rendered),
+            "chat_template_and_system_tokens": tok.count_tokens(empty_template_rendered),
+            "skill_incremental_tokens": 0,
+            "final_rendered_tokens": None,
+            "overflow_tokens": None,
+            "char_breakdown": char_breakdown,
+        }
+
+    if max_prompt_chars is not None and len(baseline_prompt) > int(max_prompt_chars):
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "mandatory_budget_exceeded",
+            "mandatory_fits": False,
+            "prompt": None,
+            "prompt_sha256": None,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": optional_skill is not None,
+            "skill_injected": False,
+            "skill_omitted": optional_skill is not None,
+            "omission_reason": "mandatory_input_exceeds_char_ceiling",
+            "tokenizer_verified": tok.is_verified,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": tok.count_tokens(baseline_rendered),
+            "chat_template_and_system_tokens": tok.count_tokens(empty_template_rendered),
+            "skill_incremental_tokens": 0,
+            "final_rendered_tokens": None,
+            "overflow_tokens": None,
+            "char_breakdown": char_breakdown,
+        }
+
+    if not tok.is_verified:
+        omitted = optional_skill is not None
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "ok_unverified_tokenizer_skill_omitted" if omitted else "ok_unverified_tokenizer_baseline",
+            "mandatory_fits": True,
+            "prompt": baseline_prompt,
+            "prompt_sha256": baseline_sha,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": omitted,
+            "skill_injected": False,
+            "skill_omitted": omitted,
+            "omission_reason": f"unverified_tokenizer_capacity_uncertain:{tok.unverified_reason}" if omitted else "",
+            "tokenizer_verified": False,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": None,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": None,
+            "chat_template_and_system_tokens": None,
+            "routing_heuristic_token_estimate": tok.routing_only_heuristic_estimate(baseline_rendered),
+            "skill_incremental_tokens": 0,
+            "final_rendered_tokens": None,
+            "overflow_tokens": None,
+            "char_breakdown": char_breakdown,
+        }
+
+    template_sys_tokens = int(tok.count_tokens(empty_template_rendered) or 0)
+    mandatory_tokens = int(tok.count_tokens(baseline_rendered) or 0)
+    if mandatory_tokens > available_input_tokens:
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "mandatory_budget_exceeded",
+            "mandatory_fits": False,
+            "prompt": None,
+            "prompt_sha256": None,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": optional_skill is not None,
+            "skill_injected": False,
+            "skill_omitted": optional_skill is not None,
+            "omission_reason": "mandatory_input_exceeds_context_window",
+            "tokenizer_verified": True,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": mandatory_tokens,
+            "chat_template_and_system_tokens": template_sys_tokens,
+            "skill_incremental_tokens": 0,
+            "final_rendered_tokens": None,
+            "overflow_tokens": mandatory_tokens - available_input_tokens,
+            "char_breakdown": char_breakdown,
+        }
+
+    if optional_skill is None:
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "ok_baseline",
+            "mandatory_fits": True,
+            "prompt": baseline_prompt,
+            "prompt_sha256": baseline_sha,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": False,
+            "skill_injected": False,
+            "skill_omitted": False,
+            "omission_reason": "",
+            "tokenizer_verified": True,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": mandatory_tokens,
+            "chat_template_and_system_tokens": template_sys_tokens,
+            "skill_incremental_tokens": 0,
+            "final_rendered_tokens": mandatory_tokens,
+            "remaining_input_headroom_tokens": available_input_tokens - mandatory_tokens,
+            "overflow_tokens": 0,
+            "char_breakdown": char_breakdown,
+        }
+
+    advisory_block = format_advisory_skill_block(
+        skill_id=str(optional_skill.get("id") or ""),
+        version=str(optional_skill.get("version") or "0.1.0"),
+        sha256=str(optional_skill.get("sha256") or ""),
+        body=str(optional_skill.get("body") or ""),
+    )
+    candidate_prompt = f"{head}{advisory_block}\n\n{tail}"
+    candidate_rendered = render_qwen25_chatml_input(candidate_prompt, system_message=system_message)
+    candidate_tokens = int(tok.count_tokens(candidate_rendered) or 0)
+    skill_inc_tokens = candidate_tokens - mandatory_tokens
+
+    if max_prompt_chars is not None and len(candidate_prompt) > int(max_prompt_chars):
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "ok_skill_omitted_char_budget",
+            "mandatory_fits": True,
+            "prompt": baseline_prompt,
+            "prompt_sha256": baseline_sha,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": True,
+            "skill_injected": False,
+            "skill_omitted": True,
+            "omission_reason": "optional_skill_exceeds_char_ceiling",
+            "omitted_skill": {
+                "id": optional_skill.get("id"),
+                "version": optional_skill.get("version"),
+                "sha256": optional_skill.get("sha256"),
+            },
+            "tokenizer_verified": True,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": mandatory_tokens,
+            "chat_template_and_system_tokens": template_sys_tokens,
+            "skill_incremental_tokens": skill_inc_tokens,
+            "final_rendered_tokens": mandatory_tokens,
+            "remaining_input_headroom_tokens": available_input_tokens - mandatory_tokens,
+            "overflow_tokens": max(0, candidate_tokens - available_input_tokens),
+            "char_breakdown": {**char_breakdown, "omitted_skill_block_chars": len(advisory_block) + 2},
+        }
+
+    if candidate_tokens > available_input_tokens:
+        overflow = candidate_tokens - available_input_tokens
+        return {
+            "schema": "qc.context_budget_accounting.v2",
+            "status": "ok_skill_omitted_token_budget",
+            "mandatory_fits": True,
+            "prompt": baseline_prompt,
+            "prompt_sha256": baseline_sha,
+            "baseline_prompt_sha256": baseline_sha,
+            "skill_requested": True,
+            "skill_injected": False,
+            "skill_omitted": True,
+            "omission_reason": "context_token_budget_exceeded",
+            "omitted_skill": {
+                "id": optional_skill.get("id"),
+                "version": optional_skill.get("version"),
+                "sha256": optional_skill.get("sha256"),
+            },
+            "tokenizer_verified": True,
+            "tokenizer_id": tok.tokenizer_id,
+            "tokenizer_sha256": tok.tokenizer_sha256,
+            "model_context_window_tokens": win_tokens,
+            "reserved_generation_tokens": gen_reserve,
+            "safety_margin_tokens": margin,
+            "available_input_tokens": available_input_tokens,
+            "mandatory_rendered_tokens": mandatory_tokens,
+            "chat_template_and_system_tokens": template_sys_tokens,
+            "skill_incremental_tokens": skill_inc_tokens,
+            "final_rendered_tokens": mandatory_tokens,
+            "remaining_input_headroom_tokens": available_input_tokens - mandatory_tokens,
+            "overflow_tokens": overflow,
+            "char_breakdown": {**char_breakdown, "omitted_skill_block_chars": len(advisory_block) + 2},
+        }
+
+    cand_sha = hashlib.sha256(candidate_prompt.encode("utf-8")).hexdigest()
+    return {
+        "schema": "qc.context_budget_accounting.v2",
+        "status": "ok_skill_injected",
+        "mandatory_fits": True,
+        "prompt": candidate_prompt,
+        "prompt_sha256": cand_sha,
+        "baseline_prompt_sha256": baseline_sha,
+        "skill_requested": True,
+        "skill_injected": True,
+        "skill_omitted": False,
+        "omission_reason": "",
+        "injected_skill": {
+            "id": optional_skill.get("id"),
+            "version": optional_skill.get("version"),
+            "sha256": optional_skill.get("sha256"),
+        },
+        "tokenizer_verified": True,
+        "tokenizer_id": tok.tokenizer_id,
+        "tokenizer_sha256": tok.tokenizer_sha256,
+        "model_context_window_tokens": win_tokens,
+        "reserved_generation_tokens": gen_reserve,
+        "safety_margin_tokens": margin,
+        "available_input_tokens": available_input_tokens,
+        "mandatory_rendered_tokens": mandatory_tokens,
+        "chat_template_and_system_tokens": template_sys_tokens,
+        "skill_incremental_tokens": skill_inc_tokens,
+        "final_rendered_tokens": candidate_tokens,
+        "remaining_input_headroom_tokens": available_input_tokens - candidate_tokens,
+        "overflow_tokens": 0,
+        "char_breakdown": {
+            **char_breakdown,
+            "injected_skill_block_chars": len(advisory_block) + 2,
+            "final_prompt_chars": len(candidate_prompt),
+        },
+    }
 
 
 # ---------------------------------------------------------------------------

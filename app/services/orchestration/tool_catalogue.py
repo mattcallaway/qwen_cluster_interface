@@ -24,6 +24,7 @@ import hashlib
 import io
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -648,7 +649,7 @@ def run_bounded_python_verification(
         pub_res = protected_repo_verifier.verify_repository_public_suite_protected(
             workspace_path=str(tmp_path),
             test_rel_path="tests/test_generated_suite.py",
-            seconds=max(1, min(int(timeout_seconds), 15)),
+            seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
         )
 
     passed = bool(pub_res.get("passed") and pub_res.get("cleanup_confirmed"))
@@ -926,7 +927,7 @@ def run_repository_test_suite(
     return protected_repo_verifier.verify_repository_public_suite_protected(
         workspace_path=workspace_path,
         test_rel_path=test_rel_path,
-        seconds=max(1, min(int(timeout_seconds), 15)),
+        seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
     )
 
 
@@ -943,6 +944,8 @@ def apply_and_verify_repository_patch(
     native_execution_id: str = "exec_bound",
     native_lease_id: str = "lease_bound",
     native_idempotency_key: str = "idem_bound",
+    patched_files: Optional[Dict[str, str]] = None,
+    enable_ruff_check: bool = False,
 ) -> Dict[str, Any]:
     """Apply a candidate patch to a scoped repository file and independently verify both the
     required public test suite and (when `holdout_test_dir` is supplied) the protected black-box
@@ -972,16 +975,66 @@ def apply_and_verify_repository_patch(
         holdout_path=holdout_test_dir,
         enforce_allowed_roots=False,
     )
-    target_path = _resolve_safe_workspace_path(workspace_path, target_file)
-    if not target_path.exists():
+    norm_pub_test = Path(str(public_test_rel_path or "")).as_posix().lstrip("/")
+    effective_patches: Dict[str, str] = {}
+    if isinstance(patched_files, dict) and patched_files:
+        for raw_f, raw_c in patched_files.items():
+            raw_clean = str(raw_f).replace("\\", "/")
+            nf = Path(raw_clean).as_posix().lstrip("/")
+            if nf.startswith("./"):
+                nf = nf[2:]
+            cand_str = str(raw_c or "")
+            if nf in effective_patches and effective_patches[nf] != cand_str:
+                return {
+                    "schema": "qc.repo_patch_verification.v1",
+                    "accepted": False,
+                    "status": "failed",
+                    "protected_verification": False,
+                    "error": f"Conflicting duplicate patch entries for normalized path: {nf}",
+                    "checks": [
+                        {
+                            "name": "no_conflicting_duplicate_patches",
+                            "passed": False,
+                            "detail": f"Conflicting duplicate patch entries supplied for '{nf}'.",
+                        }
+                    ],
+                }
+            effective_patches[nf] = cand_str
+    else:
+        nf_single = Path(str(target_file).replace("\\", "/")).as_posix().lstrip("/")
+        if nf_single.startswith("./"):
+            nf_single = nf_single[2:]
+        effective_patches[nf_single] = str(patched_content or "")
+
+    if norm_pub_test and norm_pub_test in effective_patches:
         return {
             "schema": "qc.repo_patch_verification.v1",
             "accepted": False,
             "status": "failed",
             "protected_verification": False,
-            "error": f"Target file does not exist in workspace: {target_file}",
-            "checks": [{"name": "target_file_exists", "passed": False, "detail": f"Missing {target_file}"}],
+            "error": f"Candidate patch must not modify public test suite: {norm_pub_test}",
+            "checks": [
+                {
+                    "name": "public_test_suite_immutable",
+                    "passed": False,
+                    "detail": f"Unauthorized modification of public test file '{norm_pub_test}' refused.",
+                }
+            ],
         }
+
+    target_paths_by_rel: Dict[str, Path] = {}
+    for rel_f in sorted(effective_patches.keys()):
+        tp = _resolve_safe_workspace_path(workspace_path, rel_f)
+        if not tp.exists():
+            return {
+                "schema": "qc.repo_patch_verification.v1",
+                "accepted": False,
+                "status": "failed",
+                "protected_verification": False,
+                "error": f"Target file does not exist in workspace: {rel_f}",
+                "checks": [{"name": "target_file_exists", "passed": False, "detail": f"Missing {rel_f}"}],
+            }
+        target_paths_by_rel[rel_f] = tp
 
     root = Path(workspace_path).resolve()
     before_hashes: Dict[str, str] = {}
@@ -989,32 +1042,57 @@ def apply_and_verify_repository_patch(
         if p.is_file() and "__pycache__" not in p.parts:
             before_hashes[p.relative_to(root).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
 
-    norm_target = Path(target_file).as_posix().lstrip("/")
-    original_text = target_path.read_text(encoding="utf-8")
-    candidate_file_sha = hashlib.sha256(patched_content.encode("utf-8")).hexdigest()
+    sorted_targets = sorted(effective_patches.keys())
+    norm_target = sorted_targets[0] if len(sorted_targets) == 1 else Path(target_file).as_posix().lstrip("/")
+    if norm_target not in effective_patches:
+        norm_target = sorted_targets[0]
+    original_texts: Dict[str, str] = {
+        rel_f: target_paths_by_rel[rel_f].read_text(encoding="utf-8")
+        for rel_f in sorted_targets
+    }
+    candidate_shas: Dict[str, str] = {
+        rel_f: hashlib.sha256(effective_patches[rel_f].encode("utf-8")).hexdigest()
+        for rel_f in sorted_targets
+    }
+    candidate_file_sha = (
+        candidate_shas[norm_target]
+        if len(sorted_targets) == 1
+        else hashlib.sha256(
+            json.dumps(candidate_shas, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+    )
     checks: List[Dict[str, Any]] = []
 
-    try:
-        ast.parse(patched_content, filename=target_file)
-        checks.append({"name": "python_syntax_valid", "passed": True, "detail": "ast.parse succeeded"})
-    except SyntaxError as se:
-        checks.append({"name": "python_syntax_valid", "passed": False, "detail": f"SyntaxError line {se.lineno}: {se.msg}"})
-        return {
-            "schema": "qc.repo_patch_verification.v1",
-            "accepted": False,
-            "status": "failed",
-            "protected_verification": False,
-            "containment_backend": "held",
-            "checks": checks,
-            "public_tests": None,
-            "holdout_tests": None,
-            "containment": {
-                "backend_kind": "held",
-                "executed": False,
-                "filesystem_and_network_containment": False,
-                "cleanup_confirmed": True,
-            },
-        }
+    for rel_f in sorted_targets:
+        try:
+            ast.parse(effective_patches[rel_f], filename=rel_f)
+            checks.append({
+                "name": "python_syntax_valid" if len(sorted_targets) == 1 else f"python_syntax_valid:{rel_f}",
+                "passed": True,
+                "detail": f"ast.parse succeeded ({rel_f})",
+            })
+        except SyntaxError as se:
+            checks.append({
+                "name": "python_syntax_valid" if len(sorted_targets) == 1 else f"python_syntax_valid:{rel_f}",
+                "passed": False,
+                "detail": f"{rel_f}: SyntaxError line {se.lineno}: {se.msg}",
+            })
+            return {
+                "schema": "qc.repo_patch_verification.v1",
+                "accepted": False,
+                "status": "failed",
+                "protected_verification": False,
+                "containment_backend": "held",
+                "checks": checks,
+                "public_tests": None,
+                "holdout_tests": None,
+                "containment": {
+                    "backend_kind": "held",
+                    "executed": False,
+                    "filesystem_and_network_containment": False,
+                    "cleanup_confirmed": True,
+                },
+            }
 
     verifier_state = protected_repo_verifier.get_protected_repo_verifier_state()
     if not verifier_state["configured"]:
@@ -1035,11 +1113,12 @@ def apply_and_verify_repository_patch(
             "hidden_oracle_separated": True,
             "independent_result_authority": True,
             "target_file": norm_target,
+            "target_files": sorted_targets,
             "before_sha256": before_hashes.get(norm_target),
             "after_sha256": before_hashes.get(norm_target),
             "candidate_file_sha256": candidate_file_sha,
             "unrelated_files_preserved": True,
-            "unrelated_file_hashes": {k: v for k, v in before_hashes.items() if k != norm_target},
+            "unrelated_file_hashes": {k: v for k, v in before_hashes.items() if k not in effective_patches},
             "unified_diff": "",
             "checks": checks,
             "public_tests": None,
@@ -1053,26 +1132,65 @@ def apply_and_verify_repository_patch(
         }
 
     unified_diff = "".join(
-        difflib.unified_diff(
-            original_text.splitlines(keepends=True),
-            patched_content.splitlines(keepends=True),
-            fromfile=f"a/{target_file}",
-            tofile=f"b/{target_file}",
+        "".join(
+            difflib.unified_diff(
+                original_texts[rel_f].splitlines(keepends=True),
+                effective_patches[rel_f].splitlines(keepends=True),
+                fromfile=f"a/{rel_f}",
+                tofile=f"b/{rel_f}",
+            )
         )
+        for rel_f in sorted_targets
     )
+
+    ruff_comparisons: Dict[str, Dict[str, Any]] = {}
+    if enable_ruff_check:
+        from app.services.orchestration import ruff_check_adapter as rca
+
+        ruff_timeout_s = min(5.0, max(0.05, float(timeout_seconds)))
+        for rel_f in sorted_targets:
+            b_ruff = rca.run_ruff_check_on_source(
+                original_texts[rel_f],
+                target_filename=rel_f,
+                timeout_seconds=ruff_timeout_s,
+            )
+            a_ruff = rca.run_ruff_check_on_source(
+                effective_patches[rel_f],
+                target_filename=rel_f,
+                timeout_seconds=ruff_timeout_s,
+            )
+            cmp_ruff = rca.compare_ruff_diagnostics_diff_aware(
+                before_source=original_texts[rel_f],
+                after_source=effective_patches[rel_f],
+                before_result=b_ruff,
+                after_result=a_ruff,
+            )
+            ruff_comparisons[rel_f] = cmp_ruff
+            new_codes = [str(d.get("code") or "") for d in (cmp_ruff.get("newly_introduced") or [])]
+            chk_name = "ruff_check_diff_aware" if len(sorted_targets) == 1 else f"ruff_check_diff_aware:{rel_f}"
+            checks.append({
+                "name": chk_name,
+                "passed": bool(cmp_ruff.get("accepted")),
+                "detail": (
+                    f"{rel_f}: clean (status={cmp_ruff.get('status')}, shifted={cmp_ruff.get('preserved_or_shifted_count', 0)})"
+                    if cmp_ruff.get("accepted")
+                    else f"{rel_f}: newly_introduced={new_codes} status={cmp_ruff.get('status')}"
+                ),
+            })
 
     # 1. Independently execute the required public test suite against the in-memory patched candidate
     public_res = protected_repo_verifier.verify_repository_public_suite_protected(
         workspace_path=workspace_path,
         test_rel_path=public_test_rel_path,
-        target_file=target_file,
-        patched_content=patched_content,
+        target_file=norm_target,
+        patched_content=effective_patches[norm_target],
+        patched_files=effective_patches,
         project_id=project_id,
         run_id=run_id,
         native_execution_id=native_execution_id,
         native_lease_id=native_lease_id,
         native_idempotency_key=native_idempotency_key,
-        seconds=max(1, min(int(timeout_seconds), 15)),
+        seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
     )
     pub_passed = bool(
         public_res.get("status") not in ("not_evaluated", "failed", "timed_out", "backend_error", "cleanup_unverified", "held_containment_backend_required")
@@ -1097,15 +1215,16 @@ def apply_and_verify_repository_patch(
         try:
             holdout_res = protected_repo_verifier.verify_repository_candidate_protected(
                 workspace_path=workspace_path,
-                target_file=target_file,
-                patched_content=patched_content,
+                target_file=norm_target,
+                patched_content=effective_patches[norm_target],
+                patched_files=effective_patches,
                 holdout_test_dir=holdout_test_dir,
                 project_id=project_id,
                 run_id=run_id,
                 native_execution_id=native_execution_id,
                 native_lease_id=native_lease_id,
                 native_idempotency_key=native_idempotency_key,
-                seconds=max(1, min(int(timeout_seconds), 15)),
+                seconds=max(1, min(int(math.ceil(float(timeout_seconds))), 15)),
             )
             failed_reqs = [
                 f"{c.get('case_id')}[{c.get('requirement_id')}]"
@@ -1169,10 +1288,21 @@ def apply_and_verify_repository_patch(
         ),
     })
 
-    # Only write patched_content to workspace if all checks so far passed (or revert_on_failure is False)
+    # Only write patched_content to workspace if all checks so far passed (or revert_on_failure is False).
+    # Wrap multi-file commit in atomic rollback so any mid-write IOError/interruption restores all files.
     prelim_passed = all(c["passed"] for c in checks)
     if prelim_passed or not revert_on_failure:
-        target_path.write_text(patched_content, encoding="utf-8")
+        try:
+            for rel_f in sorted_targets:
+                target_paths_by_rel[rel_f].write_text(effective_patches[rel_f], encoding="utf-8")
+        except BaseException:
+            if revert_on_failure:
+                for rel_f in sorted_targets:
+                    try:
+                        target_paths_by_rel[rel_f].write_text(original_texts[rel_f], encoding="utf-8")
+                    except OSError:
+                        pass
+            raise
 
     after_hashes: Dict[str, str] = {}
     for p in sorted(root.rglob("*")):
@@ -1181,7 +1311,7 @@ def apply_and_verify_repository_patch(
 
     unrelated_modified = [
         k for k in set(before_hashes.keys()) | set(after_hashes.keys())
-        if k != norm_target and before_hashes.get(k) != after_hashes.get(k)
+        if k not in effective_patches and before_hashes.get(k) != after_hashes.get(k)
     ]
     checks.append({
         "name": "unrelated_files_preserved",
@@ -1191,7 +1321,8 @@ def apply_and_verify_repository_patch(
 
     accepted = all(c["passed"] for c in checks)
     if not accepted and revert_on_failure:
-        target_path.write_text(original_text, encoding="utf-8")
+        for rel_f in sorted_targets:
+            target_paths_by_rel[rel_f].write_text(original_texts[rel_f], encoding="utf-8")
 
     fs_net_contained = bool(
         public_res.get("filesystem_and_network_containment") is True
@@ -1243,11 +1374,36 @@ def apply_and_verify_repository_patch(
         "independent_result_authority": True,
         "cleanup_confirmed": all_cleanup_confirmed,
         "target_file": norm_target,
-        "before_sha256": before_hashes.get(norm_target),
-        "after_sha256": candidate_file_sha if accepted else before_hashes.get(norm_target),
+        "target_files": sorted_targets,
+        "per_file_before_sha256": {k: before_hashes.get(k) for k in sorted_targets},
+        "per_file_after_sha256": {
+            k: (candidate_shas[k] if accepted else before_hashes.get(k))
+            for k in sorted_targets
+        },
+        "before_sha256": (
+            before_hashes.get(norm_target)
+            if len(sorted_targets) == 1
+            else hashlib.sha256(
+                json.dumps({k: before_hashes.get(k) for k in sorted_targets}, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+        ),
+        "after_sha256": (
+            (candidate_file_sha if accepted else before_hashes.get(norm_target))
+            if len(sorted_targets) == 1
+            else (
+                candidate_file_sha
+                if accepted
+                else hashlib.sha256(
+                    json.dumps({k: before_hashes.get(k) for k in sorted_targets}, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest()
+            )
+        ),
         "candidate_file_sha256": candidate_file_sha,
+        "per_file_before_sha256": {k: before_hashes.get(k) for k in sorted_targets},
+        "per_file_candidate_sha256": candidate_shas,
+        "ruff_comparisons": ruff_comparisons,
         "unrelated_files_preserved": len(unrelated_modified) == 0,
-        "unrelated_file_hashes": {k: v for k, v in after_hashes.items() if k != norm_target},
+        "unrelated_file_hashes": {k: v for k, v in after_hashes.items() if k not in effective_patches},
         "unified_diff": unified_diff,
         "checks": checks,
         "containment": containment_summary,
@@ -1341,6 +1497,8 @@ class ToolCatalogue:
                     "native_execution_id": "str|None",
                     "native_lease_id": "str|None",
                     "native_idempotency_key": "str|None",
+                    "patched_files": "dict|None",
+                    "enable_ruff_check": "bool|None",
                 },
                 output_schema={"accepted": "bool", "status": "str", "unified_diff": "str", "checks": "list[dict]"},
                 permissions=["write_scoped_workspace", "isolated_code_sandbox"],
@@ -1603,7 +1761,7 @@ class ToolCatalogue:
                 workspace_path=str(arguments.get("workspace_path") or ""),
                 test_rel_path=arguments.get("test_rel_path"),
                 extra_test_dir=arguments.get("extra_test_dir"),
-                timeout_seconds=float(arguments.get("timeout_seconds") or 15.0),
+                timeout_seconds=float(arguments["timeout_seconds"]) if arguments.get("timeout_seconds") is not None else 15.0,
             )
             return {
                 "tool_id": tool_id,
@@ -1620,12 +1778,14 @@ class ToolCatalogue:
                 public_test_rel_path=arguments.get("public_test_rel_path"),
                 holdout_test_dir=arguments.get("holdout_test_dir"),
                 revert_on_failure=bool(arguments.get("revert_on_failure", True)),
-                timeout_seconds=float(arguments.get("timeout_seconds") or 15.0),
+                timeout_seconds=float(arguments["timeout_seconds"]) if arguments.get("timeout_seconds") is not None else 15.0,
                 project_id=str(arguments.get("project_id") or "proj_repo_verif"),
                 run_id=str(arguments.get("run_id") or "run_repo_verif"),
                 native_execution_id=str(arguments.get("native_execution_id") or "exec_bound"),
                 native_lease_id=str(arguments.get("native_lease_id") or "lease_bound"),
                 native_idempotency_key=str(arguments.get("native_idempotency_key") or "idem_bound"),
+                patched_files=arguments.get("patched_files") if isinstance(arguments.get("patched_files"), dict) else None,
+                enable_ruff_check=bool(arguments.get("enable_ruff_check", False)),
             )
             return {
                 "tool_id": tool_id,

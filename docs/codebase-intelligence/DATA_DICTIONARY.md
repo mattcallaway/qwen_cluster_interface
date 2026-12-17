@@ -1,8 +1,8 @@
 # DATABASE & DATA FLOW DICTIONARY
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
-Catalogs `122` storage structures (`118` SQLite tables/FTS5 virtual tables across 3 SQLite databases + `4` structured filesystem vaults) and `2,178` AST-extracted SQL operations.
+Catalogs `122` storage structures (`118` SQLite tables/FTS5 virtual tables across 3 SQLite databases + `4` structured filesystem vaults) and `2,194` AST-extracted SQL operations.
 Use `query_index table <name>` for full column/FK/trigger schemas and `query_index table-consumers <name>` for every reader/writer symbol.
 
 ## Complete Schema & Consumer Catalog
@@ -35,12 +35,12 @@ Use `query_index table <name>` for full column/FK/trigger schemas and `query_ind
 | `qwen_collective_sqlite` | `project_decisions_m5` | `table` | `M05` (`app/migrations.py:633`) | 10 | 2 | 0 | 0 | 0 | 0 |
 | `qwen_collective_sqlite` | `project_retrospectives` | `table` | `M05` (`app/migrations.py:586`) | 18 | 1 | 1 | 6 | 4 | 2 |
 | `qwen_collective_sqlite` | `infrastructure_capabilities` | `table` | `M06` (`app/migrations.py:707`) | 24 | 1 | 4 | 6 | 9 | 5 |
-| `qwen_collective_sqlite` | `infrastructure_nodes` | `table` | `M06` (`app/migrations.py:667`) | 26 | 0 | 2 | 60 | 81 | 53 |
+| `qwen_collective_sqlite` | `infrastructure_nodes` | `table` | `M06` (`app/migrations.py:667`) | 26 | 0 | 2 | 60 | 82 | 54 |
 | `qwen_collective_sqlite` | `infrastructure_reconciliations` | `table` | `M06` (`app/migrations.py:761`) | 10 | 2 | 2 | 5 | 6 | 3 |
 | `qwen_collective_sqlite` | `infrastructure_verifications` | `table` | `M06` (`app/migrations.py:782`) | 8 | 2 | 1 | 5 | 7 | 6 |
 | `qwen_collective_sqlite` | `worker_auth_tokens` | `table` | `M07` (`app/migrations.py:802`) | 7 | 1 | 2 | 21 | 17 | 28 |
 | `qwen_collective_sqlite` | `worker_executions` | `table` | `M07` (`app/migrations.py:839`) | 18 | 2 | 3 | 24 | 19 | 26 |
-| `qwen_collective_sqlite` | `worker_task_leases` | `table` | `M07` (`app/migrations.py:817`) | 11 | 1 | 3 | 41 | 66 | 47 |
+| `qwen_collective_sqlite` | `worker_task_leases` | `table` | `M07` (`app/migrations.py:817`) | 11 | 1 | 3 | 41 | 67 | 48 |
 | `qwen_collective_sqlite` | `worker_enrollment_tokens` | `table` | `M08` (`app/migrations.py:879`) | 10 | 0 | 2 | 3 | 3 | 2 |
 | `qwen_collective_sqlite` | `artifact_metadata` | `table` | `M09` (`app/migrations.py:1075`) | 17 | 4 | 2 | 20 | 20 | 18 |
 | `qwen_collective_sqlite` | `model_inference_requests` | `table` | `M09` (`app/migrations.py:1119`) | 16 | 3 | 1 | 14 | 13 | 11 |
@@ -71,7 +71,7 @@ Use `query_index table <name>` for full column/FK/trigger schemas and `query_ind
 | `qwen_collective_sqlite` | `research_search_results` | `table` | `M11` (`app/migrations.py:1388`) | 12 | 2 | 3 | 3 | 1 | 3 |
 | `qwen_collective_sqlite` | `research_source_versions` | `table` | `M11` (`app/migrations.py:1439`) | 9 | 1 | 2 | 5 | 2 | 2 |
 | `qwen_collective_sqlite` | `research_sources` | `table` | `M11` (`app/migrations.py:1409`) | 22 | 1 | 4 | 19 | 15 | 14 |
-| `qwen_collective_sqlite` | `knowledge_freshness_policies` | `table` | `M12` (`app/migrations.py:1727`) | 6 | 0 | 0 | 4 | 0 | 2 |
+| `qwen_collective_sqlite` | `knowledge_freshness_policies` | `table` | `M12` (`app/migrations.py:1727`) | 6 | 0 | 0 | 4 | 2 | 4 |
 | `qwen_collective_sqlite` | `knowledge_impacts` | `table` | `M12` (`app/migrations.py:1646`) | 13 | 6 | 4 | 3 | 2 | 3 |
 | `qwen_collective_sqlite` | `knowledge_promotions` | `table` | `M12` (`app/migrations.py:1706`) | 12 | 2 | 2 | 2 | 3 | 2 |
 | `qwen_collective_sqlite` | `knowledge_records` | `table` | `M12` (`app/migrations.py:1570`) | 34 | 4 | 5 | 13 | 22 | 13 |
@@ -92,13 +92,13 @@ Use `query_index table <name>` for full column/FK/trigger schemas and `query_ind
 | `qwen_collective_sqlite` | `knowledge_conflicts` | `table` | `M18` (`app/migrations.py:2176`) | 10 | 2 | 2 | 2 | 2 | 1 |
 | `qwen_collective_sqlite` | `kv_cache_pages` | `table` | `M19` (`app/migrations.py:2198`) | 14 | 0 | 3 | 1 | 3 | 1 |
 | `qwen_collective_sqlite` | `pipeline_cluster_stages` | `table` | `M19` (`app/migrations.py:2219`) | 11 | 1 | 1 | 5 | 6 | 5 |
-| `qwen_collective_sqlite` | `procedure_outcome_registry` | `table` | `M20` (`app/migrations.py:2323`) | 24 | 1 | 3 | 15 | 5 | 5 |
+| `qwen_collective_sqlite` | `procedure_outcome_registry` | `table` | `M20` (`app/migrations.py:2323`) | 24 | 1 | 3 | 20 | 9 | 7 |
 | `qwen_collective_sqlite` | `project_memory_state` | `table` | `M20` (`app/migrations.py:2297`) | 20 | 2 | 0 | 9 | 10 | 3 |
 | `qwen_collective_sqlite` | `project_requirement_items` | `table` | `M20` (`app/migrations.py:2242`) | 20 | 2 | 3 | 4 | 10 | 2 |
 | `qwen_collective_sqlite` | `project_requirement_revisions` | `table` | `M20` (`app/migrations.py:2276`) | 12 | 2 | 1 | 8 | 3 | 3 |
 | `qwen_collective_sqlite` | `project_artifact_publication_journal` | `table` | `M21` (`app/migrations.py:2465`) | 20 | 2 | 1 | 1 | 9 | 1 |
 | `qwen_collective_sqlite` | `project_epistemic_fts` | `fts5_virtual_table` | `M21` (`app/migrations.py:2430`) | 5 | 0 | 0 | 8 | 9 | 3 |
-| `qwen_collective_sqlite` | `project_epistemic_items` | `table` | `M21` (`app/migrations.py:2393`) | 18 | 2 | 3 | 26 | 8 | 10 |
+| `qwen_collective_sqlite` | `project_epistemic_items` | `table` | `M21` (`app/migrations.py:2393`) | 18 | 2 | 3 | 27 | 8 | 11 |
 | `qwen_collective_sqlite` | `project_task_contracts` | `table` | `M21` (`app/migrations.py:2351`) | 40 | 2 | 1 | 20 | 45 | 20 |
 | `qwen_collective_sqlite` | `project_working_checkpoints` | `table` | `M21` (`app/migrations.py:2439`) | 17 | 2 | 1 | 7 | 2 | 2 |
 | `qwen_collective_sqlite` | `ingested_file_sections` | `table` | `migrations` (`app/migrations.py:2867`) | 8 | 1 | 1 | 2 | 1 | 1 |
@@ -127,7 +127,7 @@ Use `query_index table <name>` for full column/FK/trigger schemas and `query_ind
 | `qwen_collective_sqlite` | `login_attempts` | `table` | `v0_baseline` (`app/database.py:370`) | 4 | 0 | 1 | 13 | 9 | 2 |
 | `qwen_collective_sqlite` | `machine_audits` | `table` | `v0_baseline` (`app/database.py:228`) | 5 | 1 | 0 | 3 | 2 | 3 |
 | `qwen_collective_sqlite` | `machines` | `table` | `v0_baseline` (`app/database.py:201`) | 21 | 0 | 1 | 19 | 18 | 14 |
-| `qwen_collective_sqlite` | `tasks` | `table` | `v0_baseline` (`app/database.py:298`) | 23 | 4 | 4 | 86 | 131 | 69 |
+| `qwen_collective_sqlite` | `tasks` | `table` | `v0_baseline` (`app/database.py:298`) | 23 | 4 | 4 | 86 | 132 | 70 |
 | `qwen_collective_sqlite` | `users` | `table` | `v0_baseline` (`app/database.py:190`) | 5 | 0 | 0 | 5 | 4 | 6 |
 | `qwen_collective_sqlite` | `vps_nodes` | `table` | `v0_baseline` (`app/database.py:320`) | 10 | 0 | 0 | 6 | 3 | 3 |
 | `vps_offline_buffer_sqlite` | `pending_submissions` | `table` | `vps_buffer_init` (`vps_agent/buffer.py:30`) | 10 | 0 | 0 | 5 | 3 | 1 |

@@ -1,6 +1,6 @@
 # PERSISTENT AUDIT COVERAGE LEDGER
 
-> Indexed Commit `d4a455f0761e` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
+> Indexed Commit `baf7c0f3d06a` (`feature/collective-skills-s1`) · Generated `2026-12-16T01:41:37.828560+00:00` · Authoritative data: `docs/codebase-intelligence/data/*.jsonl` & `index.sqlite`
 
 ## Coverage Depth Scale (Strictly Separated from Structural Indexing)
 
@@ -16,7 +16,7 @@
 | Target Kind | Total Targets | Logic Reviewed (`>= L3`) | Awaiting Logic Review (`< L3`) | Stale (`is_stale=1`) |
 |---|---:|---:|---:|---:|
 | `feature` | 18 | **18** | **0** | 0 |
-| `file` | 287 | **224** | **63** | 0 |
+| `file` | 297 | **224** | **73** | 5 |
 | `route` | 287 | **287** | **0** | 0 |
 
 ## 2. Top 35 Highest-Priority Unreviewed Production Files (Explainable Gap Ranking)

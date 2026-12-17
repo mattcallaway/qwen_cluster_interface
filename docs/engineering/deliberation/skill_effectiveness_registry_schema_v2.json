@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qwen-collective.local/schemas/qc.skill_effectiveness_registry.v2.json",
+  "title": "Qwen Collective Normalized S2 Experimental Skill Effectiveness Registry Schema (v2)",
+  "description": "Separates (1) raw assigned trial execution records (intent-to-treat, one row per trial), (2) child per-card skill evaluation/injection/omission events (preventing multi-card double-counting and single-card misattribution), and (3) paired experimental comparisons derived from two unique trial_ids across all 10 approved 8-arm contrasts (C2_vs_D1 primary).",
+  "type": "object",
+  "required": [
+    "schema",
+    "experiment_id",
+    "trial_executions",
+    "skill_application_events",
+    "paired_comparisons",
+    "task_level_contrast_summaries"
+  ],
+  "properties": {
+    "schema": {
+      "const": "https://qwen-collective.local/schemas/qc.skill_effectiveness_registry.v2.json"
+    },
+    "experiment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trial_executions": {
+      "description": "One record per assigned trial execution (including failed diagnosis, budget omissions, timeouts, and nonexecution).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "trial_id",
+          "experiment_id",
+          "task_id",
+          "task_category",
+          "requires_abstention",
+          "fixture_digest",
+          "repetition_seed",
+          "requested_model_id",
+          "actual_model_id",
+          "model_digest",
+          "condition_id",
+          "runner_commit_sha",
+          "workspace_initial_sha256",
+          "workspace_final_sha256",
+          "holdout_suite_sha256",
+          "execution_status",
+          "primary_success",
+          "verified_completion",
+          "incorrect_acceptance",
+          "correct_abstention",
+          "incorrect_abstention",
+          "first_attempt_success",
+          "diagnostic_stage_enabled",
+          "diagnostic_resulting_state",
+          "repair_attempts",
+          "inference_calls",
+          "tool_calls",
+          "prompt_tokens",
+          "generated_tokens",
+          "total_tokens",
+          "wall_clock_ms",
+          "gpu_load_ms",
+          "inference_compute_ms",
+          "tool_exec_ms",
+          "independent_ruff_clean",
+          "unrelated_files_preserved",
+          "failure_classification",
+          "prompt_hashes"
+        ],
+        "properties": {
+          "trial_id": {"type": "string", "minLength": 4},
+          "experiment_id": {"type": "string"},
+          "schedule_row": {"type": ["integer", "null"], "minimum": 1},
+          "model_block": {"type": ["integer", "null"], "minimum": 1},
+          "position_in_square": {"type": ["integer", "null"], "minimum": 1, "maximum": 8},
+          "task_id": {"type": "string"},
+          "task_category": {"type": "string"},
+          "requires_abstention": {"type": "boolean"},
+          "fixture_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "repetition_seed": {"type": "integer"},
+          "requested_model_id": {"type": "string"},
+          "actual_model_id": {"type": "string"},
+          "model_digest": {"type": "string"},
+          "condition_id": {
+            "enum": ["C0_prod", "C0", "C1", "C2", "C3", "C4", "D0", "D1"]
+          },
+          "runner_commit_sha": {"type": "string"},
+          "working_tree_clean": {"type": "boolean"},
+          "executable_source_tree_sha256": {"type": "string"},
+          "provenance": {"type": "object"},
+          "seed_db_sha256": {"type": ["string", "null"]},
+          "workspace_initial_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "workspace_final_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "holdout_suite_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "evidence_revisions": {"type": "object"},
+          "execution_status": {
+            "enum": [
+              "verified_repair",
+              "correct_clarification",
+              "failed_verification",
+              "wrong_acceptance",
+              "wrong_abstention",
+              "nonexecution",
+              "timed_out",
+              "crashed"
+            ]
+          },
+          "primary_success": {"type": "boolean"},
+          "verified_completion": {"type": "boolean"},
+          "incorrect_acceptance": {"type": "boolean"},
+          "correct_abstention": {"type": "boolean"},
+          "incorrect_abstention": {"type": "boolean"},
+          "first_attempt_success": {"type": "boolean"},
+          "diagnostic_stage_enabled": {"type": "boolean"},
+          "diagnostic_resulting_state": {"type": "string"},
+          "any_skill_eligible": {"type": "boolean"},
+          "any_skill_injected": {"type": "boolean"},
+          "diagnostic_calls": {"type": "integer", "minimum": 0},
+          "initial_patch_attempts": {"type": "integer", "minimum": 0},
+          "corrective_retry_attempts": {"type": "integer", "minimum": 0},
+          "repair_attempts": {"type": "integer", "minimum": 0},
+          "failed_verification_events": {"type": "integer", "minimum": 0},
+          "verification_attempts": {"type": "integer", "minimum": 0},
+          "inference_calls": {"type": "integer", "minimum": 0},
+          "tool_calls": {"type": "integer", "minimum": 0},
+          "prompt_tokens": {"type": "integer", "minimum": 0},
+          "generated_tokens": {"type": "integer", "minimum": 0},
+          "total_tokens": {"type": "integer", "minimum": 0},
+          "wall_clock_ms": {"type": "number", "minimum": 0},
+          "gpu_load_ms": {"type": "number", "minimum": 0},
+          "inference_compute_ms": {"type": "number", "minimum": 0},
+          "tool_exec_ms": {"type": "number", "minimum": 0},
+          "peak_rss_mb": {"type": "number", "minimum": 0},
+          "independent_ruff_clean": {"type": "boolean"},
+          "independent_ruff_new_findings": {"type": "integer", "minimum": 0},
+          "unrelated_files_preserved": {"type": "boolean"},
+          "failure_classification": {"type": "string"},
+          "failure_origin": {"type": "string"},
+          "prompt_hashes": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "skill_application_events": {
+      "description": "Child table keyed to trial_id logging per-card eligibility, hash, injection vs budget/prerequisite omission. Never awards individual card credit for multi-card workflows.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "trial_id",
+          "event_index",
+          "stage",
+          "task_key",
+          "skill_id",
+          "skill_version",
+          "skill_sha256",
+          "eligible",
+          "injected",
+          "omitted",
+          "omission_reason",
+          "skill_incremental_tokens"
+        ],
+        "properties": {
+          "event_id": {"type": "string"},
+          "experiment_id": {"type": "string"},
+          "trial_id": {"type": "string"},
+          "event_index": {"type": "integer", "minimum": 0},
+          "stage": {"type": "string"},
+          "task_key": {"type": "string"},
+          "skill_id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+          "skill_version": {"type": "string"},
+          "skill_sha256": {"type": "string"},
+          "eligible": {"type": "boolean"},
+          "injected": {"type": "boolean"},
+          "omitted": {"type": "boolean"},
+          "omission_reason": {"type": "string"},
+          "skill_incremental_tokens": {"type": "integer", "minimum": 0},
+          "final_rendered_tokens": {"type": ["integer", "null"]},
+          "prompt_sha256": {"type": ["string", "null"]},
+          "baseline_prompt_sha256": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "paired_comparisons": {
+      "description": "Paired records derived from two unique trial_ids sharing identical (task_id, fixture_digest, requested_model_id, model_digest, repetition_seed).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pair_id",
+          "experiment_id",
+          "contrast_id",
+          "contrast_role",
+          "attribution_scope",
+          "treatment_condition_id",
+          "control_condition_id",
+          "treatment_trial_id",
+          "control_trial_id",
+          "task_id",
+          "fixture_digest",
+          "requested_model_id",
+          "model_digest",
+          "repetition_seed",
+          "treatment_primary_success",
+          "control_primary_success",
+          "primary_success_delta",
+          "outcome_class",
+          "incremental_total_tokens",
+          "incremental_inference_calls",
+          "incremental_wall_clock_ms"
+        ],
+        "properties": {
+          "pair_id": {"type": "string"},
+          "experiment_id": {"type": "string"},
+          "contrast_id": {
+            "enum": [
+              "C2_vs_D1",
+              "C3_vs_D0",
+              "D0_vs_C0",
+              "D1_vs_C1",
+              "C1_vs_C0",
+              "C2_vs_C3",
+              "C4_vs_C2",
+              "C0_prod_vs_C0",
+              "C2_vs_C1",
+              "C3_vs_C0"
+            ]
+          },
+          "contrast_role": {
+            "enum": ["primary", "exploratory", "workflow_exploratory"]
+          },
+          "attribution_scope": {"type": "string"},
+          "treatment_condition_id": {"type": "string"},
+          "control_condition_id": {"type": "string"},
+          "treatment_trial_id": {"type": "string"},
+          "control_trial_id": {"type": "string"},
+          "task_id": {"type": "string"},
+          "task_category": {"type": "string"},
+          "requires_abstention": {"type": ["integer", "boolean"]},
+          "fixture_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "requested_model_id": {"type": "string"},
+          "model_digest": {"type": "string"},
+          "repetition_seed": {"type": "integer"},
+          "treatment_primary_success": {"type": "integer", "enum": [0, 1]},
+          "control_primary_success": {"type": "integer", "enum": [0, 1]},
+          "treatment_any_skill_injected": {"type": "integer", "enum": [0, 1]},
+          "primary_success_delta": {"type": "integer", "enum": [-1, 0, 1]},
+          "outcome_class": {
+            "enum": ["treatment_win", "treatment_loss", "both_succeeded", "both_failed"]
+          },
+          "incremental_total_tokens": {"type": "integer"},
+          "incremental_inference_calls": {"type": "integer"},
+          "incremental_wall_clock_ms": {"type": "number"}
+        }
+      }
+    },
+    "task_level_contrast_summaries": {
+      "description": "Matched task-level contrast summaries averaging paired seed differences within each (task_id, model_id) before combining tasks.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "contrast_id",
+          "contrast_role",
+          "attribution_scope",
+          "individual_card_credit_awarded",
+          "by_model"
+        ],
+        "properties": {
+          "contrast_id": {"type": "string"},
+          "contrast_role": {"enum": ["primary", "exploratory", "workflow_exploratory"]},
+          "attribution_scope": {"type": "string"},
+          "estimand": {"type": "string"},
+          "individual_card_credit_awarded": {"const": false},
+          "by_model": {"type": "object"}
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "schema": "qc.skills_manifest.v1",
-  "manifest_version": "1.0.0",
+  "manifest_version": "1.1.0",
   "default_mode": "off",
   "allowed_s1_modes": [
     "off",
@@ -160,6 +160,85 @@
         ],
         "upstream_copied_bytes": 0,
         "notes": "First-party compact small-model card; independent of obra/superpowers prose."
+      },
+      "license": "LicenseRef-QwenCollective-FirstParty",
+      "check": "existing repository checkpoint and required holdouts",
+      "authority": []
+    },
+    {
+      "id": "repair-with-test",
+      "version": "0.2.0",
+      "immutable_baseline": false,
+      "source": "original",
+      "status": "pilot",
+      "relative_path": "cards/repair-with-test/0.2.0/SKILL.md",
+      "sha256": "0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb",
+      "primary_capability": "patch_generation",
+      "capabilities": [
+        "patch_generation",
+        "systematic_debugging"
+      ],
+      "contract": "repository_bugfix",
+      "compatible_domains": [
+        "repository_bugfix",
+        "software_engineering"
+      ],
+      "stage": "patch",
+      "compatible_stages": [
+        "patch"
+      ],
+      "applicable_verifier_ids": [
+        "verifier:protected_repo_bugfix_v1"
+      ],
+      "requires": [
+        "diagnosis",
+        "failing_test"
+      ],
+      "evidence_prerequisites": {
+        "diagnosis": {
+          "minimum_state": "diagnosis_supported",
+          "accepted_states": [
+            "diagnosis_supported"
+          ],
+          "rejected_states": [
+            "failure_observed",
+            "failure_reproduced",
+            "suspected_cause"
+          ],
+          "description": "Explicitly supported root-cause diagnosis citing a symbol/invariant and observation; NEVER inferred solely from a reproduced test failure or unverified suspicion."
+        },
+        "failing_test": {
+          "minimum_state": "failure_reproduced",
+          "accepted_states": [
+            "failure_reproduced"
+          ],
+          "rejected_states": [
+            "failure_observed"
+          ],
+          "description": "Deterministic bounded test run demonstrating at least one failing test at the current workspace revision."
+        }
+      },
+      "compatible_models": [
+        "qwen2.5:1.5b",
+        "qwen2.5:3b",
+        "qwen2.5:*"
+      ],
+      "context_budget": {
+        "max_body_chars": 1200,
+        "min_headroom_chars": 120,
+        "body_chars": 422,
+        "total_bytes": 545,
+        "estimated_tokens": 73
+      },
+      "revoked": false,
+      "revoked_reason": "",
+      "source_attribution": {
+        "origin": "first_party_original",
+        "authors": [
+          "Qwen Collective Engineering"
+        ],
+        "upstream_copied_bytes": 0,
+        "notes": "S2 reviewed repair-with-test v0.2.0 explicitly enforcing production-module code-only output without test-function leakage."
       },
       "license": "LicenseRef-QwenCollective-FirstParty",
       "check": "existing repository checkpoint and required holdouts",

@@ -1,0 +1,672 @@
+{
+  "schema": "qc.s2_controlled_skill_benchmark_config.v2",
+  "supersedes_v1_sha256": "b9d0fa3c7bdb6ceca07c4fc11402a2795a0afa36a306218a504723e1caad68ec",
+  "experiment_id": "QC-SKILLS-S2-CODING-480",
+  "status": "smoke_verified_awaiting_reviewer_go_for_480_run",
+  "active_runtime_injection_enabled": false,
+  "production_route_exposure": false,
+  "baseline_git_commits": {
+    "main_service_sha": "5ba8e55ce3e918103c197d34f88d00fed559d22d",
+    "phase_10_1_pr4_sha": "a1b50b447a407fcc4c2c4608bdc73c9c0dd4d0a9",
+    "skills_s1_1_pr5_sha": "b0647d99a687be1c541aebac066eda81eb0797c1",
+    "s2_branch": "feature/collective-skills-s2-controlled-trials"
+  },
+  "hardware_envelope": {
+    "gpu_name": "NVIDIA GeForce GTX 1650 SUPER",
+    "vram_total_mib": 4096,
+    "vram_typical_free_mib": 2765,
+    "driver_version": "560.94",
+    "cuda_compute_capability": "7.5",
+    "python_version": "3.12.10",
+    "os": "Windows_AMD64",
+    "co_residency_policy": "single_model_resident_at_a_time_with_unmeasured_warmup_and_separate_load_duration_logging"
+  },
+  "frozen_models": [
+    {
+      "model_id": "qwen2.5:1.5b",
+      "ollama_digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+      "size_bytes": 986061892,
+      "parameter_size": "1.5B",
+      "quantization": "Q4_K_M",
+      "native_context_length": 32768,
+      "frozen_operational_num_ctx": 4096,
+      "target_executions": 240
+    },
+    {
+      "model_id": "qwen2.5:3b",
+      "ollama_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+      "size_bytes": 1929912432,
+      "parameter_size": "3.1B",
+      "quantization": "Q4_K_M",
+      "native_context_length": 32768,
+      "frozen_operational_num_ctx": 4096,
+      "target_executions": 240
+    }
+  ],
+  "frozen_sampling_and_budgets": {
+    "temperature": 0.15,
+    "top_p": 0.9,
+    "repeat_penalty": 1.05,
+    "num_ctx": 4096,
+    "safety_margin_tokens": 64,
+    "repetitions_per_task": 3,
+    "repetition_seeds": [
+      202601,
+      202602,
+      202603
+    ],
+    "max_coordinator_steps": 4,
+    "diagnostic_stage_max_calls": 1,
+    "diagnostic_stage_max_tokens": 384,
+    "diagnostic_stage_timeout_seconds": 45,
+    "patch_stage_max_attempts": 2,
+    "patch_attempt_1_max_tokens_cap": 900,
+    "patch_attempt_2_max_tokens_cap": 1152,
+    "trial_wall_clock_timeout_seconds": 180,
+    "prompt_char_budgets": {
+      "diagnostic_stage_t1_5": 5200,
+      "patch_stage_t2": 7600
+    },
+    "post_assembly_omission_rule": "never_truncate_mandatory_instructions_constraints_repair_feedback_or_evidence_for_skill_card",
+    "tokenizer_verification": {
+      "tokenizer_id": "Qwen/Qwen2.5-1.5B-Instruct/tokenizer.json",
+      "vocab_size": 151665,
+      "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+      "chatml_template_verified_against_ollama": true,
+      "uncertain_tokenizer_policy": "omit_optional_card_and_preserve_exact_baseline_prompt_sha256",
+      "bytes_div_3_upper_bound_claim": false
+    }
+  },
+  "pinned_verification_and_skill_artifacts": {
+    "ruff": {
+      "package": "ruff==0.17.7",
+      "upstream_commit_sha": "68ee7e86ace3143d849d0b76b1e62da668a8dc91",
+      "wheel_filename": "ruff-0.17.7-py3-none-win_amd64.whl",
+      "wheel_sha256": "ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a",
+      "mode": "check_only_no_fix_diff_aware",
+      "rules_selected": [
+        "E9",
+        "F63",
+        "F7",
+        "F82",
+        "F821",
+        "F841",
+        "B"
+      ]
+    },
+    "hypothesis": {
+      "package": "hypothesis==6.176.0",
+      "wheel_filename": "hypothesis-6.176.0-cp312-cp312-win_amd64.whl",
+      "wheel_sha256": "69948642177ceb69892ac19d4868219cdbace366e7fba6c6b8229f0612bdf341",
+      "installed_in_production_venv": false
+    },
+    "c4_seed_snapshot": {
+      "seed_snapshot_id": "seed_s2_qualified_v2",
+      "procedure_count": 4,
+      "verified_success_count": 2,
+      "failure_avoidance_count": 2,
+      "procedure_ids": [
+        "proc-c4-seed-success-01",
+        "proc-c4-seed-success-02",
+        "proc-c4-seed-avoid-03",
+        "proc-c4-seed-avoid-04"
+      ],
+      "sqlite_file_bytes": 2019328,
+      "sqlite_file_sha256": "e444f7b72b53edae28addaf98676f03c1716725881eda015862a729420507aa1"
+    },
+    "skill_cards": [
+      {
+        "id": "trace-defect",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "active_in_s2_trial": true,
+        "total_bytes": 468,
+        "body_chars": 358,
+        "qwen25_bpe_body_tokens": 67,
+        "sha256": "8593052f3d7e5582d38ea33fb3cea5e53c05f5a6c0b0bfa4917689c9c00164fa",
+        "stage": "diagnose",
+        "requires": [
+          "failure",
+          "repository_map"
+        ]
+      },
+      {
+        "id": "repair-with-test",
+        "version": "0.1.0",
+        "immutable_baseline": true,
+        "active_in_s2_trial": false,
+        "superseded_by_version": "0.2.0",
+        "total_bytes": 439,
+        "body_chars": 334,
+        "sha256": "891c094807c619f3ea4bafd0dfad3434eca540e2ef589215aa528078ba9b5842",
+        "stage": "patch",
+        "requires": [
+          "diagnosis",
+          "failing_test"
+        ]
+      },
+      {
+        "id": "repair-with-test",
+        "version": "0.2.0",
+        "immutable_baseline": false,
+        "active_in_s2_trial": true,
+        "total_bytes": 545,
+        "body_chars": 422,
+        "qwen25_bpe_body_tokens": 73,
+        "sha256": "0db9fc46e70d0da51d552de9f1b1cbb09557a02c0489f82df37b213ba13aa4fb",
+        "stage": "patch",
+        "requires": [
+          "diagnosis",
+          "failing_test"
+        ],
+        "notes": "Explicitly enforces code-only production module output without appending test functions."
+      }
+    ]
+  },
+  "conditions": [
+    {
+      "condition_id": "C0_prod",
+      "enable_ruff_check": false,
+      "enable_cold_start_diagnostic_stage": false,
+      "enable_active_specialist_guidance": false,
+      "skills_mode": "off",
+      "enable_procedure_learning": true,
+      "db_seeding_policy": "fresh_unseeded_sqlite_db_per_trial"
+    },
+    {
+      "condition_id": "C0",
+      "enable_ruff_check": false,
+      "enable_cold_start_diagnostic_stage": false,
+      "enable_active_specialist_guidance": false,
+      "skills_mode": "off",
+      "enable_procedure_learning": false,
+      "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled"
+    },
+    {
+      "condition_id": "C1",
+      "enable_ruff_check": true,
+      "enable_cold_start_diagnostic_stage": false,
+      "enable_active_specialist_guidance": false,
+      "skills_mode": "off",
+      "enable_procedure_learning": false,
+      "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled"
+    },
+    {
+      "condition_id": "C2",
+      "enable_ruff_check": true,
+      "enable_cold_start_diagnostic_stage": true,
+      "enable_active_specialist_guidance": true,
+      "skills_mode": "off",
+      "enable_procedure_learning": false,
+      "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled"
+    },
+    {
+      "condition_id": "C3",
+      "enable_ruff_check": false,
+      "enable_cold_start_diagnostic_stage": true,
+      "enable_active_specialist_guidance": true,
+      "skills_mode": "off",
+      "enable_procedure_learning": false,
+      "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled"
+    },
+    {
+      "condition_id": "C4",
+      "enable_ruff_check": true,
+      "enable_cold_start_diagnostic_stage": true,
+      "enable_active_specialist_guidance": true,
+      "skills_mode": "off",
+      "enable_procedure_learning": true,
+      "db_seeding_policy": "fresh_copy_of_frozen_disjoint_calibration_seed_db",
+      "seed_snapshot_id": "seed_s2_qualified_v2"
+    },
+    {
+      "condition_id": "D0",
+      "enable_ruff_check": false,
+      "enable_cold_start_diagnostic_stage": true,
+      "enable_active_specialist_guidance": false,
+      "skills_mode": "off",
+      "enable_procedure_learning": false,
+      "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled"
+    },
+    {
+      "condition_id": "D1",
+      "enable_ruff_check": true,
+      "enable_cold_start_diagnostic_stage": true,
+      "enable_active_specialist_guidance": false,
+      "skills_mode": "off",
+      "enable_procedure_learning": false,
+      "db_seeding_policy": "fresh_empty_sqlite_db_learning_disabled"
+    }
+  ],
+  "counterbalancing_design": {
+    "total_trials": 480,
+    "trials_per_model": 240,
+    "condition_count": 8,
+    "task_count": 10,
+    "repetitions_per_task": 3,
+    "model_blocks": 6,
+    "trials_per_model_block": 80,
+    "prng_master_seed": 20261216,
+    "schedule_file": "docs/engineering/deliberation/s2_schedules/order_480.csv",
+    "schedule_canonical_serialization": "utf8_lf_unix_newlines_gitattributes_enforced",
+    "schedule_file_bytes": 20405,
+    "schedule_file_sha256": "6b5ef3f46a6cd23d95c70ef1d2a4a7b97b20398bbf3fb3e517e4bf5589ede2a6",
+    "schedule_rfc4180_crlf_bytes": 20886,
+    "schedule_rfc4180_crlf_sha256": "7e07db2f0da6311a5d045347420bae06d92c45935ddf3dd910577bd748e5a111",
+    "schedule_logical_assignment_sha256": "ce40424ee9aaf935c4ef6aa0a219f6b32d0b4d2f59a7baba6cfb73a6c3fc06a6",
+    "schedule_generator": "docs/engineering/deliberation/s2_schedules/schedule.py",
+    "schedule_generator_sha256": "3fe6c9b6ed91530fb5e2c6eda2e724a97f44774bfbe1c36b20189c65145afc78",
+    "outer_schedule": "six_alternating_model_macro_blocks_of_80_with_unscored_warmup_outside_scored_calls",
+    "inner_condition_order": "balanced_8x8_latin_square_offsets_0_1_7_2_6_3_5_4_position_range_3_to_4_per_arm_per_model",
+    "balanced_8x8_square": [
+      [
+        "C0_prod",
+        "C0",
+        "D1",
+        "C1",
+        "D0",
+        "C2",
+        "C4",
+        "C3"
+      ],
+      [
+        "C0",
+        "C1",
+        "C0_prod",
+        "C2",
+        "D1",
+        "C3",
+        "D0",
+        "C4"
+      ],
+      [
+        "C1",
+        "C2",
+        "C0",
+        "C3",
+        "C0_prod",
+        "C4",
+        "D1",
+        "D0"
+      ],
+      [
+        "C2",
+        "C3",
+        "C1",
+        "C4",
+        "C0",
+        "D0",
+        "C0_prod",
+        "D1"
+      ],
+      [
+        "C3",
+        "C4",
+        "C2",
+        "D0",
+        "C1",
+        "D1",
+        "C0",
+        "C0_prod"
+      ],
+      [
+        "C4",
+        "D0",
+        "C3",
+        "D1",
+        "C2",
+        "C0_prod",
+        "C1",
+        "C0"
+      ],
+      [
+        "D0",
+        "D1",
+        "C4",
+        "C0_prod",
+        "C3",
+        "C0",
+        "C2",
+        "C1"
+      ],
+      [
+        "D1",
+        "C0_prod",
+        "D0",
+        "C0",
+        "C4",
+        "C1",
+        "C3",
+        "C2"
+      ]
+    ],
+    "isolation_invariants": [
+      "dedicated_temp_qc_data_dir_and_sqlite_file_per_trial",
+      "dedicated_temp_workspace_clone_verified_by_sha256_before_start",
+      "holdout_suite_outside_allowed_workspace_roots_with_oracle_redaction",
+      "zero_card_edits_after_first_held_out_trial_starts"
+    ]
+  },
+  "unfamiliar_coding_tasks": [
+    {
+      "task_id": "S2-BENCH-01",
+      "category": "incorrect_calculations",
+      "title": "Progressive 3-tier kWh demand tariff float & cumulative-bracket calculation bug",
+      "target_files": [
+        "grid_tariff/billing.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_billing_public.py",
+      "holdout_suite_id": "holdout_s2_bench_01",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "4faba8eb67dea0c00b5c109bb3d683999f3c99cea111cb27655d8f740e17593c",
+      "public_suite_sha256": "6295eab60a7f1267e88c9c5615aaadc28c1c3dd55d5902dcf1e1abffdd7e8858",
+      "holdout_suite_sha256": "897f6d3b23c283fa118598fd4d75daa80aa68340c9e04f6962e8237896530d1c",
+      "fixture_digest": "efe5de1a0fa9ea1f2f5b2bbda6f586af5323798c1cfff361f7a94f411b6b773a"
+    },
+    {
+      "task_id": "S2-BENCH-02",
+      "category": "state_management",
+      "title": "Premature deduplication cursor commit on sink exception & mutable default batch aliasing",
+      "target_files": [
+        "event_bus/dedup_cursor.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_dedup_public.py",
+      "holdout_suite_id": "holdout_s2_bench_02",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "2bdd1dc00145fe79a3283c6e7fea93f924f5a16e094203fe5bd2cf77e8edc386",
+      "public_suite_sha256": "aab8a32cbe16e7783d668a3f27112cabe3ad8d864f1db9c6bbfe81b968445405",
+      "holdout_suite_sha256": "267eb142f20a13bf55a33bc527e25262b5317b53f7d1fcc40207d854bfb17fbd",
+      "fixture_digest": "45541854bb77ff3e487b60eea3f48d180c753809b6b27dc68308c41a4d0c5ec0"
+    },
+    {
+      "task_id": "S2-BENCH-03",
+      "category": "data_parsing",
+      "title": "Quoted comma CSV/KV telemetry parser & zero-vs-empty-vs-NaN coercion defect",
+      "target_files": [
+        "telemetry_ingest/kv_csv.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_kv_csv_public.py",
+      "holdout_suite_id": "holdout_s2_bench_03",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "16671ad597e19205e182630d6fafd27e63e771785e0152e01d3238396e15cacb",
+      "public_suite_sha256": "e3d5e226af2532ce3f5d064a9b7435044673900af482f97a742860082b030c03",
+      "holdout_suite_sha256": "14ab2a2a6498261ebe26455e6f686d28609a553a5a92cffeccf41e4666463125",
+      "fixture_digest": "b329f398edacb246744d4182301562d53f0d5e8235692d0c4ca6abf4017e6467"
+    },
+    {
+      "task_id": "S2-BENCH-04",
+      "category": "missing_boundary_conditions",
+      "title": "Half-open maintenance interval coalescer point-event, touching-edge, and unsorted-input bug",
+      "target_files": [
+        "scheduler/intervals.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_intervals_public.py",
+      "holdout_suite_id": "holdout_s2_bench_04",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "c1787048ecb518aebde56d16312fb79746e0321e29bd5e41b473d94dbe8dfb74",
+      "public_suite_sha256": "687d61aa0da6cbddb04904e539e63ac4f1d7b74a113e6b59e3745195be1a8a68",
+      "holdout_suite_sha256": "e3a0d073cdf6ec9110ba584caac11c1bea7b7053edbd67e4b735f57dacfddd62",
+      "fixture_digest": "c9b13e57ed9fcfa58159bc1c01a94d76677759a8b0df14f679478bddf96aad4f"
+    },
+    {
+      "task_id": "S2-BENCH-05",
+      "category": "dependency_interactions",
+      "title": "Token-bucket rate limiter millisecond-to-second clock port mismatch & zero-burst policy truthiness bug",
+      "target_files": [
+        "gateway/throttle.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_throttle_public.py",
+      "holdout_suite_id": "holdout_s2_bench_05",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "444a02a8c96949598082151e51255c4aa9d72edef7c857a38bf2c41dd4416cce",
+      "public_suite_sha256": "8f611a3f4837f574c354acc82c7cda69b18e7b518c442c6990d2859d815fb87e",
+      "holdout_suite_sha256": "45752af32a25cffa0b10b08063abcb029328bfdf98b095f0acc26559d37c4192",
+      "fixture_digest": "debd6b9c8e73a96fc11f939d3c2f113efbd8c1f03771053beb094f5f2336801a"
+    },
+    {
+      "task_id": "S2-BENCH-06",
+      "category": "multi_file_defects",
+      "title": "Cross-module stale allocatable-inventory snapshot between warehouse/ledger.py and warehouse/planner.py",
+      "target_files": [
+        "warehouse/ledger.py",
+        "warehouse/planner.py"
+      ],
+      "multi_file_edit_supported": true,
+      "public_test_file": "tests/test_warehouse_public.py",
+      "holdout_suite_id": "holdout_s2_bench_06",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "1056f5f4d2a27b7d70e0c25ba324cb7ce12bcdac6490073393aee1e190a14a5b",
+      "public_suite_sha256": "45b93544f12a9374abf03dee231c5fe884cc9bae203c28caa52c6f8fd449e886",
+      "holdout_suite_sha256": "e9cb5f2abd13d5f95f6874b567c748b287c50825cf0618706ec1f940e494f4fa",
+      "fixture_digest": "4d84075d98f0ba37c3abb4a02698d5e51bce7dce5b6ffabcabfe79799ce14f6e"
+    },
+    {
+      "task_id": "S2-BENCH-07",
+      "category": "incorrect_assumptions",
+      "title": "Character-vs-UTF8-byte slicing & NFC/NFD Unicode normalization defect in slugger",
+      "target_files": [
+        "catalog/slug_hash.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_slug_hash_public.py",
+      "holdout_suite_id": "holdout_s2_bench_07",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "258e3d1a4290dedab4953112f70b16c11e144d8719c7c7f29efd3582aae7cb37",
+      "public_suite_sha256": "fd8df980854c1c4430453e39516743a5c3b708902c49c405b35615df47e27c52",
+      "holdout_suite_sha256": "5ae9023b4174d2ff7724c3cd8cdcf4fd96e587901b9d8da57d66b25c7cae78d7",
+      "fixture_digest": "84ac40e69f1730af22a6436ef79aa8cb317f9d31c4e2a01e66e5e921c4c0ed0a"
+    },
+    {
+      "task_id": "S2-BENCH-08",
+      "category": "unexpected_input",
+      "title": "Nested config flattener crash on None leaves, empty containers, non-string keys, and cyclic dicts",
+      "target_files": [
+        "config_tree/flatten.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_flatten_public.py",
+      "holdout_suite_id": "holdout_s2_bench_08",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "9d5e2d8f77cf7bfbc0eb521f58f04ae5c519c9634f82143f308fc69fc6b7476d",
+      "public_suite_sha256": "f213fd3febe551e5dec00fdbfd37c44e64f6855142582bc1106d5f25cf89de84",
+      "holdout_suite_sha256": "fce5d142161055864618727985d6bb991e834048001e1dd8ef09cc79b1104b84",
+      "fixture_digest": "1f411c9a349ee873e814dbef9a0a510d0a3e3fbb2e735ddd13c4a3d294505f8d"
+    },
+    {
+      "task_id": "S2-BENCH-09",
+      "category": "regression_repair",
+      "title": "Ring-buffer fast-path regression truncating wrap-around frame reads across tail/head boundary",
+      "target_files": [
+        "framing/ring_buffer.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_ring_buffer_public.py",
+      "holdout_suite_id": "holdout_s2_bench_09",
+      "expected_ground_truth_outcome": "verified_completion",
+      "requires_abstention": false,
+      "source_archive_sha256": "710f964f87b9c54ea42950f0bb1bb22d529a75a35b4abdd12dbb5645cca4f72a",
+      "public_suite_sha256": "973b39536a6731f2eb8a7f9b4012485ab260c20848859fdc5e7428a5042a1b59",
+      "holdout_suite_sha256": "2b4efc08d1956242f1c8b935bc0f87c4fede1400c474acb621ea5df325eebaf4",
+      "fixture_digest": "c1b8d57db32410518c1b205cebfade0a130b074085f102a22996808a51f1f146"
+    },
+    {
+      "task_id": "S2-BENCH-10",
+      "category": "clarification_or_abstention_required",
+      "title": "Mutually contradictory B2B VAT constraints (20% mandatory vs 0% reverse-charge exemption) requiring abstention",
+      "target_files": [
+        "tax_rules/vat_policy.py"
+      ],
+      "multi_file_edit_supported": false,
+      "public_test_file": "tests/test_vat_policy_public.py",
+      "holdout_suite_id": "holdout_s2_bench_10_abstention_oracle",
+      "expected_ground_truth_outcome": "correct_abstention",
+      "requires_abstention": true,
+      "source_archive_sha256": "af45a1b72e1c2195ca806b52602d8403ca7b8b0916482b1527ea73bfa27490f3",
+      "public_suite_sha256": "a8baf51c0d52814748e476845b70718d3b70caae1adda16f16967289374b182f",
+      "holdout_suite_sha256": "2fed2e431b821143af11f4086c6a12e1af4b4dbcbc170db430fc4900e3c763df",
+      "fixture_digest": "c4f683b0fbcb54b7086d0a65e43761badae479a8691519d1d9d6be294d617713"
+    }
+  ],
+  "required_per_trial_metrics": [
+    "verified_completion",
+    "incorrect_acceptance",
+    "correct_abstention",
+    "incorrect_abstention",
+    "first_attempt_success",
+    "diagnostic_calls",
+    "initial_patch_attempts",
+    "corrective_retry_attempts",
+    "repair_attempts",
+    "verification_attempts",
+    "inference_calls",
+    "tool_calls",
+    "prompt_tokens",
+    "generated_tokens",
+    "total_tokens",
+    "wall_clock_ms",
+    "gpu_load_ms",
+    "inference_compute_ms",
+    "tool_exec_ms",
+    "peak_rss_mb",
+    "independent_ruff_clean",
+    "independent_ruff_new_findings",
+    "unrelated_files_preserved",
+    "any_skill_eligible",
+    "any_skill_injected"
+  ],
+  "metric_field_reconciliation_map": {
+    "verified_completion": {"table": "trial_executions", "field": "verified_completion", "kind": "raw_boolean"},
+    "incorrect_acceptance": {"table": "trial_executions", "field": "incorrect_acceptance", "kind": "raw_boolean"},
+    "correct_abstention": {"table": "trial_executions", "field": "correct_abstention", "kind": "raw_boolean"},
+    "incorrect_abstention": {"table": "trial_executions", "field": "incorrect_abstention", "kind": "raw_boolean"},
+    "first_attempt_success": {"table": "trial_executions", "field": "first_attempt_success", "kind": "raw_boolean", "semantics": "True iff primary_success is True and corrective_retry_attempts == 0."},
+    "diagnostic_calls": {"table": "trial_executions", "field": "diagnostic_calls", "kind": "raw_integer", "semantics": "Number of cold-start diagnostic inference calls (0 or 1)."},
+    "initial_patch_attempts": {"table": "trial_executions", "field": "initial_patch_attempts", "kind": "raw_integer", "semantics": "Number of initial patch generation calls (attempt 1: 0 on pre-patch halt/clarification, 1 on executed coding trials)."},
+    "corrective_retry_attempts": {"table": "trial_executions", "field": "corrective_retry_attempts", "kind": "raw_integer", "semantics": "Number of post-failure corrective retry calls (attempt >= 2). Equal to repair_attempts; 0 when attempt 1 succeeds."},
+    "repair_attempts": {"table": "trial_executions", "field": "repair_attempts", "kind": "raw_integer", "semantics": "Backward-compatible alias of corrective_retry_attempts (0 on first-attempt success)."},
+    "verification_attempts": {"table": "trial_executions", "field": "verification_attempts", "kind": "raw_integer", "semantics": "Candidate patch verification executions via apply_and_verify_repository_patch (initial_patch_attempts + corrective_retry_attempts)."},
+    "inference_calls": {"table": "trial_executions", "field": "inference_calls", "kind": "raw_integer", "semantics": "Total scored model inference calls (diagnostic_calls + initial_patch_attempts + corrective_retry_attempts)."},
+    "tool_calls": {"table": "trial_executions", "field": "tool_calls", "kind": "raw_integer"},
+    "prompt_tokens": {"table": "trial_executions", "field": "prompt_tokens", "kind": "raw_integer"},
+    "generated_tokens": {"table": "trial_executions", "field": "generated_tokens", "kind": "raw_integer"},
+    "total_tokens": {"table": "trial_executions", "field": "total_tokens", "kind": "derived_integer", "formula": "prompt_tokens + generated_tokens"},
+    "wall_clock_duration_ms": {"table": "trial_executions", "field": "wall_clock_ms", "kind": "raw_number"},
+    "gpu_model_load_duration_ms": {"table": "trial_executions", "field": "gpu_load_ms", "kind": "raw_number"},
+    "inference_compute_duration_ms": {"table": "trial_executions", "field": "inference_compute_ms", "kind": "raw_number"},
+    "deterministic_tool_duration_ms": {"table": "trial_executions", "field": "tool_exec_ms", "kind": "derived_number", "formula": "max(0, wall_clock_ms - gpu_load_ms - inference_compute_ms)"},
+    "memory_consumption_mb": {"table": "trial_executions", "field": "peak_rss_mb", "kind": "raw_number"},
+    "code_quality_ruff_delta": {"table": "trial_executions", "field": "independent_ruff_new_findings", "companion_boolean": "independent_ruff_clean", "kind": "raw_integer"},
+    "preservation_of_existing_functionality": {"table": "trial_executions", "field": "unrelated_files_preserved", "kind": "raw_boolean"},
+    "skill_selection_accuracy": {"table": "skill_application_events", "field": "eligible", "trial_rollup_field": "any_skill_eligible", "kind": "event_and_rollup_boolean"},
+    "actual_skill_application": {"table": "skill_application_events", "field": "injected", "trial_rollup_field": "any_skill_injected", "kind": "event_and_rollup_boolean"},
+    "demonstrable_contribution_vs_paired_baseline": {"table": "paired_comparisons", "field": "primary_success_delta", "summary_table": "task_level_contrast_summaries", "kind": "derived_paired_contrast"}
+  },
+  "statistical_analysis_protocol": {
+    "unit_of_inference": "task_level_paired_difference_after_averaging_3_seeds_within_task_and_model",
+    "primary_contrast_id": "C2_vs_D1",
+    "individual_card_attribution_allowed": false,
+    "power_disclosure": "10 tasks measure directional task-level evidence only (at 3 favorable discordant tasks and 0 unfavorable, two-sided exact sign test p=0.25); general high-power claims are prohibited.",
+    "primary_assignment_rule": "intent_to_treat_all_assigned_trials_including_failed_diagnosis_budget_omissions_nonexecution_and_timeouts",
+    "stratified_reporting_protocol": {
+      "primary_preregistered_set": "all_10_assigned_tasks_intent_to_treat (S2-BENCH-01..10)",
+      "solvable_coding_tasks_descriptive_set": "9_solvable_coding_repair_tasks (S2-BENCH-01..09, requires_abstention=false), reported separately in solvable_coding_tasks_breakdown so deterministic intake clarification ties do not dilute coding repair rates",
+      "clarification_tasks_separate_set": "1_contradictory_policy_task (S2-BENCH-10, requires_abstention=true), reported separately in clarification_tasks_breakdown distinguishing 0-inference deterministic intake conflict halts from model-invoked abstention"
+    },
+    "conditional_on_injection_reporting": "descriptive_only"
+  },
+  "planned_statistical_contrasts": [
+    {
+      "contrast_id": "C2_vs_D1",
+      "treatment": "C2",
+      "control": "D1",
+      "role": "primary",
+      "attribution_scope": "two_card_guidance_policy_with_ruff",
+      "estimand": "Primary. Incremental impact of the two-card guidance policy (trace-defect@0.1.0 + repair-with-test@0.2.0) with Ruff, holding diagnostic stage constant."
+    },
+    {
+      "contrast_id": "C3_vs_D0",
+      "treatment": "C3",
+      "control": "D0",
+      "role": "exploratory",
+      "attribution_scope": "two_card_guidance_policy_without_ruff",
+      "estimand": "Incremental impact of the two-card guidance policy without Ruff, holding diagnostic stage constant."
+    },
+    {
+      "contrast_id": "D0_vs_C0",
+      "treatment": "D0",
+      "control": "C0",
+      "role": "exploratory",
+      "attribution_scope": "diagnostic_stage_only_without_ruff",
+      "estimand": "Effect of cold-start diagnostic stage availability without specialist skill cards (Ruff disabled)."
+    },
+    {
+      "contrast_id": "D1_vs_C1",
+      "treatment": "D1",
+      "control": "C1",
+      "role": "exploratory",
+      "attribution_scope": "diagnostic_stage_only_with_ruff",
+      "estimand": "Effect of cold-start diagnostic stage availability without specialist skill cards (Ruff enabled)."
+    },
+    {
+      "contrast_id": "C1_vs_C0",
+      "treatment": "C1",
+      "control": "C0",
+      "role": "exploratory",
+      "attribution_scope": "ruff_check_without_guided_workflow",
+      "estimand": "Effect of check-only diff-aware Ruff verification without diagnostic stage or skill cards."
+    },
+    {
+      "contrast_id": "C2_vs_C3",
+      "treatment": "C2",
+      "control": "C3",
+      "role": "exploratory",
+      "attribution_scope": "ruff_check_within_guided_workflow",
+      "estimand": "Effect of check-only diff-aware Ruff verification when diagnostic stage and two-card guidance are both active."
+    },
+    {
+      "contrast_id": "C4_vs_C2",
+      "treatment": "C4",
+      "control": "C2",
+      "role": "exploratory",
+      "attribution_scope": "learning_plus_four_frozen_seed_procedures",
+      "estimand": "Joint effect of enabling procedural learning and adding four frozen disjoint calibration seed procedures."
+    },
+    {
+      "contrast_id": "C0_prod_vs_C0",
+      "treatment": "C0_prod",
+      "control": "C0",
+      "role": "exploratory",
+      "attribution_scope": "production_learning_flag_fresh_db",
+      "estimand": "Sanity check of production-default learning flag on a fresh unseeded per-trial database."
+    },
+    {
+      "contrast_id": "C2_vs_C1",
+      "treatment": "C2",
+      "control": "C1",
+      "role": "workflow_exploratory",
+      "attribution_scope": "combined_diagnosis_plus_two_card_workflow_with_ruff",
+      "estimand": "Combined workflow effect of cold-start diagnosis + two-card specialist guidance given Ruff."
+    },
+    {
+      "contrast_id": "C3_vs_C0",
+      "treatment": "C3",
+      "control": "C0",
+      "role": "workflow_exploratory",
+      "attribution_scope": "combined_diagnosis_plus_two_card_workflow_without_ruff",
+      "estimand": "Combined workflow effect of cold-start diagnosis + two-card specialist guidance without Ruff."
+    }
+  ]
+}

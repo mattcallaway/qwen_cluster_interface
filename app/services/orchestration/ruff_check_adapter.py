@@ -21,9 +21,11 @@ from __future__ import annotations
 import ast
 import difflib
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -271,6 +273,19 @@ def _make_ruff_run_result(
     }
 
 
+def resolve_default_ruff_executable(explicit_executable: Optional[str] = None) -> str:
+    """Resolve `ruff` preferring the active Python virtual environment's `Scripts/bin` directory before `PATH`."""
+    if explicit_executable:
+        return explicit_executable
+    py_dir = Path(sys.executable).resolve().parent
+    cand_names = ("ruff.exe", "ruff") if os.name == "nt" else ("ruff",)
+    for name in cand_names:
+        cand = py_dir / name
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("ruff") or "ruff"
+
+
 def run_ruff_check_on_source(
     source_code: str,
     *,
@@ -288,7 +303,7 @@ def run_ruff_check_on_source(
             detail=f"File '{target_filename}' is not a supported Python file {SUPPORTED_PYTHON_EXTENSIONS}.",
         )
 
-    exe = executable or shutil.which("ruff") or "ruff"
+    exe = resolve_default_ruff_executable(executable)
     cmd = build_check_only_ruff_command(
         executable=exe,
         stdin_filename=target_filename,
